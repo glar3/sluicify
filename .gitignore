@@ -141,3 +141,12 @@ dist
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 .vite/
+
+*.sqlite
+*.sqlite-journal
+
+*.mp4
+
+sluicify.md
+
+skills/
