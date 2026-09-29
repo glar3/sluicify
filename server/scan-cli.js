@@ -19,13 +19,13 @@ if (!url) {
 
     page.on("request", (request) => {
       const type = request.resourceType();
-      const reqUrl = request.url();
+      const url = request.url();
 
       // if (["fetch", "xhr", "media", "other"].includes(type)) {
-      //   if (reqUrl.includes(".m3u8")) {
-      //     console.log(`\nFound Video Manifest [${type}] => ${reqUrl}\n`);
+      //   if (url.includes(".m3u8")) {
+      //     console.log(`\nFound Video Manifest [${type}] => ${url}\n`);
       //   } else {
-      //     // console.log(`[${type}] => ${reqUrl}`);
+      //     // console.log(`[${type}] => ${url}`);
       //   }
       // }
 
