@@ -1,0 +1,17 @@
+{
+  "categories": {
+    "correctness": "error",
+    "suspicious": "warn",
+    "pedantic": "off",
+    "style": "off",
+    "restriction": "off"
+  },
+  "plugins": [
+    "react",
+    "unicorn"
+  ],
+  "rules": {
+    "react/exhaustive-deps": "warn",
+    "react/rules-of-hooks": "error"
+  }
+}
