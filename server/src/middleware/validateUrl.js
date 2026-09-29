@@ -63,11 +63,11 @@ export async function assertPublicUrl(raw) {
   return url;
 }
 
-export async function validateUrl(req, res, next) {
+export async function validateUrl(request, response, next) {
   try {
-    req.targetUrl = await assertPublicUrl(req.body?.url);
+    request.targetUrl = await assertPublicUrl(request.body?.url);
     next();
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    response.status(400).json({ error: err.message });
   }
 }
