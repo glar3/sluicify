@@ -41,13 +41,21 @@ async function runScan(targetUrl) {
         status: null,
         contentType: null,
         size: null,
+        error: null,
+        blocked: false,
         headers: req.headers(),
       });
+    });
+
+    page.on("requestfailed", (req) => {
+      const entry = entries.get(req);
+      if (entry) entry.error = req.failure()?.errorText ?? "failed";
     });
 
     page.on("response", (res) => {
       const entry = entries.get(res.request());
       if (entry) {
+        entry.blocked = res.headers()["x-sluicify-blocked"] === "1";
         entry.status = res.status();
         entry.contentType = res.headers()["content-type"] ?? null;
         const length = Number(res.headers()["content-length"]);

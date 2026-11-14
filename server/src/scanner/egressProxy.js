@@ -6,6 +6,7 @@ import { resolvePublicHost } from "../middleware/validateUrl.js";
 // redirect hops, which Playwright's route() never sees) is resolved here,
 // refused if the address is private, and then pinned to the checked IP.
 
+const BLOCKED = "That address is not allowed";
 const HOP_HEADERS = ["proxy-connection", "proxy-authorization", "connection", "keep-alive"];
 
 export function createEgressProxy() {
@@ -32,8 +33,10 @@ export function createEgressProxy() {
       );
       upstream.on("error", () => res.destroy());
       req.pipe(upstream);
-    } catch {
-      res.writeHead(403).end();
+    } catch (err) {
+      // The header lets the scanner tell "we blocked it" from a real 403.
+      if (err.message === BLOCKED) res.writeHead(403, { "x-sluicify-blocked": "1" }).end();
+      else res.writeHead(502).end();
     }
   });
 
@@ -51,8 +54,8 @@ export function createEgressProxy() {
       });
       upstream.on("error", () => client.destroy());
       client.on("close", () => upstream.destroy());
-    } catch {
-      client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+    } catch (err) {
+      client.end(err.message === BLOCKED ? "HTTP/1.1 403 Forbidden\r\n\r\n" : "HTTP/1.1 502 Bad Gateway\r\n\r\n");
     }
   });
 
