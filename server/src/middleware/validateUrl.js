@@ -16,6 +16,10 @@ const blocked = new BlockList();
   ["198.18.0.0", 15],
   ["224.0.0.0", 4],
   ["240.0.0.0", 4],
+  ["192.0.2.0", 24], // documentation ranges
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["192.88.99.0", 24], // 6to4 relay anycast
 ].forEach(([net, prefix]) => blocked.addSubnet(net, prefix, "ipv4"));
 
 // IPv6
@@ -24,6 +28,18 @@ blocked.addAddress("::1", "ipv6");
 blocked.addSubnet("fc00::", 7, "ipv6");
 blocked.addSubnet("fe80::", 10, "ipv6");
 blocked.addSubnet("ff00::", 8, "ipv6");
+// Ranges that embed or translate an IPv4 address, so they could reach a private
+// IPv4 host through the network's IPv6 transition setup. Public sites don't use them.
+blocked.addSubnet("::", 96, "ipv6"); // IPv4-compatible (deprecated)
+// No ::ffff:0:0/96 rule: BlockList already checks IPv4-mapped addresses against
+// the IPv4 ranges above, and that rule would block every IPv4 address.
+blocked.addSubnet("64:ff9b::", 96, "ipv6"); // NAT64
+blocked.addSubnet("64:ff9b:1::", 48, "ipv6"); // local NAT64
+blocked.addSubnet("2002::", 16, "ipv6"); // 6to4
+blocked.addSubnet("2001::", 32, "ipv6"); // Teredo
+blocked.addSubnet("2001:db8::", 32, "ipv6"); // documentation
+blocked.addSubnet("100::", 64, "ipv6"); // discard
+blocked.addSubnet("fec0::", 10, "ipv6"); // site-local (deprecated)
 
 // Check if ip is blocked
 function isBlockedAddress(address, family) {
@@ -34,6 +50,9 @@ function isBlockedAddress(address, family) {
 
 // Check if the url provided is valid for our usecase.
 export async function assertPublicUrl(raw) {
+  if (typeof raw !== "string" || raw.length > 2048) {
+    throw new Error("Invalid URL");
+  }
   let url;
   try {
     url = new URL(raw);
