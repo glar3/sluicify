@@ -1,5 +1,6 @@
 import { AlertTriangle, Globe, HardDrive, Radar, X } from "lucide-react";
 import { formatBytes, hostOf, isProblem } from "../lib.js";
+import { TRACKER_CREDIT, TRACKER_CREDIT_URL } from "../glossary.js";
 import { PageShot } from "./PageShot.jsx";
 import { CookieList } from "./CookieList.jsx";
 
@@ -10,7 +11,12 @@ export function Overview({ entries, screenshot, host, consentTool, cookies, scan
   const problems = entries.filter(isProblem);
 
   const trackers = new Map();
-  for (const e of entries) if (e.tracker) trackers.set(e.tracker, (trackers.get(e.tracker) ?? 0) + 1);
+  for (const e of entries) {
+    if (!e.tracker) continue;
+    const t = trackers.get(e.tracker) ?? { count: 0, category: e.trackerCategory };
+    t.count++;
+    trackers.set(e.tracker, t);
+  }
 
   const domains = new Map();
   for (const e of entries) {
@@ -56,12 +62,22 @@ export function Overview({ entries, screenshot, host, consentTool, cookies, scan
         <section>
           <h3 className="text-xs text-zinc-500 mb-2">Trackers that loaded before you agreed to anything</h3>
           <ul className="flex flex-wrap gap-1.5">
-            {[...trackers].map(([name, n]) => (
+            {[...trackers].map(([name, t]) => (
               <li key={name} className="text-xs text-amber-200/90 bg-amber-400/10 rounded px-2 py-1">
-                {name} <span className="font-mono text-[10px] text-amber-200/50">×{n}</span>
+                {name}
+                {t.category && <span className="text-amber-200/50"> · {t.category}</span>}{" "}
+                <span className="font-mono text-[10px] text-amber-200/50">×{t.count}</span>
               </li>
             ))}
           </ul>
+          <a
+            href={TRACKER_CREDIT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-block text-[11px] text-zinc-600 hover:text-zinc-400"
+          >
+            {TRACKER_CREDIT}
+          </a>
         </section>
       )}
 

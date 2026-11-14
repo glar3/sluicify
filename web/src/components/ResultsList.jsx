@@ -54,7 +54,10 @@ function Row({ entry, active, onSelect }) {
           <span className="text-zinc-500">{rest}</span>
         </span>
         {entry.tracker && (
-          <span className="shrink-0 hidden md:inline text-[10px] text-amber-200/80 bg-amber-400/10 rounded px-1.5 py-0.5 max-w-36 truncate">
+          <span
+            title={entry.trackerCategory ? `${entry.tracker} · ${entry.trackerCategory}` : entry.tracker}
+            className="shrink-0 hidden md:inline text-[10px] text-amber-200/80 bg-amber-400/10 rounded px-1.5 py-0.5 max-w-36 truncate"
+          >
             {entry.tracker}
           </span>
         )}

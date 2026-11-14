@@ -86,6 +86,9 @@ export function cookieLifetime(expires, scannedAt) {
   return `lasts ${Math.round(days / 365)} years`;
 }
 
+export const TRACKER_CREDIT = "Tracker data: DuckDuckGo Tracker Radar (CC BY-NC-SA 4.0)";
+export const TRACKER_CREDIT_URL = "https://github.com/duckduckgo/tracker-radar";
+
 export const TYPE_HELP = {
   document: "Page (HTML)",
   script: "JavaScript",

@@ -50,7 +50,15 @@ export function RequestDetail({ entry, onClose }) {
         <div className="flex gap-2.5 rounded-md bg-amber-400/[0.07] border border-amber-400/20 p-3 text-xs text-amber-100/90">
           <Radar size={14} className="shrink-0 mt-0.5 text-amber-300" />
           <div>
-            <div className="font-medium">{entry.tracker}</div>
+            <div className="font-medium">
+              {entry.tracker}
+              {entry.trackerCategory && <span className="font-normal text-amber-100/60"> · {entry.trackerCategory}</span>}
+            </div>
+            {entry.trackerCloaked && (
+              <div className="text-amber-100/80 mt-1">
+                Disguised: this looks like part of the site, but the address points to {entry.tracker}.
+              </div>
+            )}
             <div className="text-amber-100/60">{GROUP_HELP.tracker}</div>
             <div className="text-amber-100/60 mt-1">Loaded before any consent was given. {CONSENT_HELP}</div>
           </div>
