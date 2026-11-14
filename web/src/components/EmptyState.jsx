@@ -1,5 +1,6 @@
 import { Clock, Film, Radar, ShieldCheck } from "lucide-react";
 import { hostOf } from "../lib.js";
+import { Logo } from "./Logo.jsx";
 
 const EXAMPLES = ["example.com", "bbc.com", "hls-js.netlify.app/demo"];
 
@@ -14,6 +15,7 @@ export function EmptyState({ history, onPick, onClearHistory }) {
     <div className="flex-1 overflow-y-auto">
       <div className="max-w-2xl mx-auto px-4 py-12 sm:py-20 space-y-12">
         <div className="space-y-3">
+          <Logo className="size-14 -ml-1 mb-2" />
           <h2 className="font-display text-3xl sm:text-4xl font-semibold text-zinc-100">See everything a page loads.</h2>
           <p className="text-zinc-400 text-sm sm:text-base max-w-lg">
             Paste a URL. Sluicify opens it in a real browser and shows every request it makes: media, APIs,

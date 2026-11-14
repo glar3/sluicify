@@ -180,8 +180,8 @@ export default function App() {
             className="flex items-center gap-2 shrink-0 self-start sm:self-auto"
             aria-label="Sluicify home"
           >
-            <Logo className="size-7" />
-            <span className="font-display text-lg font-semibold tracking-tight">Sluicify</span>
+            <Logo busy={status === "loading"} className="size-8" />
+            <span className="font-display text-xl font-semibold tracking-tight">sluicify</span>
           </a>
           <div className="flex-1 sm:max-w-2xl sm:ml-auto">
             <UrlForm ref={urlRef} value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} />
