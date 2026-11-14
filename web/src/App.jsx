@@ -10,6 +10,7 @@ import { RequestDetail } from "./components/RequestDetail.jsx";
 import { Overview } from "./components/Overview.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { ReportCard } from "./components/ReportCard.jsx";
+import { Footer, InfoPage, PAGES } from "./components/InfoPages.jsx";
 import {
   SORTS,
   clearHistory,
@@ -52,6 +53,8 @@ export default function App() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
   const [overviewOpen, setOverviewOpen] = useState(false); // phones only
+  // /about, /privacy, /acceptable-use show a page instead of the scanner.
+  const [infoPath, setInfoPath] = useState(() => (PAGES[window.location.pathname] ? window.location.pathname : null));
 
   const urlRef = useRef(null);
   const searchRef = useRef(null);
@@ -67,7 +70,8 @@ export default function App() {
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setActiveId(null);
     restored.current = false;
-    window.history.replaceState(null, "", `?url=${encodeURIComponent(url)}`);
+    setInfoPath(null);
+    window.history.replaceState(null, "", `/?url=${encodeURIComponent(url)}`);
     run(url);
   }
 
@@ -77,6 +81,7 @@ export default function App() {
   useEffect(() => {
     if (started.current) return; // StrictMode runs effects twice in dev
     started.current = true;
+    if (infoPath) return; // an info page: don't restore or start a scan
     const param = new URLSearchParams(window.location.search).get("url");
     const { scan: saved, ui } = loadSession();
     if (saved && (!param || normalizeUrl(param) === saved.target)) {
@@ -85,7 +90,7 @@ export default function App() {
       setInput(saved.target);
       setFilters({ ...DEFAULT_FILTERS, ...ui?.filters });
       setActiveId(ui?.activeId ?? null);
-      window.history.replaceState(null, "", `?url=${encodeURIComponent(saved.target)}`);
+      window.history.replaceState(null, "", `/?url=${encodeURIComponent(saved.target)}`);
       restore(saved.data);
     } else if (param) {
       scan(param);
@@ -177,6 +182,10 @@ export default function App() {
   }, [visible, activeId, active, status, filters.view]);
 
   const host = hostOf(target);
+
+  useEffect(() => {
+    document.title = infoPath ? `${PAGES[infoPath].title} · Sluicify` : host ? `${host} · Sluicify` : "Sluicify";
+  }, [infoPath, host]);
   const panelOpen = Boolean(active) || overviewOpen;
 
   return (
@@ -199,17 +208,19 @@ export default function App() {
       </header>
 
       <main className="flex-1 lg:min-h-0 flex flex-col">
-        {status === "idle" && (
+        {infoPath && <InfoPage path={infoPath} />}
+
+        {!infoPath && status === "idle" && (
           <EmptyState history={history} onPick={scan} onClearHistory={() => setHistory(clearHistory())} />
         )}
 
-        {status === "loading" && (
+        {!infoPath && status === "loading" && (
           <div className="flex-1 flex items-center justify-center p-6">
             <ScanTerminal url={host} />
           </div>
         )}
 
-        {status === "error" && (
+        {!infoPath && status === "error" && (
           <div className="flex-1 flex items-center justify-center p-6">
             <div className="max-w-md text-center space-y-4">
               <AlertTriangle size={22} className="mx-auto text-rose-300" />
@@ -225,7 +236,7 @@ export default function App() {
           </div>
         )}
 
-        {status === "success" && data && (
+        {!infoPath && status === "success" && data && (
           <>
             <SummaryBar
               data={data}
@@ -316,6 +327,7 @@ export default function App() {
           </>
         )}
       </main>
+      <Footer />
     </div>
   );
 }
