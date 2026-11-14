@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { ChevronDown, CircleCheck, CircleMinus, CircleAlert } from "lucide-react";
+import { CONSENT_HELP } from "../glossary.js";
 
 const GRADE_STYLE = {
   A: "text-emerald-300 bg-emerald-400/10 ring-emerald-400/30",
@@ -84,6 +85,12 @@ export function ReportCard({ report, onReason }) {
             ))}
           </dl>
           <p className="text-zinc-600 mt-2">A 90+ · B 75+ · C 60+ · D 40+ · F below 40</p>
+          <p className="text-zinc-400 mt-3 pt-3 border-t border-border">
+            <span className="text-zinc-200">Why &quot;before you agreed&quot;?</span> {CONSENT_HELP}{" "}
+            {report.consent?.tool
+              ? `Cookie banner on this page: ${report.consent.tool}.`
+              : "We didn't recognise a cookie banner on this page."}
+          </p>
         </div>
       )}
     </section>

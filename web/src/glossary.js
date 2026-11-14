@@ -68,6 +68,10 @@ export function explainError(errorText) {
   return ERRORS[code] ?? `Failed (${code})`;
 }
 
+// Why every tracker Sluicify records counts as "before consent".
+export const CONSENT_HELP =
+  "Sluicify's browser never clicks cookie banners, so every tracker it saw loaded before any consent was given.";
+
 export const TYPE_HELP = {
   document: "Page (HTML)",
   script: "JavaScript",

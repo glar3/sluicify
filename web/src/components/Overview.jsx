@@ -50,7 +50,7 @@ export function Overview({ entries, onDomain, onProblems, onGroup, onClose }) {
 
       {trackers.size > 0 && (
         <section>
-          <h3 className="text-xs text-zinc-500 mb-2">Trackers on this page</h3>
+          <h3 className="text-xs text-zinc-500 mb-2">Trackers that loaded before you agreed to anything</h3>
           <ul className="flex flex-wrap gap-1.5">
             {[...trackers].map(([name, n]) => (
               <li key={name} className="text-xs text-amber-200/90 bg-amber-400/10 rounded px-2 py-1">

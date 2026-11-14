@@ -1,7 +1,7 @@
 import { Check, Copy, ExternalLink, Radar, SquareTerminal, X } from "lucide-react";
 import { MediaPreview } from "./MediaPreview.jsx";
 import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, safeHref, statusTone, toCurl } from "../lib.js";
-import { GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explainStatus } from "../glossary.js";
+import { CONSENT_HELP, GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explainStatus } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
 
 export function RequestDetail({ entry, onClose }) {
@@ -52,6 +52,7 @@ export function RequestDetail({ entry, onClose }) {
           <div>
             <div className="font-medium">{entry.tracker}</div>
             <div className="text-amber-100/60">{GROUP_HELP.tracker}</div>
+            <div className="text-amber-100/60 mt-1">Loaded before any consent was given. {CONSENT_HELP}</div>
           </div>
         </div>
       )}
