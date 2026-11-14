@@ -75,7 +75,8 @@ async function runScan(targetUrl) {
       // Navigation timeout/failure: still return whatever was captured.
     }
 
-    return [...entries.values()];
+    // finalUrl: where the page ended up after redirects (bbc.co.uk -> bbc.com).
+    return { entries: [...entries.values()], finalUrl: page.url() };
   } finally {
     clearTimeout(deadline);
     await browser.close().catch(() => {});
