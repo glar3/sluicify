@@ -1,6 +1,6 @@
 import { chromium } from "playwright";
-import { assertPublicUrl } from "../middleware/validateUrl.js";
 import { config } from "../config.js";
+import { egressProxyPort } from "./egressProxy.js";
 import { withScanSlot } from "./scanSlots.js";
 
 export function browserScan(targetUrl) {
@@ -8,7 +8,14 @@ export function browserScan(targetUrl) {
 }
 
 async function runScan(targetUrl) {
-  const browser = await chromium.launch({ channel: "chrome" });
+  const port = await egressProxyPort();
+  const browser = await chromium.launch({
+    channel: "chrome",
+    // Playwright also forces loopback through the proxy (<-loopback>), so
+    // nothing skips the SSRF check. WebRTC UDP would bypass it, so disable that.
+    proxy: { server: `http://127.0.0.1:${port}` },
+    args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+  });
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
     config.scanTimeoutMs + 15000,
@@ -17,25 +24,9 @@ async function runScan(targetUrl) {
   try {
     const context = await browser.newContext({
       acceptDownloads: false,
-      // service workers fetch outside context.route, which would skip the SSRF check
       serviceWorkers: "block",
       userAgent: "Sluicify/0.1 (+https://github.com/glar3/sluicify)",
       viewport: { width: 1280, height: 720 },
-    });
-
-    // Re-check every request the page makes so it can't reach private addresses.
-    // ponytail: redirect hops inside Chromium bypass route(); pin DNS via a proxy if that matters.
-    await context.route("**/*", async (route) => {
-      const url = route.request().url();
-      if (url.startsWith("data:") || url.startsWith("blob:")) {
-        return route.continue();
-      }
-      try {
-        await assertPublicUrl(url);
-      } catch {
-        return route.abort("blockedbyclient");
-      }
-      return route.continue();
     });
 
     const page = await context.newPage();

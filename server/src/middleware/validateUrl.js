@@ -48,7 +48,15 @@ export async function assertPublicUrl(raw) {
     throw new Error("URLs with credentials are not allowed");
   }
 
-  const host = url.hostname.replace(/^\[|\]$/g, "");
+  await resolvePublicHost(url.hostname);
+  return url;
+}
+
+// Resolve a hostname and return an address to connect to, refusing if ANY
+// resolved address is private. Callers should connect to the returned address
+// so a second DNS lookup can't swap in a private IP.
+export async function resolvePublicHost(hostname) {
+  const host = hostname.replace(/^\[|\]$/g, "");
   const literal = isIP(host);
   const addresses = literal
     ? [{ address: host, family: literal }]
@@ -59,8 +67,7 @@ export async function assertPublicUrl(raw) {
       throw new Error("That address is not allowed");
     }
   }
-
-  return url;
+  return addresses[0];
 }
 
 export async function validateUrl(request, response, next) {
