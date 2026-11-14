@@ -1,0 +1,34 @@
+import express from "express";
+import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import { fileURLToPath } from "node:url";
+import { config } from "./config.js";
+import scanRoutes from "./routes/scan.js";
+
+const app = express();
+app.disable("x-powered-by");
+app.use(helmet());
+app.use(express.json({ limit: "10kb" }));
+
+app.get("/health", (_request, response) => response.json({ ok: true }));
+
+// Routes
+// Each scan launches a browser, so cap scans per IP per day.
+app.use(
+  "/api/scan",
+  rateLimit({
+    windowMs: 24 * 60 * 60 * 1000,
+    limit: config.dailyScanLimit,
+    message: { error: "Daily scan limit reached, try again tomorrow" },
+  }),
+);
+app.use("/api", scanRoutes);
+
+app.use(express.static(fileURLToPath(new URL("../../web/dist", import.meta.url))));
+
+app.use((err, _request, response, _next) => {
+  console.error(err.message);
+  response.status(500).json({ error: "Scan failed" });
+});
+
+app.listen(config.port, () => console.log(`Listening on :${config.port}`));
