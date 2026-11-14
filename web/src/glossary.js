@@ -72,6 +72,20 @@ export function explainError(errorText) {
 export const CONSENT_HELP =
   "Sluicify's browser never clicks cookie banners, so every tracker it saw loaded before any consent was given.";
 
+export const COOKIE_HELP =
+  "Small files a site stores in your browser. Ones set by other sites (marked with a dot) can follow you from site to site. Values are never shown.";
+
+// "lasts 13 months" / "until you close the browser", relative to the scan.
+export function cookieLifetime(expires, scannedAt) {
+  if (expires == null) return "until you close the browser";
+  const days = (expires * 1000 - new Date(scannedAt).getTime()) / 86_400_000;
+  if (days < 0) return "already expired";
+  if (days < 1) return "less than a day";
+  if (days < 60) return `lasts ${Math.round(days)} day${Math.round(days) === 1 ? "" : "s"}`;
+  if (days < 730) return `lasts ${Math.round(days / 30.4)} months`;
+  return `lasts ${Math.round(days / 365)} years`;
+}
+
 export const TYPE_HELP = {
   document: "Page (HTML)",
   script: "JavaScript",

@@ -1,9 +1,10 @@
 import { AlertTriangle, Globe, HardDrive, Radar, X } from "lucide-react";
 import { formatBytes, hostOf, isProblem } from "../lib.js";
 import { PageShot } from "./PageShot.jsx";
+import { CookieList } from "./CookieList.jsx";
 
 // "At a glance" summary of a scan, shown when no request is selected.
-export function Overview({ entries, screenshot, host, consentTool, onDomain, onProblems, onGroup, onClose }) {
+export function Overview({ entries, screenshot, host, consentTool, cookies, scannedAt, onDomain, onProblems, onGroup, onClose }) {
   const totalSize = entries.reduce((sum, e) => sum + (e.size ?? 0), 0);
   const thirdParty = entries.filter((e) => e.thirdParty);
   const problems = entries.filter(isProblem);
@@ -63,6 +64,8 @@ export function Overview({ entries, screenshot, host, consentTool, onDomain, onP
           </ul>
         </section>
       )}
+
+      {cookies && <CookieList cookies={cookies} scannedAt={scannedAt} />}
 
       <section>
         <h3 className="text-xs text-zinc-500 mb-2">Busiest domains</h3>

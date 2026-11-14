@@ -246,9 +246,17 @@ export default function App() {
               <ReportCard
                 report={data.report}
                 onReason={(key) => {
+                  setActiveId(null);
+                  if (key === "cookies") {
+                    // Cookies aren't requests: show them in the overview instead of filtering.
+                    setOverviewOpen(true);
+                    requestAnimationFrame(() =>
+                      document.getElementById("overview-cookies")?.scrollIntoView({ behavior: "smooth", block: "start" }),
+                    );
+                    return;
+                  }
                   const patch = REASON_FILTERS[key];
                   if (patch) setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view, ...patch }));
-                  setActiveId(null);
                 }}
               />
             )}
@@ -286,6 +294,8 @@ export default function App() {
                     screenshot={data.screenshot}
                     host={host}
                     consentTool={data.report?.consent?.tool}
+                    cookies={data.cookies}
+                    scannedAt={data.scannedAt}
                     onClose={() => setOverviewOpen(false)}
                     onDomain={(domain) => {
                       setFilter({ domain, group: "all" });
