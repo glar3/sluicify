@@ -9,6 +9,7 @@ import { Gallery, RequestList } from "./components/ResultsList.jsx";
 import { RequestDetail } from "./components/RequestDetail.jsx";
 import { Overview } from "./components/Overview.jsx";
 import { Logo } from "./components/Logo.jsx";
+import { ReportCard } from "./components/ReportCard.jsx";
 import {
   SORTS,
   clearHistory,
@@ -33,6 +34,14 @@ const DEFAULT_FILTERS = {
   sort: "order",
   domain: null,
   problemsOnly: false,
+};
+
+// Clicking a report-card reason shows the requests behind it.
+const REASON_FILTERS = {
+  trackers: { group: "tracker" },
+  thirdParty: { thirdOnly: true },
+  size: { sort: "size" },
+  problems: { problemsOnly: true },
 };
 
 export default function App() {
@@ -228,11 +237,21 @@ export default function App() {
               }}
               onExport={() =>
                 downloadJson(
-                  { url: data.url, scannedAt: data.scannedAt, total: data.total, requests: entries },
+                  { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, requests: entries },
                   `sluicify-${host}-${data.scannedAt.slice(0, 10)}.json`,
                 )
               }
             />
+            {data.report && (
+              <ReportCard
+                report={data.report}
+                onReason={(key) => {
+                  const patch = REASON_FILTERS[key];
+                  if (patch) setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view, ...patch }));
+                  setActiveId(null);
+                }}
+              />
+            )}
             <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
             <div className="flex-1 min-h-0 flex">
               <section className="flex-1 min-w-0 overflow-y-auto" aria-label="Requests">
