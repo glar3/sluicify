@@ -40,6 +40,7 @@ async function runScan(targetUrl) {
         type: req.resourceType(),
         status: null,
         contentType: null,
+        size: null,
         headers: req.headers(),
       });
     });
@@ -49,6 +50,8 @@ async function runScan(targetUrl) {
       if (entry) {
         entry.status = res.status();
         entry.contentType = res.headers()["content-type"] ?? null;
+        const length = Number(res.headers()["content-length"]);
+        entry.size = Number.isFinite(length) ? length : null;
       }
     });
 
