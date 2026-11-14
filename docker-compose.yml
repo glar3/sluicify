@@ -1,0 +1,25 @@
+# Production stack: the app plus a Cloudflare Tunnel. The app publishes no
+# ports, so the only way in is through Cloudflare (HTTPS, real client IPs).
+# Put TUNNEL_TOKEN in a .env file next to this one. See docs/devel/deployment.md.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    shm_size: 1gb # Chrome crashes on heavy pages with Docker's 64 MB default
+    mem_limit: 8g
+    environment:
+      TRUST_PROXY: 1
+      SCAN_TIMEOUT_MS: 15000
+      MAX_CONCURRENT_SCANS: 3
+      MAX_QUEUE_LENGTH: 20
+      DAILY_SCAN_LIMIT: 10
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      - app

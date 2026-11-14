@@ -1,0 +1,8 @@
+**/node_modules
+**/.env
+**/.env.*
+web/dist
+.git
+docs
+skills
+sluicify.md
