@@ -14,6 +14,13 @@ services:
       MAX_CONCURRENT_SCANS: 3
       MAX_QUEUE_LENGTH: 20
       DAILY_SCAN_LIMIT: 10
+    # The privacy page promises logs are capped: one line per scan (host, timing,
+    # request count, IP), at most 3 × 10 MB, oldest deleted first.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
 
   tunnel:
     image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
