@@ -6,6 +6,7 @@
   body {
     @apply bg-canvas text-zinc-100 font-body;
   }
+
   h1,
   h2,
   h3,
@@ -14,9 +15,9 @@
   h6 {
     @apply font-display tracking-tight;
   }
+
   code,
-  pre,
-  .font-mono {
-    @apply font-mono;
+  pre {
+    font-family: "JetBrains Mono", monospace;
   }
 }

@@ -1,122 +1,73 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useState } from "react";
+import { useScan } from "./hooks/useScan.js";
+import { UrlForm } from "./components/UrlForm.jsx";
+import { ScanTerminal } from "./components/ScanTerminal.jsx";
+import { ResultsList } from "./components/ResultsList.jsx";
+import { RequestDetail } from "./components/RequestDetail.jsx";
 
-function App() {
-  const [count, setCount] = useState(0)
+export default function App() {
+  const { status, data, error, run } = useScan();
+  const [active, setActive] = useState(null);
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="min-h-screen bg-canvas text-zinc-100 font-body flex flex-col">
+      <header className="border-b border-[#1c1c22] px-4 py-4 flex items-center justify-center">
+        <div className="w-full max-w-5xl flex flex-col gap-3">
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-lg font-semibold tracking-tight">
+              Sluicify
+            </h1>
+            <span className="font-mono text-[11px] text-zinc-600">
+              paste a URL · see what it loads
+            </span>
+          </div>
+          <UrlForm onSubmit={run} disabled={status === "loading"} />
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+      </header>
 
-      <div className="ticks"></div>
+      <main className="flex-1 flex overflow-hidden">
+        {status === "idle" && (
+          <div className="flex-1 flex items-center justify-center text-zinc-600 text-sm">
+            Enter a URL to begin
+          </div>
+        )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+        {status === "loading" && (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="w-full max-w-md">
+              <ScanTerminal />
+            </div>
+          </div>
+        )}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+        {status === "error" && (
+          <div className="flex-1 flex items-center justify-center p-6">
+            <div className="text-sm text-red-400 font-body max-w-md text-center">
+              {error}
+            </div>
+          </div>
+        )}
+
+        {status === "success" && data && (
+          <div className="flex-1 flex overflow-hidden">
+            <div className="w-[60%] border-r border-[#1c1c22] overflow-y-auto p-4">
+              <div className="mb-3 font-mono text-xs text-zinc-500">
+                {data.total} requests ·{" "}
+                {new Date(data.scannedAt).toLocaleString()}
+              </div>
+              <ResultsList
+                groups={data.groups}
+                activeUrl={active?.url}
+                onSelect={setActive}
+              />
+            </div>
+
+            <div className="w-[40%] overflow-y-auto p-4 bg-[#0a0a0c]">
+              <RequestDetail entry={active} />
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
 }
-
-export default App
