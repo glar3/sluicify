@@ -180,7 +180,7 @@ export default function App() {
   const panelOpen = Boolean(active) || overviewOpen;
 
   return (
-    <div className="h-dvh flex flex-col bg-canvas text-zinc-100 font-body">
+    <div className="min-h-dvh lg:h-dvh flex flex-col bg-canvas text-zinc-100 font-body">
       <header className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
           <a
@@ -198,7 +198,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="flex-1 min-h-0 flex flex-col">
+      <main className="flex-1 lg:min-h-0 flex flex-col">
         {status === "idle" && (
           <EmptyState history={history} onPick={scan} onClearHistory={() => setHistory(clearHistory())} />
         )}
@@ -253,8 +253,8 @@ export default function App() {
               />
             )}
             <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
-            <div className="flex-1 min-h-0 flex">
-              <section className="flex-1 min-w-0 overflow-y-auto" aria-label="Requests">
+            <div className="flex-1 lg:min-h-0 flex">
+              <section className="flex-1 min-w-0 lg:overflow-y-auto" aria-label="Requests">
                 {visible.length === 0 ? (
                   <div className="p-10 text-center text-sm text-zinc-600 space-y-3">
                     <div>No requests match these filters.</div>
