@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { categorize } from "../src/analysis/categorize.js";
-import { trackerFor } from "../src/analysis/trackers.js";
+import { trackerFor, trackerInfo } from "../src/analysis/trackers.js";
 import { detectConsentTool } from "../src/analysis/consent.js";
 import { getDomain } from "tldts";
 
@@ -18,7 +18,7 @@ test("trackers are named, including subdomains", () => {
   assert.equal(trackerFor("www.google-analytics.com"), "Google Analytics");
   assert.equal(trackerFor("connect.facebook.net"), "Meta Pixel");
   assert.equal(trackerFor("example.com"), null);
-  assert.equal(categorize(entry("https://region1.google-analytics.com/g/collect")), "tracker");
+  assert.equal(categorize(entry("https://region1.google-analytics.com/g/collect", { tracker: "Google Analytics" })), "tracker");
 });
 
 test("public suffix list gives the real site for third-party checks", () => {
@@ -36,4 +36,32 @@ test("consent tools are found by domain and by self-hosted URL shapes", () => {
   assert.equal(at("https://sp-spiegel-de.spiegel.de/consent/tcfv2/vendor-list/categories"), "Sourcepoint");
   assert.equal(at("https://cmp.lemonde.fr/js/lemonde-en.min.js"), "Self-hosted");
   assert.equal(at("https://example.com/", "https://example.com/app.js"), null);
+});
+
+test("DuckDuckGo data names trackers we didn't list, with a category", () => {
+  assert.deepEqual(trackerInfo("https://ad.360yield.com/server_match", "cnn.com"), {
+    name: "Improve Digital",
+    category: "advertising",
+    cloaked: false,
+  });
+  assert.equal(trackerInfo("https://static.hotjar.com/c/hotjar.js", "example.com").category, "session recording");
+  // our own name wins over DuckDuckGo's
+  assert.equal(trackerInfo("https://connect.facebook.net/en_US/fbevents.js", "example.com").name, "Meta Pixel");
+});
+
+test("CDNs and plain sites aren't trackers", () => {
+  assert.equal(trackerInfo("https://cdn.jsdelivr.net/npm/x.js", "example.com"), null);
+  assert.equal(trackerInfo("https://example.com/app.js", "example.com"), null);
+  assert.equal(trackerInfo("data:image/png;base64,AAAA", "example.com"), null);
+});
+
+test("a disguised first-party subdomain (CNAME) is caught", () => {
+  const r = trackerInfo("https://trackp.flylax.com/pixel", "flylax.com");
+  assert.ok(r, "expected a tracker");
+  assert.equal(r.cloaked, true);
+});
+
+test("a company's own domains aren't trackers on its own site", () => {
+  // facebook.com and its tracking pixel share an owner in the data
+  assert.equal(trackerInfo("https://www.facebook.com/tr?id=1", "facebook.com"), null);
 });

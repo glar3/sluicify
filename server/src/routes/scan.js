@@ -3,7 +3,7 @@ import { validateUrl } from "../middleware/validateUrl.js";
 import { browserScan } from "../scanner/browserScan.js";
 import { groupEntries } from "../analysis/categorize.js";
 import { redactHeaders, redactUrl } from "../analysis/redact.js";
-import { trackerFor } from "../analysis/trackers.js";
+import { trackerInfo } from "../analysis/trackers.js";
 import { siteOf } from "../analysis/site.js";
 import { gradePage } from "../analysis/grade.js";
 import { summarizeCookies } from "../analysis/cookies.js";
@@ -18,13 +18,18 @@ router.post("/scan", validateUrl, async (request, response, next) => {
     // Compare against the final page, so a redirect to a sister domain isn't "third party".
     const site = siteOf(finalUrl.startsWith("http") ? finalUrl : request.targetUrl.href);
     const cookies = summarizeCookies(rawCookies, site);
-    const entries = raw.map((entry) => ({
-      ...entry,
-      url: redactUrl(entry.url),
-      headers: redactHeaders(entry.headers),
-      thirdParty: siteOf(entry.url) !== site,
-      tracker: trackerFor(new URL(entry.url).hostname),
-    }));
+    const entries = raw.map((entry) => {
+      const tracker = trackerInfo(entry.url, site);
+      return {
+        ...entry,
+        url: redactUrl(entry.url),
+        headers: redactHeaders(entry.headers),
+        thirdParty: siteOf(entry.url) !== site,
+        tracker: tracker?.name ?? null,
+        trackerCategory: tracker?.category ?? null,
+        trackerCloaked: tracker?.cloaked ?? false,
+      };
+    });
     // One line per scan for monitoring. Host only: full URLs can carry tokens.
     console.log(JSON.stringify({ event: "scan", host, ms: Date.now() - started, requests: entries.length, ip: request.ip }));
     response.json({

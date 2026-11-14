@@ -1,5 +1,3 @@
-import { trackerFor } from "./trackers.js";
-
 // Stream chunks (HLS .ts / DASH .m4s). Kept apart from "media" so the
 // playable playlists aren't buried under dozens of segments.
 function isSegment(pathname, contentType) {
@@ -11,7 +9,8 @@ export function categorize(entry) {
   const { hostname, pathname } = new URL(entry.url);
   const contentType = (entry.contentType ?? "").toLowerCase();
 
-  if (trackerFor(hostname)) return "tracker";
+  // `tracker` is set by the scan route, which knows which page this is on.
+  if (entry.tracker) return "tracker";
   if (isSegment(pathname, contentType)) return "segment";
   if (
     /\.(m3u8|mpd)(\?|$)/i.test(entry.url) ||
