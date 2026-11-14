@@ -2,71 +2,70 @@ import { chromium } from "playwright";
 import { assertPublicUrl } from "../middleware/validateUrl.js";
 import { config } from "../config.js";
 
-const BLOCKED_TYPES = new Set(["image", "font", "stylesheet", "media"]);
-
 export async function browserScan(targetUrl) {
   const browser = await chromium.launch({ channel: "chrome" });
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
-    config.scanTimeoutMs + 5000,
+    config.scanTimeoutMs + 15000,
   );
 
   try {
     const context = await browser.newContext({
       acceptDownloads: false,
+      // service workers fetch outside context.route, which would skip the SSRF check
       serviceWorkers: "block",
-      permissions: [],
+      userAgent: "Sluicify/0.1 (+https://github.com/glar3/sluicify)",
+      viewport: { width: 1280, height: 720 },
     });
-    const page = await context.newPage();
-    const entries = new Map();
 
+    // Re-check every request the page makes so it can't reach private addresses.
+    // ponytail: redirect hops inside Chromium bypass route(); pin DNS via a proxy if that matters.
     await context.route("**/*", async (route) => {
-      const request = route.request();
-      const type = request.resourceType();
-      const { protocol } = new URL(request.url());
-
-      if (protocol === "data:" || protocol === "blob:") return route.continue();
-
-      // recheck EVERY request that the page makes
+      const url = route.request().url();
+      if (url.startsWith("data:") || url.startsWith("blob:")) {
+        return route.continue();
+      }
       try {
-        await assertPublicUrl(request.url());
+        await assertPublicUrl(url);
       } catch {
         return route.abort("blockedbyclient");
       }
-
-      return BLOCKED_TYPES.has(type) ? route.abort() : route.continue();
+      return route.continue();
     });
 
-    page.on("request", (request) => {
+    const page = await context.newPage();
+    const entries = new Map();
+
+    page.on("request", (req) => {
       if (entries.size >= config.maxEntriesPerScan) return;
-      entries.set(request, {
-        url: request.url(),
-        method: request.method(),
-        type: request.resourceType(),
+      entries.set(req, {
+        url: req.url(),
+        method: req.method(),
+        type: req.resourceType(),
         status: null,
         contentType: null,
-        headers: request.headers(),
+        headers: req.headers(),
       });
     });
 
-    page.on("response", (response) => {
-      const entry = entries.get(response.request());
+    page.on("response", (res) => {
+      const entry = entries.get(res.request());
       if (entry) {
-        entry.status = response.status();
-        entry.contentType = response.headers()["content-type"] ?? null;
+        entry.status = res.status();
+        entry.contentType = res.headers()["content-type"] ?? null;
       }
     });
 
     try {
       await page.goto(targetUrl.href, {
-        waitUntil: "networkidle",
+        waitUntil: "domcontentloaded",
         timeout: config.scanTimeoutMs,
       });
+      await page.waitForLoadState("networkidle").catch(() => {});
+      await page.waitForTimeout(5000);
     } catch {
-      //sdasdgdgd
+      // Navigation timeout/failure: still return whatever was captured.
     }
-
-    await page.waitForTimeout(1500);
 
     return [...entries.values()];
   } finally {

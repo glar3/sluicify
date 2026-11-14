@@ -6,5 +6,5 @@ export const config = {
   dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10),
   cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS ?? 300),
   shareTtlHours: Number(process.env.SHARE_TTL_HOURS ?? 24),
-  maxEntriesPerScan: 500,
+  maxEntriesPerScan: 10000,
 };
