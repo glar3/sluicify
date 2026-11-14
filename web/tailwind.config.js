@@ -6,6 +6,7 @@ export default {
       colors: {
         canvas: "#08080a",
         border: "#1c1c22",
+        panel: "#0c0c0e",
       },
       fontFamily: {
         display: ['"Space Grotesk"', "sans-serif"],
