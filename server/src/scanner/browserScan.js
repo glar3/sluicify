@@ -76,9 +76,25 @@ async function runScan(targetUrl) {
     }
 
     // finalUrl: where the page ended up after redirects (bbc.co.uk -> bbc.com).
-    return { entries: [...entries.values()], finalUrl: page.url() };
+    return { entries: [...entries.values()], finalUrl: page.url(), screenshot: await captureScreenshot(page) };
   } finally {
     clearTimeout(deadline);
     await browser.close().catch(() => {});
   }
+}
+
+const SCREENSHOT_MAX_BYTES = 200 * 1024;
+
+// What the page looked like when the scan finished (cookie banner and all), as
+// a JPEG data URL. Lower quality until it fits; give up quietly if it can't.
+async function captureScreenshot(page) {
+  for (const quality of [60, 40, 25]) {
+    try {
+      const jpeg = await page.screenshot({ type: "jpeg", quality, timeout: 5000 });
+      if (jpeg.length <= SCREENSHOT_MAX_BYTES) return `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+    } catch {
+      return null; // page crashed or never painted
+    }
+  }
+  return null;
 }

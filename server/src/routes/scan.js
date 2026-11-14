@@ -13,7 +13,7 @@ router.post("/scan", validateUrl, async (request, response, next) => {
   const started = Date.now();
   const host = request.targetUrl.hostname;
   try {
-    const { entries: raw, finalUrl } = await browserScan(request.targetUrl);
+    const { entries: raw, finalUrl, screenshot } = await browserScan(request.targetUrl);
     // Compare against the final page, so a redirect to a sister domain isn't "third party".
     const site = siteOf(finalUrl.startsWith("http") ? finalUrl : request.targetUrl.href);
     const entries = raw.map((entry) => ({
@@ -31,6 +31,7 @@ router.post("/scan", validateUrl, async (request, response, next) => {
       scannedAt: new Date().toISOString(),
       total: entries.length,
       report: gradePage(entries),
+      screenshot,
       groups: groupEntries(entries),
     });
   } catch (err) {
