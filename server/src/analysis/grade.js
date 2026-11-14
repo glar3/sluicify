@@ -18,7 +18,10 @@ const MB = 1024 * 1024;
 // Points lost per signal. Kept here, in one place, so tuning is one edit.
 const trackerPoints = (n) => (n === 0 ? 0 : Math.min(40, 12 + 7 * (n - 1)));
 const sitePoints = (n) => Math.min(25, Math.max(0, n - 3) * 2.5); // a few CDNs/font hosts are normal
+const cookiePoints = (n) => Math.min(15, n * 3); // third-party cookies follow you between sites
 const weightPoints = (bytes) => (bytes > 10 * MB ? 10 : bytes > 5 * MB ? 5 : 0);
+
+const lose = (n) => (n ? -n : 0); // avoid -0 in the breakdown
 
 const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
@@ -40,7 +43,7 @@ function isProblem(e) {
   return e.status >= 400;
 }
 
-export function gradePage(entries) {
+export function gradePage(entries, cookies = []) {
   const trackers = [...new Set(entries.map((e) => e.tracker).filter(Boolean))];
   const sites = new Set(
     entries.filter((e) => e.thirdParty && /^https?:/i.test(e.url)).map((e) => siteOf(e.url)).filter(Boolean),
@@ -48,24 +51,31 @@ export function gradePage(entries) {
   const bytes = entries.reduce((sum, e) => sum + (e.size ?? 0), 0);
   const problems = entries.filter(isProblem).length;
   const consentTool = detectConsentTool(entries);
+  const thirdPartyCookies = cookies.filter((c) => c.thirdParty).length;
 
   const breakdown = [
     {
       key: "trackers",
       label: "Trackers",
-      points: -trackerPoints(trackers.length),
+      points: lose(trackerPoints(trackers.length)),
       rule: "12 for the first tracker, 7 for each one after, up to 40",
     },
     {
       key: "thirdParty",
       label: "Other sites",
-      points: -sitePoints(sites.size),
+      points: lose(sitePoints(sites.size)),
       rule: "2.5 for each other site after the first 3, up to 25",
+    },
+    {
+      key: "cookies",
+      label: "Third-party cookies",
+      points: lose(cookiePoints(thirdPartyCookies)),
+      rule: "3 for each cookie set by another site, up to 15",
     },
     {
       key: "size",
       label: "Page weight",
-      points: -weightPoints(bytes),
+      points: lose(weightPoints(bytes)),
       rule: "5 over 5 MB, 10 over 10 MB",
     },
   ];
@@ -83,6 +93,7 @@ export function gradePage(entries) {
         }
       : { key: "thirdParty", tone: "good", text: "Everything comes from the site itself" },
   ];
+  reasons.push(cookieReason(cookies.length, thirdPartyCookies));
   if (bytes > 0) {
     reasons.push({ key: "size", tone: weightPoints(bytes) ? "bad" : "neutral", text: `${formatBytes(bytes)} downloaded` });
   }
@@ -96,12 +107,27 @@ export function gradePage(entries) {
     score,
     reasons,
     breakdown,
-    counts: { trackers: trackers.length, thirdPartySites: sites.size, bytes, problems },
+    counts: {
+      trackers: trackers.length,
+      thirdPartySites: sites.size,
+      cookies: cookies.length,
+      thirdPartyCookies,
+      bytes,
+      problems,
+    },
     trackers,
     // Sluicify's browser never answers cookie banners, so every tracker it
     // recorded loaded before any consent was given.
     consent: { tool: consentTool, trackersBeforeConsent: trackers.length },
   };
+}
+
+function cookieReason(total, thirdParty) {
+  if (total === 0) return { key: "cookies", tone: "good", text: "Set no cookies" };
+  const text = thirdParty
+    ? `Set ${plural(total, "cookie")}, ${thirdParty} by other sites`
+    : `Set ${plural(total, "cookie")}, all its own`;
+  return { key: "cookies", tone: thirdParty ? "bad" : "neutral", text };
 }
 
 function trackerReason(trackers, consentTool) {

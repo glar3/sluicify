@@ -38,7 +38,7 @@ test("lots of trackers, sites and weight gives an F, and deductions are capped",
   const entries = [own("", { size: 12 * 1024 * 1024 })];
   for (let i = 0; i < 20; i++) entries.push(other(`site${i}.com`, { tracker: i < 6 ? `Tracker ${i}` : null }));
   const r = gradePage(entries);
-  assert.deepEqual(r.breakdown.map((b) => b.points), [-40, -25, -10]);
+  assert.deepEqual(r.breakdown.map((b) => b.points), [-40, -25, 0, -10]);
   assert.equal(r.score, 25);
   assert.equal(r.grade, "F");
   assert.match(r.reasons[0].text, /6 trackers loaded before you agreed to anything: Tracker 0, Tracker 1 and 4 more/);
@@ -67,4 +67,16 @@ test("a banner with no trackers behind it is praised for waiting", () => {
   const r = gradePage([own(""), other("cdn.cookielaw.org")]);
   assert.equal(r.reasons[0].text, "Waited for consent before tracking (OneTrust)");
   assert.equal(r.reasons[0].tone, "good");
+});
+
+test("third-party cookies cost 3 points each, capped at 15", () => {
+  const cookie = (domain, thirdParty) => ({ name: "c", domain, thirdParty });
+  const page = [own("")];
+  const two = gradePage(page, [cookie("example.com", false), cookie("doubleclick.net", true), cookie("adnxs.com", true)]);
+  assert.equal(two.score, 94);
+  assert.equal(two.reasons.find((r) => r.key === "cookies").text, "Set 3 cookies, 2 by other sites");
+  const many = gradePage(page, Array.from({ length: 9 }, (_, i) => cookie(`ad${i}.com`, true)));
+  assert.equal(many.breakdown.find((b) => b.key === "cookies").points, -15);
+  assert.equal(gradePage(page, []).reasons.find((r) => r.key === "cookies").text, "Set no cookies");
+  assert.equal(gradePage(page, [cookie("example.com", false)]).reasons.find((r) => r.key === "cookies").text, "Set 1 cookie, all its own");
 });
