@@ -17,7 +17,7 @@ test("one tracker and a CDN gives a B", () => {
   const r = gradePage([own(""), other("cdn.jsdelivr.net"), other("www.google-analytics.com", { tracker: "Google Analytics" })]);
   assert.equal(r.score, 88);
   assert.equal(r.grade, "B");
-  assert.match(r.reasons[0].text, /^1 tracker: Google Analytics$/);
+  assert.equal(r.reasons[0].text, "1 tracker loaded before you agreed to anything: Google Analytics");
 });
 
 test("subdomains of one site count once", () => {
@@ -31,7 +31,7 @@ test("two trackers and eight other sites gives a C", () => {
   assert.equal(r.counts.thirdPartySites, 8);
   assert.equal(r.score, 69); // 100 - 19 (trackers) - 12.5 (sites), rounded
   assert.equal(r.grade, "C");
-  assert.match(r.reasons[0].text, /^2 trackers: t1\.com and t2\.com$/);
+  assert.equal(r.reasons[0].text, "2 trackers loaded before you agreed to anything: t1.com and t2.com");
 });
 
 test("lots of trackers, sites and weight gives an F, and deductions are capped", () => {
@@ -41,7 +41,7 @@ test("lots of trackers, sites and weight gives an F, and deductions are capped",
   assert.deepEqual(r.breakdown.map((b) => b.points), [-40, -25, -10]);
   assert.equal(r.score, 25);
   assert.equal(r.grade, "F");
-  assert.match(r.reasons[0].text, /6 trackers: Tracker 0, Tracker 1 and 4 more/);
+  assert.match(r.reasons[0].text, /6 trackers loaded before you agreed to anything: Tracker 0, Tracker 1 and 4 more/);
 });
 
 test("cancelled requests aren't problems; failures and blocks are", () => {
@@ -53,4 +53,18 @@ test("cancelled requests aren't problems; failures and blocks are", () => {
     own("d", { status: 403, blocked: true }),
   ]);
   assert.equal(r.counts.problems, 3);
+});
+
+test("trackers next to a cookie banner are called out as loading before consent", () => {
+  const r = gradePage([own(""), other("cdn.privacy-mgmt.com"), other("sb.scorecardresearch.com", { tracker: "Comscore" })]);
+  assert.equal(r.consent.tool, "Sourcepoint");
+  assert.equal(r.consent.trackersBeforeConsent, 1);
+  assert.equal(r.reasons[0].text, "1 tracker loaded before you answered the cookie banner: Comscore");
+  assert.equal(r.reasons[0].tone, "bad");
+});
+
+test("a banner with no trackers behind it is praised for waiting", () => {
+  const r = gradePage([own(""), other("cdn.cookielaw.org")]);
+  assert.equal(r.reasons[0].text, "Waited for consent before tracking (OneTrust)");
+  assert.equal(r.reasons[0].tone, "good");
 });

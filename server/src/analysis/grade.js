@@ -1,4 +1,5 @@
 import { siteOf } from "./site.js";
+import { detectConsentTool } from "./consent.js";
 
 // The report card: a 0-100 score, an A-F grade and plain-English reasons.
 // Everything starts at 100 and loses points; `breakdown` lists every deduction
@@ -46,6 +47,7 @@ export function gradePage(entries) {
   );
   const bytes = entries.reduce((sum, e) => sum + (e.size ?? 0), 0);
   const problems = entries.filter(isProblem).length;
+  const consentTool = detectConsentTool(entries);
 
   const breakdown = [
     {
@@ -72,9 +74,7 @@ export function gradePage(entries) {
   const [, grade, label] = GRADES.find(([min]) => score >= min);
 
   const reasons = [
-    trackers.length
-      ? { key: "trackers", tone: "bad", text: `${plural(trackers.length, "tracker")}: ${listNames(trackers)}` }
-      : { key: "trackers", tone: "good", text: "No known trackers" },
+    trackerReason(trackers, consentTool),
     sites.size
       ? {
           key: "thirdParty",
@@ -98,5 +98,21 @@ export function gradePage(entries) {
     breakdown,
     counts: { trackers: trackers.length, thirdPartySites: sites.size, bytes, problems },
     trackers,
+    // Sluicify's browser never answers cookie banners, so every tracker it
+    // recorded loaded before any consent was given.
+    consent: { tool: consentTool, trackersBeforeConsent: trackers.length },
   };
+}
+
+function trackerReason(trackers, consentTool) {
+  const n = trackers.length;
+  if (n === 0) {
+    return consentTool
+      ? { key: "trackers", tone: "good", text: `Waited for consent before tracking (${consentTool})` }
+      : { key: "trackers", tone: "good", text: "No known trackers" };
+  }
+  const who = listNames(trackers);
+  return consentTool
+    ? { key: "trackers", tone: "bad", text: `${plural(n, "tracker")} loaded before you answered the cookie banner: ${who}` }
+    : { key: "trackers", tone: "bad", text: `${plural(n, "tracker")} loaded before you agreed to anything: ${who}` };
 }
