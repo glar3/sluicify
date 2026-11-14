@@ -8,7 +8,21 @@ import scanRoutes from "./routes/scan.js";
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", config.trustProxy);
-app.use(helmet());
+// Previews load images/video straight from the scanned site in the visitor's
+// browser (we never proxy media), so media sources must be allowed anywhere.
+const anywhere = ["'self'", "https:", "http:", "data:", "blob:"];
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        "img-src": anywhere,
+        "media-src": anywhere,
+        "connect-src": anywhere, // hls.js fetches playlists/segments
+        "worker-src": ["'self'", "blob:"], // hls.js worker
+      },
+    },
+  }),
+);
 app.use(express.json({ limit: "10kb" }));
 
 app.get("/health", (_request, response) => response.json({ ok: true }));
