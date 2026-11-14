@@ -283,6 +283,9 @@ export default function App() {
                 ) : (
                   <Overview
                     entries={entries}
+                    screenshot={data.screenshot}
+                    host={host}
+                    consentTool={data.report?.consent?.tool}
                     onClose={() => setOverviewOpen(false)}
                     onDomain={(domain) => {
                       setFilter({ domain, group: "all" });

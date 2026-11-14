@@ -1,8 +1,9 @@
 import { AlertTriangle, Globe, HardDrive, Radar, X } from "lucide-react";
 import { formatBytes, hostOf, isProblem } from "../lib.js";
+import { PageShot } from "./PageShot.jsx";
 
 // "At a glance" summary of a scan, shown when no request is selected.
-export function Overview({ entries, onDomain, onProblems, onGroup, onClose }) {
+export function Overview({ entries, screenshot, host, consentTool, onDomain, onProblems, onGroup, onClose }) {
   const totalSize = entries.reduce((sum, e) => sum + (e.size ?? 0), 0);
   const thirdParty = entries.filter((e) => e.thirdParty);
   const problems = entries.filter(isProblem);
@@ -34,6 +35,8 @@ export function Overview({ entries, onDomain, onProblems, onGroup, onClose }) {
         </button>
       </div>
 
+      {screenshot && <PageShot src={screenshot} host={host} consentTool={consentTool} />}
+
       <div className="grid grid-cols-2 gap-3">
         <Stat icon={HardDrive} label="Downloaded" value={formatBytes(totalSize)} hint="Total of the sizes the servers reported" />
         <Stat icon={Globe} label="Domains" value={domains.size} hint={`${new Set(thirdParty.map((e) => hostOf(e.url))).size} are other domains`} />
@@ -64,16 +67,16 @@ export function Overview({ entries, onDomain, onProblems, onGroup, onClose }) {
       <section>
         <h3 className="text-xs text-zinc-500 mb-2">Busiest domains</h3>
         <ul className="rounded-md border border-border divide-y divide-border">
-          {topDomains.map(([host, d]) => (
-            <li key={host}>
+          {topDomains.map(([domain, d]) => (
+            <li key={domain}>
               <button
                 type="button"
-                onClick={() => onDomain(host)}
+                onClick={() => onDomain(domain)}
                 className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-white/[0.03]"
-                title={`Show only requests to ${host}`}
+                title={`Show only requests to ${domain}`}
               >
                 {d.thirdParty && <span className="size-1.5 rounded-full bg-amber-300/70 shrink-0" aria-label="Third party" />}
-                <span className="font-mono text-xs text-zinc-300 truncate flex-1">{host}</span>
+                <span className="font-mono text-xs text-zinc-300 truncate flex-1">{domain}</span>
                 <span className="font-mono text-[11px] text-zinc-500 tabular-nums">{d.count}</span>
               </button>
             </li>
