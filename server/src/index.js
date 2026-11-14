@@ -27,6 +27,7 @@ app.use("/api", scanRoutes);
 app.use(express.static(fileURLToPath(new URL("../../web/dist", import.meta.url))));
 
 app.use((err, _request, response, _next) => {
+  if (err.status) return response.status(err.status).json({ error: err.message });
   console.error(err.message);
   response.status(500).json({ error: "Scan failed" });
 });

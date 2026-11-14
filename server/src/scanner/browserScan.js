@@ -1,8 +1,13 @@
 import { chromium } from "playwright";
 import { assertPublicUrl } from "../middleware/validateUrl.js";
 import { config } from "../config.js";
+import { withScanSlot } from "./scanSlots.js";
 
-export async function browserScan(targetUrl) {
+export function browserScan(targetUrl) {
+  return withScanSlot(() => runScan(targetUrl));
+}
+
+async function runScan(targetUrl) {
   const browser = await chromium.launch({ channel: "chrome" });
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
