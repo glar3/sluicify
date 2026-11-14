@@ -76,7 +76,13 @@ async function runScan(targetUrl) {
     }
 
     // finalUrl: where the page ended up after redirects (bbc.co.uk -> bbc.com).
-    return { entries: [...entries.values()], finalUrl: page.url(), screenshot: await captureScreenshot(page) };
+    return {
+      entries: [...entries.values()],
+      finalUrl: page.url(),
+      screenshot: await captureScreenshot(page),
+      // Includes cookies set by JavaScript, not just Set-Cookie headers.
+      cookies: await context.cookies().catch(() => []),
+    };
   } finally {
     clearTimeout(deadline);
     await browser.close().catch(() => {});
