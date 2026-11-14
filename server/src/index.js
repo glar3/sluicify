@@ -39,7 +39,12 @@ app.use(
 );
 app.use("/api", scanRoutes);
 
-app.use(express.static(fileURLToPath(new URL("../../web/dist", import.meta.url))));
+const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
+app.use(express.static(webDist));
+// The info pages are rendered by the web app, so serve it for their paths too.
+app.get(["/about", "/privacy", "/acceptable-use"], (_request, response) =>
+  response.sendFile("index.html", { root: webDist }),
+);
 
 app.use((err, _request, response, _next) => {
   if (err.status) return response.status(err.status).json({ error: err.message });
