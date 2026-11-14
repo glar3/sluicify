@@ -16,7 +16,7 @@ services:
       DAILY_SCAN_LIMIT: 10
 
   tunnel:
-    image: cloudflare/cloudflared:latest
+    image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
