@@ -1,16 +1,18 @@
-import { TRACKER_DOMAINS } from "./trackers.js";
+import { trackerFor } from "./trackers.js";
+
+// Stream chunks (HLS .ts / DASH .m4s). Kept apart from "media" so the
+// playable playlists aren't buried under dozens of segments.
+function isSegment(pathname, contentType) {
+  if (contentType.includes("mp2t") || contentType.includes("iso.segment")) return true;
+  return /\.(ts|m4s)$/i.test(pathname) && !contentType.includes("javascript");
+}
 
 export function categorize(entry) {
   const { hostname, pathname } = new URL(entry.url);
   const contentType = (entry.contentType ?? "").toLowerCase();
 
-  if (
-    TRACKER_DOMAINS.some(
-      (domain) => hostname === domain || hostname.endsWith("." + domain),
-    )
-  ) {
-    return "tracker";
-  }
+  if (trackerFor(hostname)) return "tracker";
+  if (isSegment(pathname, contentType)) return "segment";
   if (
     /\.(m3u8|mpd)(\?|$)/i.test(entry.url) ||
     contentType.includes("mpegurl") ||
@@ -37,6 +39,7 @@ export function categorize(entry) {
 export function groupEntries(entries) {
   const groups = {
     media: [],
+    segment: [],
     api: [],
     script: [],
     image: [],
