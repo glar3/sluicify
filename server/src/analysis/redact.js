@@ -14,9 +14,12 @@ const SENSITIVE_PARAMS =
 export function redactHeaders(headers = {}) {
   const leaveOut = {};
   for (const [header, data] of Object.entries(headers)) {
-    leaveOut[header] = SENSITIVE_HEADERS.has(header.toLowerCase())
+    const name = header.toLowerCase();
+    leaveOut[header] = SENSITIVE_HEADERS.has(name)
       ? "[redacted]"
-      : data;
+      : name === "referer"
+        ? redactUrl(data)
+        : data;
   }
   return leaveOut;
 }
