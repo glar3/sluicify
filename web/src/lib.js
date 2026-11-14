@@ -4,6 +4,7 @@ import {
   FileText,
   Film,
   Image,
+  Layers,
   LayoutList,
   Radar,
   Shapes,
@@ -12,6 +13,7 @@ import {
 export const GROUPS = [
   { key: "all", label: "All", icon: LayoutList },
   { key: "media", label: "Media", icon: Film },
+  { key: "segment", label: "Segments", icon: Layers },
   { key: "image", label: "Images", icon: Image },
   { key: "api", label: "API", icon: Braces },
   { key: "tracker", label: "Trackers", icon: Radar },
@@ -36,9 +38,29 @@ export function hostOf(url) {
   }
 }
 
-// ponytail: last two labels, wrong for co.uk-style suffixes; use a public-suffix list if it matters.
-export function baseDomain(host) {
-  return host.split(".").slice(-2).join(".");
+// Only real web links may be opened; anything else (data:, blob:) is shown, not linked.
+export const safeHref = (url) => (/^https?:\/\//i.test(url) ? url : undefined);
+
+export const SORTS = {
+  order: { label: "Load order", fn: (a, b) => a.id - b.id },
+  size: { label: "Largest first", fn: (a, b) => (b.size ?? -1) - (a.size ?? -1) },
+  problems: { label: "Problems first", fn: (a, b) => Number(isProblem(b)) - Number(isProblem(a)) || a.id - b.id },
+  host: { label: "By domain", fn: (a, b) => hostOf(a.url).localeCompare(hostOf(b.url)) || a.id - b.id },
+};
+
+// Failed, blocked, or an error status. Cancelled requests (ERR_ABORTED) are normal page behaviour.
+export function isProblem(e) {
+  if (e.blocked) return true;
+  if (e.status == null) return Boolean(e.error) && !e.error.includes("ERR_ABORTED");
+  return e.status >= 400;
+}
+
+export function timeAgo(iso) {
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(iso).toLocaleDateString();
 }
 
 export function formatBytes(n) {
@@ -49,6 +71,8 @@ export function formatBytes(n) {
 }
 
 export function previewKind(entry) {
+  // Never preview trackers: loading the pixel would report the viewer's visit to them.
+  if (entry.tracker) return null;
   const ct = (entry.contentType ?? "").toLowerCase();
   const path = (() => {
     try {
@@ -92,6 +116,36 @@ export function downloadJson(data, filename) {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+// The last scan + view state for this tab (sessionStorage), so a refresh
+// doesn't rescan or reset. The big result is saved once; the small UI state on
+// every change.
+const SCAN_KEY = "sluicify:scan";
+const UI_KEY = "sluicify:ui";
+
+function read(key) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key));
+  } catch {
+    return null;
+  }
+}
+function write(key, value) {
+  try {
+    if (value == null) sessionStorage.removeItem(key);
+    else sessionStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // too big or storage blocked: a refresh will just rescan
+  }
+}
+
+export const loadSession = () => ({ scan: read(SCAN_KEY), ui: read(UI_KEY) });
+export const saveScan = (scan) => write(SCAN_KEY, scan);
+export const saveUi = (ui) => write(UI_KEY, ui);
+export const clearSession = () => {
+  write(SCAN_KEY, null);
+  write(UI_KEY, null);
+};
 
 // Recent scans live in this browser only.
 const HISTORY_KEY = "sluicify:history";

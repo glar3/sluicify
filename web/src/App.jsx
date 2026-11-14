@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, RotateCw, Waves } from "lucide-react";
+import { AlertTriangle, RotateCw } from "lucide-react";
 import { useScan } from "./hooks/useScan.js";
 import { UrlForm } from "./components/UrlForm.jsx";
 import { ScanTerminal } from "./components/ScanTerminal.jsx";
@@ -7,60 +7,104 @@ import { EmptyState } from "./components/EmptyState.jsx";
 import { SummaryBar, Toolbar } from "./components/Toolbar.jsx";
 import { Gallery, RequestList } from "./components/ResultsList.jsx";
 import { RequestDetail } from "./components/RequestDetail.jsx";
-import { baseDomain, clearHistory, downloadJson, hostOf, loadHistory, normalizeUrl, pushHistory } from "./lib.js";
+import { Overview } from "./components/Overview.jsx";
+import { Logo } from "./components/Logo.jsx";
+import {
+  SORTS,
+  clearHistory,
+  clearSession,
+  downloadJson,
+  hostOf,
+  isProblem,
+  loadHistory,
+  loadSession,
+  normalizeUrl,
+  pushHistory,
+  safeHref,
+  saveScan,
+  saveUi,
+} from "./lib.js";
+
+const DEFAULT_FILTERS = {
+  group: "all",
+  query: "",
+  thirdOnly: false,
+  view: "list",
+  sort: "order",
+  domain: null,
+  problemsOnly: false,
+};
 
 export default function App() {
-  const { status, data, error, run } = useScan();
+  const { status, data, error, run, restore } = useScan();
   const [input, setInput] = useState("");
   const [target, setTarget] = useState("");
   const [history, setHistory] = useState(loadHistory);
-
-  const [group, setGroup] = useState("all");
-  const [query, setQuery] = useState("");
-  const [thirdOnly, setThirdOnly] = useState(false);
-  const [view, setView] = useState("list");
+  const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
+  const [overviewOpen, setOverviewOpen] = useState(false); // phones only
 
   const urlRef = useRef(null);
   const searchRef = useRef(null);
+  const restored = useRef(false);
+
+  const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
 
   function scan(raw) {
     const url = normalizeUrl(raw);
     if (!url) return;
     setInput(url);
     setTarget(url);
-    setGroup("all");
-    setQuery("");
-    setThirdOnly(false);
+    setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setActiveId(null);
+    restored.current = false;
     window.history.replaceState(null, "", `?url=${encodeURIComponent(url)}`);
     run(url);
   }
 
-  // Deep link: /?url=example.com starts a scan on load (ref guards StrictMode's double run).
+  // On load: bring back this tab's last scan if the address still points at it
+  // (so a refresh keeps everything); otherwise run the ?url= deep link.
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return;
+    if (started.current) return; // StrictMode runs effects twice in dev
     started.current = true;
-    const initial = new URLSearchParams(window.location.search).get("url");
-    if (initial) scan(initial);
-    else urlRef.current?.focus();
+    const param = new URLSearchParams(window.location.search).get("url");
+    const { scan: saved, ui } = loadSession();
+    if (saved && (!param || normalizeUrl(param) === saved.target)) {
+      restored.current = true;
+      setTarget(saved.target);
+      setInput(saved.target);
+      setFilters({ ...DEFAULT_FILTERS, ...ui?.filters });
+      setActiveId(ui?.activeId ?? null);
+      window.history.replaceState(null, "", `?url=${encodeURIComponent(saved.target)}`);
+      restore(saved.data);
+    } else if (param) {
+      scan(param);
+    } else {
+      urlRef.current?.focus();
+    }
     // eslint-disable-next-line react/exhaustive-deps
   }, []);
 
+  // A fresh result: remember it for refreshes and in recent scans.
   useEffect(() => {
-    if (status === "success") setHistory(pushHistory({ url: target, total: data.total, at: Date.now() }));
+    if (status !== "success" || restored.current) return;
+    saveScan({ target, data });
+    setHistory(pushHistory({ url: target, total: data.total, at: Date.now() }));
     // eslint-disable-next-line react/exhaustive-deps
   }, [data]);
 
-  const targetBase = baseDomain(hostOf(target));
+  useEffect(() => {
+    if (status === "success") saveUi({ filters, activeId });
+  }, [filters, activeId, status]);
+
   const entries = useMemo(() => {
     if (!data) return [];
     let id = 0;
-    return Object.entries(data.groups).flatMap(([g, items]) =>
-      items.map((e) => ({ ...e, id: id++, group: g, thirdParty: baseDomain(hostOf(e.url)) !== targetBase })),
+    return Object.entries(data.groups).flatMap(([group, items]) =>
+      items.map((e) => ({ ...e, id: id++, group, thirdParty: Boolean(e.thirdParty) })),
     );
-  }, [data, targetBase]);
+  }, [data]);
 
   const counts = useMemo(() => {
     const c = { all: entries.length };
@@ -69,30 +113,48 @@ export default function App() {
   }, [entries]);
 
   const visible = useMemo(() => {
+    const { group, query, thirdOnly, domain, problemsOnly, sort } = filters;
     const q = query.trim().toLowerCase();
-    return entries.filter(
-      (e) =>
-        (group === "all" || e.group === group) &&
-        (!thirdOnly || e.thirdParty) &&
-        (!q || e.url.toLowerCase().includes(q) || e.type.includes(q) || (e.contentType ?? "").includes(q)),
-    );
-  }, [entries, group, thirdOnly, query]);
+    return entries
+      .filter(
+        (e) =>
+          (group === "all" || e.group === group) &&
+          (!thirdOnly || e.thirdParty) &&
+          (!domain || hostOf(e.url) === domain) &&
+          (!problemsOnly || isProblem(e)) &&
+          (!q ||
+            e.url.toLowerCase().includes(q) ||
+            e.type.includes(q) ||
+            (e.contentType ?? "").includes(q) ||
+            (e.tracker ?? "").toLowerCase().includes(q)),
+      )
+      .toSorted(SORTS[sort]?.fn ?? SORTS.order.fn);
+  }, [entries, filters]);
 
   const active = entries.find((e) => e.id === activeId) ?? null;
 
-  // Keyboard: / search, ↑↓ / j k move, Esc close.
+  // Keyboard shortcuts (the ? help lives in Toolbar).
   useEffect(() => {
     function onKey(e) {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if (e.key === "Escape") {
         if (typing) e.target.blur();
-        else setActiveId(null);
+        else {
+          setActiveId(null);
+          setOverviewOpen(false);
+        }
         return;
       }
-      if (typing || status !== "success") return;
+      if (typing || status !== "success" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "/") {
         e.preventDefault();
         searchRef.current?.focus();
+      } else if (e.key === "g") {
+        setFilter({ view: filters.view === "grid" ? "list" : "grid" });
+      } else if (e.key === "c" && active) {
+        navigator.clipboard?.writeText(active.url).catch(() => {});
+      } else if (e.key === "o" && active && safeHref(active.url)) {
+        window.open(active.url, "_blank", "noopener,noreferrer");
       } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(e.key) && visible.length) {
         e.preventDefault();
         const i = visible.findIndex((v) => v.id === activeId);
@@ -103,28 +165,24 @@ export default function App() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, activeId, status]);
+  }, [visible, activeId, active, status, filters.view]);
 
   const host = hostOf(target);
+  const panelOpen = Boolean(active) || overviewOpen;
 
   return (
     <div className="h-dvh flex flex-col bg-canvas text-zinc-100 font-body">
       <header className="shrink-0 border-b border-border px-4 py-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              window.history.replaceState(null, "", "/");
-              window.location.reload();
-            }}
-            className="flex items-center gap-2 shrink-0 text-left"
+          <a
+            href="/"
+            onClick={() => clearSession()}
+            className="flex items-center gap-2 shrink-0 self-start sm:self-auto"
             aria-label="Sluicify home"
           >
-            <span className="size-7 rounded-md bg-cyan-300/10 text-cyan-200 flex items-center justify-center">
-              <Waves size={16} />
-            </span>
+            <Logo className="size-7" />
             <span className="font-display text-lg font-semibold tracking-tight">Sluicify</span>
-          </button>
+          </a>
           <div className="flex-1 sm:max-w-2xl sm:ml-auto">
             <UrlForm ref={urlRef} value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} />
           </div>
@@ -164,6 +222,10 @@ export default function App() {
               data={data}
               host={host}
               onRescan={() => scan(target)}
+              onOverview={() => {
+                setActiveId(null);
+                setOverviewOpen(true);
+              }}
               onExport={() =>
                 downloadJson(
                   { url: data.url, scannedAt: data.scannedAt, total: data.total, requests: entries },
@@ -171,23 +233,21 @@ export default function App() {
                 )
               }
             />
-            <Toolbar
-              counts={counts}
-              group={group}
-              setGroup={setGroup}
-              query={query}
-              setQuery={setQuery}
-              searchRef={searchRef}
-              thirdOnly={thirdOnly}
-              setThirdOnly={setThirdOnly}
-              view={view}
-              setView={setView}
-            />
+            <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
             <div className="flex-1 min-h-0 flex">
               <section className="flex-1 min-w-0 overflow-y-auto" aria-label="Requests">
                 {visible.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-zinc-600">No requests match these filters.</div>
-                ) : view === "grid" ? (
+                  <div className="p-10 text-center text-sm text-zinc-600 space-y-3">
+                    <div>No requests match these filters.</div>
+                    <button
+                      type="button"
+                      onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
+                      className="h-8 px-3 rounded-md border border-border text-xs text-zinc-300 hover:bg-white/5"
+                    >
+                      Clear all filters
+                    </button>
+                  </div>
+                ) : filters.view === "grid" ? (
                   <Gallery entries={visible} activeId={activeId} onSelect={setActiveId} />
                 ) : (
                   <RequestList entries={visible} activeId={activeId} onSelect={setActiveId} />
@@ -195,11 +255,30 @@ export default function App() {
               </section>
 
               <aside
-                aria-label="Request details"
-                className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-canvas overflow-y-auto p-5
+                aria-label={active ? "Request details" : "Scan overview"}
+                className={`${panelOpen ? "fixed inset-0 z-30" : "hidden"} bg-canvas overflow-y-auto p-5
                   lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-[#0a0a0c]`}
               >
-                <RequestDetail entry={active} thirdParty={active?.thirdParty} onClose={() => setActiveId(null)} />
+                {active ? (
+                  <RequestDetail entry={active} onClose={() => setActiveId(null)} />
+                ) : (
+                  <Overview
+                    entries={entries}
+                    onClose={() => setOverviewOpen(false)}
+                    onDomain={(domain) => {
+                      setFilter({ domain, group: "all" });
+                      setOverviewOpen(false);
+                    }}
+                    onProblems={() => {
+                      setFilter({ problemsOnly: true, group: "all" });
+                      setOverviewOpen(false);
+                    }}
+                    onGroup={(group) => {
+                      setFilter({ group });
+                      setOverviewOpen(false);
+                    }}
+                  />
+                )}
               </aside>
             </div>
           </>

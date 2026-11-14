@@ -22,9 +22,10 @@ export function useScan() {
     }
   }, []);
 
-  const reset = useCallback(() => {
-    setState({ status: "idle", data: null, error: null });
+  // Show a previous result (e.g. after a page refresh) without rescanning.
+  const restore = useCallback((data) => {
+    setState({ status: "success", data, error: null });
   }, []);
 
-  return { ...state, run, reset };
+  return { ...state, run, restore };
 }

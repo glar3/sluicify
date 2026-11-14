@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { AudioLines, Film, ImageOff, Radio } from "lucide-react";
-import { GROUP_BY_KEY, formatBytes, previewKind, statusTone } from "../lib.js";
+import { AudioLines, Film, ImageOff, Play, Radio } from "lucide-react";
+import { GROUP_BY_KEY, formatBytes, isProblem, previewKind, statusTone } from "../lib.js";
+import { explainStatus } from "../glossary.js";
 
 function splitUrl(url) {
   try {
@@ -40,14 +41,29 @@ function Row({ entry, active, onSelect }) {
           ${active ? "bg-white/[0.04] border-cyan-300" : "border-transparent hover:bg-white/[0.02]"}`}
       >
         {Icon && <Icon size={14} className="shrink-0 text-zinc-500" aria-hidden />}
-        <span className={`shrink-0 w-10 text-center font-mono text-[10px] py-0.5 rounded ${statusTone(entry.status)}`}>
-          {entry.status ?? "—"}
+        <span
+          title={explainStatus(entry)}
+          className={`shrink-0 w-14 text-center font-mono text-[10px] py-0.5 rounded ${
+            entry.blocked || (entry.status == null && isProblem(entry)) ? "text-rose-300 bg-rose-400/10" : statusTone(entry.status)
+          }`}
+        >
+          {entry.blocked ? "blocked" : entry.status ?? (entry.error ? (isProblem(entry) ? "failed" : "cancel") : "—")}
         </span>
         <span className="min-w-0 flex-1 truncate font-mono text-xs">
           <span className={active ? "text-zinc-100" : "text-zinc-300"}>{host}</span>
           <span className="text-zinc-500">{rest}</span>
         </span>
-        {entry.thirdParty && <span className="shrink-0 size-1.5 rounded-full bg-amber-300/70" title="Third party" />}
+        {entry.tracker && (
+          <span className="shrink-0 hidden md:inline text-[10px] text-amber-200/80 bg-amber-400/10 rounded px-1.5 py-0.5 max-w-36 truncate">
+            {entry.tracker}
+          </span>
+        )}
+        {previewKind(entry) && previewKind(entry) !== "dash" && (
+          <Play size={11} className="shrink-0 text-cyan-300/80" aria-label="Can preview" />
+        )}
+        {entry.thirdParty && (
+          <span className="shrink-0 size-1.5 rounded-full bg-amber-300/70" title="Third party: a different domain from the page you scanned" />
+        )}
         <span className="shrink-0 w-14 text-right font-mono text-[10px] text-zinc-600 tabular-nums hidden sm:block">
           {entry.size == null ? "" : formatBytes(entry.size)}
         </span>
