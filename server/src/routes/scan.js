@@ -4,10 +4,8 @@ import { browserScan } from "../scanner/browserScan.js";
 import { groupEntries } from "../analysis/categorize.js";
 import { redactHeaders, redactUrl } from "../analysis/redact.js";
 import { trackerFor } from "../analysis/trackers.js";
-import { getDomain } from "tldts";
-
-// Registrable domain via the public suffix list ("bbc.co.uk", not "co.uk").
-const siteOf = (url) => getDomain(url) ?? new URL(url).hostname;
+import { siteOf } from "../analysis/site.js";
+import { gradePage } from "../analysis/grade.js";
 
 const router = Router();
 
@@ -32,6 +30,7 @@ router.post("/scan", validateUrl, async (request, response, next) => {
       finalUrl: redactUrl(finalUrl),
       scannedAt: new Date().toISOString(),
       total: entries.length,
+      report: gradePage(entries),
       groups: groupEntries(entries),
     });
   } catch (err) {

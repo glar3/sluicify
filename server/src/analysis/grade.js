@@ -1,0 +1,102 @@
+import { siteOf } from "./site.js";
+
+// The report card: a 0-100 score, an A-F grade and plain-English reasons.
+// Everything starts at 100 and loses points; `breakdown` lists every deduction
+// so the UI can show exactly how a grade was reached.
+
+export const GRADES = [
+  [90, "A", "Clean"],
+  [75, "B", "Light tracking"],
+  [60, "C", "Some tracking"],
+  [40, "D", "Heavy tracking"],
+  [0, "F", "Very heavy tracking"],
+];
+
+const MB = 1024 * 1024;
+
+// Points lost per signal. Kept here, in one place, so tuning is one edit.
+const trackerPoints = (n) => (n === 0 ? 0 : Math.min(40, 12 + 7 * (n - 1)));
+const sitePoints = (n) => Math.min(25, Math.max(0, n - 3) * 2.5); // a few CDNs/font hosts are normal
+const weightPoints = (bytes) => (bytes > 10 * MB ? 10 : bytes > 5 * MB ? 5 : 0);
+
+const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
+
+function listNames(names) {
+  if (names.length <= 2) return names.join(" and ");
+  return `${names.slice(0, 2).join(", ")} and ${names.length - 2} more`;
+}
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < MB) return `${Math.round(n / 1024)} KB`;
+  return `${(n / MB).toFixed(1)} MB`;
+}
+
+// Same rule as the web client: cancelled requests (ERR_ABORTED) are normal.
+function isProblem(e) {
+  if (e.blocked) return true;
+  if (e.status == null) return Boolean(e.error) && !e.error.includes("ERR_ABORTED");
+  return e.status >= 400;
+}
+
+export function gradePage(entries) {
+  const trackers = [...new Set(entries.map((e) => e.tracker).filter(Boolean))];
+  const sites = new Set(
+    entries.filter((e) => e.thirdParty && /^https?:/i.test(e.url)).map((e) => siteOf(e.url)).filter(Boolean),
+  );
+  const bytes = entries.reduce((sum, e) => sum + (e.size ?? 0), 0);
+  const problems = entries.filter(isProblem).length;
+
+  const breakdown = [
+    {
+      key: "trackers",
+      label: "Trackers",
+      points: -trackerPoints(trackers.length),
+      rule: "12 for the first tracker, 7 for each one after, up to 40",
+    },
+    {
+      key: "thirdParty",
+      label: "Other sites",
+      points: -sitePoints(sites.size),
+      rule: "2.5 for each other site after the first 3, up to 25",
+    },
+    {
+      key: "size",
+      label: "Page weight",
+      points: -weightPoints(bytes),
+      rule: "5 over 5 MB, 10 over 10 MB",
+    },
+  ];
+
+  const score = Math.max(0, Math.round(100 + breakdown.reduce((sum, b) => sum + b.points, 0)));
+  const [, grade, label] = GRADES.find(([min]) => score >= min);
+
+  const reasons = [
+    trackers.length
+      ? { key: "trackers", tone: "bad", text: `${plural(trackers.length, "tracker")}: ${listNames(trackers)}` }
+      : { key: "trackers", tone: "good", text: "No known trackers" },
+    sites.size
+      ? {
+          key: "thirdParty",
+          tone: sites.size > 3 ? "bad" : "neutral",
+          text: `Loads from ${plural(sites.size, "other site")}`,
+        }
+      : { key: "thirdParty", tone: "good", text: "Everything comes from the site itself" },
+  ];
+  if (bytes > 0) {
+    reasons.push({ key: "size", tone: weightPoints(bytes) ? "bad" : "neutral", text: `${formatBytes(bytes)} downloaded` });
+  }
+  if (problems) {
+    reasons.push({ key: "problems", tone: "neutral", text: `${plural(problems, "request")} failed or blocked` });
+  }
+
+  return {
+    grade,
+    label,
+    score,
+    reasons,
+    breakdown,
+    counts: { trackers: trackers.length, thirdPartySites: sites.size, bytes, problems },
+    trackers,
+  };
+}
