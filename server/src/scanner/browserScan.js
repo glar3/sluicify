@@ -10,7 +10,7 @@ export function browserScan(targetUrl) {
 async function runScan(targetUrl) {
   const port = await egressProxyPort();
   const browser = await chromium.launch({
-    channel: "chrome",
+    channel: config.browserChannel,
     // Playwright also forces loopback through the proxy (<-loopback>), so
     // nothing skips the SSRF check. WebRTC UDP would bypass it, so disable that.
     proxy: { server: `http://127.0.0.1:${port}` },

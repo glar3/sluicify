@@ -7,4 +7,10 @@ export const config = {
   cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS ?? 300),
   shareTtlHours: Number(process.env.SHARE_TTL_HOURS ?? 24),
   maxEntriesPerScan: 10000,
+  // "chrome" uses an installed Google Chrome; unset uses Playwright's bundled
+  // Chromium (the only option on ARM Linux, e.g. Oracle Ampere).
+  browserChannel: process.env.BROWSER_CHANNEL || undefined,
+  // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
+  // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
 };
