@@ -60,7 +60,8 @@ async function runScan(targetUrl) {
         waitUntil: "domcontentloaded",
         timeout: config.scanTimeoutMs,
       });
-      await page.waitForLoadState("networkidle").catch(() => {});
+      // Streaming pages never go idle, so cap this instead of the 30s default.
+      await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
       await page.waitForTimeout(5000);
     } catch {
       // Navigation timeout/failure: still return whatever was captured.
