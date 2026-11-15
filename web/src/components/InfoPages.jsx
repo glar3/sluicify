@@ -104,6 +104,10 @@ function About({ contactEmail }) {
         <li>Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono (SIL Open Font License), served from our server.</li>
       </ul>
 
+      <p>
+        Using Sluicify means agreeing to the <a href="/acceptable-use">acceptable use</a> terms.
+      </p>
+
       <Contact email={contactEmail}>
         Questions, a site owner wondering why our scanner visited, or a problem to report:
       </Contact>
@@ -209,24 +213,5 @@ function AcceptableUse() {
 
       <p>By using Sluicify you agree to these terms.</p>
     </>
-  );
-}
-
-export function Footer() {
-  return (
-    <footer className="shrink-0 border-t border-border px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-zinc-600">
-      <span>sluicify · see what a page loads</span>
-      <nav aria-label="About Sluicify" className="flex gap-4 sm:ml-auto">
-        <a href="/about" className="hover:text-zinc-300">
-          About
-        </a>
-        <a href="/privacy" className="hover:text-zinc-300">
-          Privacy
-        </a>
-        <a href="/acceptable-use" className="hover:text-zinc-300">
-          Acceptable use
-        </a>
-      </nav>
-    </footer>
   );
 }

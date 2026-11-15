@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, RotateCw } from "lucide-react";
+import { MousePointerClick, RotateCw } from "lucide-react";
 import { useScan } from "./hooks/useScan.js";
 import { UrlForm } from "./components/UrlForm.jsx";
 import { ScanTerminal } from "./components/ScanTerminal.jsx";
-import { EmptyState } from "./components/EmptyState.jsx";
-import { SummaryBar, Toolbar } from "./components/Toolbar.jsx";
+import { StartDesk } from "./components/StartDesk.jsx";
+import { ResultBar, Toolbar } from "./components/Toolbar.jsx";
 import { Gallery, RequestList } from "./components/ResultsList.jsx";
 import { RequestDetail } from "./components/RequestDetail.jsx";
-import { Overview } from "./components/Overview.jsx";
+import { Verdict } from "./components/Verdict.jsx";
+import { CookieList } from "./components/CookieList.jsx";
+import { Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
-import { ReportCard } from "./components/ReportCard.jsx";
-import { Footer, InfoPage, PAGES } from "./components/InfoPages.jsx";
+import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import {
   SORTS,
   clearHistory,
@@ -20,7 +21,9 @@ import {
   isProblem,
   loadHistory,
   loadSession,
+  makeThumb,
   normalizeUrl,
+  previewKind,
   pushHistory,
   safeHref,
   saveScan,
@@ -37,13 +40,7 @@ const DEFAULT_FILTERS = {
   problemsOnly: false,
 };
 
-// Clicking a report-card reason shows the requests behind it.
-const REASON_FILTERS = {
-  trackers: { group: "tracker" },
-  thirdParty: { thirdOnly: true },
-  size: { sort: "size" },
-  problems: { problemsOnly: true },
-};
+const TAB_KEYS = new Set(["verdict", "requests", "media", "cookies"]);
 
 export default function App() {
   const { status, data, error, run, restore } = useScan();
@@ -52,7 +49,7 @@ export default function App() {
   const [history, setHistory] = useState(loadHistory);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
-  const [overviewOpen, setOverviewOpen] = useState(false); // phones only
+  const [tab, setTab] = useState("verdict");
   // /about, /privacy, /acceptable-use show a page instead of the scanner.
   const [infoPath, setInfoPath] = useState(() => (PAGES[window.location.pathname] ? window.location.pathname : null));
 
@@ -69,10 +66,19 @@ export default function App() {
     setTarget(url);
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setActiveId(null);
+    setTab("verdict");
     restored.current = false;
     setInfoPath(null);
     window.history.replaceState(null, "", `/?url=${encodeURIComponent(url)}`);
     run(url);
+  }
+
+  // Jump from the verdict to the evidence in the Requests view.
+  function showRequests(patch) {
+    setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view, ...patch }));
+    setActiveId(null);
+    setTab("requests");
+    window.scrollTo({ top: 0 });
   }
 
   // On load: bring back this tab's last scan if the address still points at it
@@ -90,6 +96,7 @@ export default function App() {
       setInput(saved.target);
       setFilters({ ...DEFAULT_FILTERS, ...ui?.filters });
       setActiveId(ui?.activeId ?? null);
+      if (TAB_KEYS.has(ui?.tab)) setTab(ui.tab);
       window.history.replaceState(null, "", `/?url=${encodeURIComponent(saved.target)}`);
       restore(saved.data);
     } else if (param) {
@@ -100,17 +107,33 @@ export default function App() {
     // eslint-disable-next-line react/exhaustive-deps
   }, []);
 
-  // A fresh result: remember it for refreshes and in recent scans.
+  // A fresh result: remember it for refreshes and on the start page.
   useEffect(() => {
     if (status !== "success" || restored.current) return;
     saveScan({ target, data });
-    setHistory(pushHistory({ url: target, total: data.total, at: Date.now() }));
+    let cancelled = false;
+    makeThumb(data.screenshot).then((thumb) => {
+      if (cancelled) return;
+      setHistory(
+        pushHistory({
+          url: target,
+          at: Date.now(),
+          total: data.total,
+          grade: data.report?.grade,
+          trackers: data.report?.counts.trackers ?? 0,
+          thumb,
+        }),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react/exhaustive-deps
   }, [data]);
 
   useEffect(() => {
-    if (status === "success") saveUi({ filters, activeId });
-  }, [filters, activeId, status]);
+    if (status === "success") saveUi({ filters, activeId, tab });
+  }, [filters, activeId, tab, status]);
 
   const entries = useMemo(() => {
     if (!data) return [];
@@ -125,6 +148,8 @@ export default function App() {
     for (const e of entries) c[e.group] = (c[e.group] ?? 0) + 1;
     return c;
   }, [entries]);
+
+  const media = useMemo(() => entries.filter((e) => previewKind(e)), [entries]);
 
   const visible = useMemo(() => {
     const { group, query, thirdOnly, domain, problemsOnly, sort } = filters;
@@ -145,6 +170,7 @@ export default function App() {
       .toSorted(SORTS[sort]?.fn ?? SORTS.order.fn);
   }, [entries, filters]);
 
+  const listed = tab === "media" ? media : visible;
   const active = entries.find((e) => e.id === activeId) ?? null;
 
   // Keyboard shortcuts (the ? help lives in Toolbar).
@@ -153,181 +179,185 @@ export default function App() {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if (e.key === "Escape") {
         if (typing) e.target.blur();
-        else {
-          setActiveId(null);
-          setOverviewOpen(false);
-        }
+        else setActiveId(null);
         return;
       }
       if (typing || status !== "success" || e.ctrlKey || e.metaKey || e.altKey) return;
       if (e.key === "/") {
         e.preventDefault();
-        searchRef.current?.focus();
-      } else if (e.key === "g") {
+        setTab("requests");
+        requestAnimationFrame(() => searchRef.current?.focus());
+      } else if (e.key === "g" && tab === "requests") {
         setFilter({ view: filters.view === "grid" ? "list" : "grid" });
       } else if (e.key === "c" && active) {
         navigator.clipboard?.writeText(active.url).catch(() => {});
       } else if (e.key === "o" && active && safeHref(active.url)) {
         window.open(active.url, "_blank", "noopener,noreferrer");
-      } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(e.key) && visible.length) {
+      } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(e.key) && (tab === "requests" || tab === "media") && listed.length) {
         e.preventDefault();
-        const i = visible.findIndex((v) => v.id === activeId);
+        const i = listed.findIndex((v) => v.id === activeId);
         const step = e.key === "ArrowDown" || e.key === "j" ? 1 : -1;
-        const next = i === -1 ? 0 : Math.min(visible.length - 1, Math.max(0, i + step));
-        setActiveId(visible[next].id);
+        const next = i === -1 ? 0 : Math.min(listed.length - 1, Math.max(0, i + step));
+        setActiveId(listed[next].id);
       }
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [visible, activeId, active, status, filters.view]);
+    // eslint-disable-next-line react/exhaustive-deps
+  }, [listed, activeId, active, status, filters.view, tab]);
 
   const host = hostOf(target);
 
   useEffect(() => {
     document.title = infoPath ? `${PAGES[infoPath].title} · Sluicify` : host ? `${host} · Sluicify` : "Sluicify";
   }, [infoPath, host]);
-  const panelOpen = Boolean(active) || overviewOpen;
+
+  const idle = !infoPath && status === "idle";
+  const tabCounts = { requests: entries.length, media: media.length, cookies: data?.cookies?.length ?? 0 };
 
   return (
-    <div className="min-h-dvh lg:h-dvh flex flex-col bg-canvas text-zinc-100 font-body">
-      <header className="shrink-0 border-b border-border px-4 py-3">
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <a
-            href="/"
-            onClick={() => clearSession()}
-            className="flex items-center gap-2 shrink-0 self-start sm:self-auto"
-            aria-label="Sluicify home"
-          >
-            <Logo busy={status === "loading"} className="size-8" />
-            <span className="font-display text-xl font-semibold tracking-tight">sluicify</span>
-          </a>
-          <div className="flex-1 sm:max-w-2xl sm:ml-auto">
-            <UrlForm ref={urlRef} value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} />
+    <div className="min-h-dvh flex flex-col text-zinc-100 font-body">
+      <header className="shrink-0 h-16 flex items-center gap-4 px-4 sm:px-8 border-b border-edge bg-desk/80 backdrop-blur">
+        <a href="/" onClick={() => clearSession()} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
+          <Logo busy={status === "loading"} className="size-8" />
+          <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
+        </a>
+        {!idle && (
+          <div className="flex-1 max-w-xl ml-auto">
+            <UrlForm value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} />
           </div>
-        </div>
+        )}
+        <nav className={`flex gap-4 text-sm text-zinc-500 shrink-0 ${idle ? "ml-auto" : "hidden md:flex"}`} aria-label="About Sluicify">
+          <a href="/about" className="hover:text-zinc-200">
+            About
+          </a>
+          <a href="/privacy" className="hover:text-zinc-200">
+            Privacy
+          </a>
+        </nav>
       </header>
 
-      <main className="flex-1 lg:min-h-0 flex flex-col">
+      <main className="flex-1 flex flex-col overflow-x-clip">
         {infoPath && <InfoPage path={infoPath} />}
 
-        {!infoPath && status === "idle" && (
-          <EmptyState history={history} onPick={scan} onClearHistory={() => setHistory(clearHistory())} />
+        {idle && (
+          <StartDesk
+            urlRef={urlRef}
+            input={input}
+            setInput={setInput}
+            onScan={scan}
+            history={history}
+            onClearHistory={() => setHistory(clearHistory())}
+          />
         )}
 
         {!infoPath && status === "loading" && (
-          <div className="flex-1 flex items-center justify-center p-6">
+          <div className="flex-1 grid place-items-center p-6">
             <ScanTerminal url={host} />
           </div>
         )}
 
         {!infoPath && status === "error" && (
-          <div className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md text-center space-y-4">
-              <AlertTriangle size={22} className="mx-auto text-rose-300" />
-              <div className="text-sm text-zinc-300">{error}</div>
+          <div className="flex-1 grid place-items-center p-6">
+            <Window title={`curious → ${host || "?"}`} className="w-full max-w-md" bodyClassName="p-6 text-center">
+              <div className="font-display text-xl">That didn&apos;t work.</div>
+              <div className="mt-2 text-sm text-zinc-400">{error}</div>
               <button
                 type="button"
                 onClick={() => scan(target)}
-                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-md border border-border text-xs text-zinc-300 hover:bg-white/5"
+                className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-edge text-sm text-zinc-200 hover:bg-white/5"
               >
-                <RotateCw size={13} /> Try again
+                <RotateCw size={14} /> Try again
               </button>
-            </div>
+            </Window>
           </div>
         )}
 
         {!infoPath && status === "success" && data && (
           <>
-            <SummaryBar
+            <ResultBar
               data={data}
               host={host}
-              onRescan={() => scan(target)}
-              onOverview={() => {
+              tab={tab}
+              setTab={(t) => {
+                setTab(t);
                 setActiveId(null);
-                setOverviewOpen(true);
               }}
+              tabCounts={tabCounts}
+              onRescan={() => scan(target)}
               onExport={() =>
                 downloadJson(
-                  { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, requests: entries },
+                  { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, cookies: data.cookies, requests: entries },
                   `sluicify-${host}-${data.scannedAt.slice(0, 10)}.json`,
                 )
               }
             />
-            {data.report && (
-              <ReportCard
-                report={data.report}
-                onReason={(key) => {
-                  setActiveId(null);
-                  if (key === "cookies") {
-                    // Cookies aren't requests: show them in the overview instead of filtering.
-                    setOverviewOpen(true);
-                    requestAnimationFrame(() =>
-                      document.getElementById("overview-cookies")?.scrollIntoView({ behavior: "smooth", block: "start" }),
-                    );
-                    return;
-                  }
-                  const patch = REASON_FILTERS[key];
-                  if (patch) setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view, ...patch }));
-                }}
-              />
-            )}
-            <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
-            <div className="flex-1 lg:min-h-0 flex">
-              <section className="flex-1 min-w-0 lg:overflow-y-auto" aria-label="Requests">
-                {visible.length === 0 ? (
-                  <div className="p-10 text-center text-sm text-zinc-600 space-y-3">
-                    <div>No requests match these filters.</div>
-                    <button
-                      type="button"
-                      onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
-                      className="h-8 px-3 rounded-md border border-border text-xs text-zinc-300 hover:bg-white/5"
-                    >
-                      Clear all filters
-                    </button>
-                  </div>
-                ) : filters.view === "grid" ? (
-                  <Gallery entries={visible} activeId={activeId} onSelect={setActiveId} />
-                ) : (
-                  <RequestList entries={visible} activeId={activeId} onSelect={setActiveId} />
-                )}
-              </section>
 
-              <aside
-                aria-label={active ? "Request details" : "Scan overview"}
-                className={`${panelOpen ? "fixed inset-0 z-30" : "hidden"} bg-canvas overflow-y-auto p-5
-                  lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-[#0a0a0c]`}
-              >
-                {active ? (
-                  <RequestDetail entry={active} onClose={() => setActiveId(null)} />
-                ) : (
-                  <Overview
-                    entries={entries}
-                    screenshot={data.screenshot}
-                    host={host}
-                    consentTool={data.report?.consent?.tool}
-                    cookies={data.cookies}
-                    scannedAt={data.scannedAt}
-                    onClose={() => setOverviewOpen(false)}
-                    onDomain={(domain) => {
-                      setFilter({ domain, group: "all" });
-                      setOverviewOpen(false);
-                    }}
-                    onProblems={() => {
-                      setFilter({ problemsOnly: true, group: "all" });
-                      setOverviewOpen(false);
-                    }}
-                    onGroup={(group) => {
-                      setFilter({ group });
-                      setOverviewOpen(false);
-                    }}
-                  />
+            {tab === "verdict" && <Verdict data={data} entries={entries} host={host} onRequests={showRequests} onTab={setTab} />}
+
+            {tab === "cookies" && (
+              <div className="flex-1 px-4 sm:px-8 py-8">
+                <Window
+                  title={`cookies — ${data.cookies?.length ?? 0}`}
+                  right={`${data.cookies?.filter((c) => c.thirdParty).length ?? 0} from other sites`}
+                  className="max-w-3xl mx-auto"
+                >
+                  {data.cookies?.length ? (
+                    <CookieList cookies={data.cookies} scannedAt={data.scannedAt} />
+                  ) : (
+                    <div className="p-8 text-center font-display text-lg">No cookies.</div>
+                  )}
+                </Window>
+              </div>
+            )}
+
+            {(tab === "requests" || tab === "media") && (
+              <>
+                {tab === "requests" && (
+                  <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
                 )}
-              </aside>
-            </div>
+                <div className="flex-1 flex lg:h-[calc(100dvh-8.5rem)] lg:min-h-0">
+                  <section className="flex-1 min-w-0 lg:overflow-y-auto" aria-label={tab === "media" ? "Media" : "Requests"}>
+                    {listed.length === 0 ? (
+                      <div className="p-10 text-center text-sm text-zinc-500 space-y-3">
+                        <div>{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
+                        {tab === "requests" && (
+                          <button
+                            type="button"
+                            onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
+                            className="h-8 px-3 rounded-md border border-edge text-xs text-zinc-300 hover:bg-white/5"
+                          >
+                            Clear filters
+                          </button>
+                        )}
+                      </div>
+                    ) : tab === "media" || filters.view === "grid" ? (
+                      <Gallery entries={listed} activeId={activeId} onSelect={setActiveId} />
+                    ) : (
+                      <RequestList entries={listed} activeId={activeId} onSelect={setActiveId} />
+                    )}
+                  </section>
+
+                  <aside
+                    aria-label="Request details"
+                    className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
+                      lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
+                  >
+                    {active ? (
+                      <RequestDetail entry={active} onClose={() => setActiveId(null)} />
+                    ) : (
+                      <div className="h-full flex flex-col items-center justify-center gap-2 text-zinc-500 text-sm">
+                        <MousePointerClick size={18} />
+                        Pick one to look closer
+                      </div>
+                    )}
+                  </aside>
+                </div>
+              </>
+            )}
           </>
         )}
       </main>
-      <Footer />
     </div>
   );
 }

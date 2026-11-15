@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Logo } from "./Logo.jsx";
+import { Window } from "./Window.jsx";
 
-// Rough timeline of a scan. The server doesn't stream progress, so lines are
+// While a scan runs. The server doesn't stream progress yet, so steps are
 // revealed on a timer; the elapsed counter is real.
 const STEPS = [
-  [0, "validating URL + SSRF checks"],
-  [800, "launching headless Chromium"],
-  [2000, "loading page"],
+  [0, "checking the address"],
+  [800, "opening a browser"],
+  [2000, "loading the page"],
   [5000, "waiting for late requests"],
-  [10000, "categorising + redacting"],
+  [10000, "naming the trackers"],
 ];
 
 export function ScanTerminal({ url }) {
@@ -23,25 +24,24 @@ export function ScanTerminal({ url }) {
   const shown = STEPS.filter(([at]) => elapsed >= at);
 
   return (
-    <div className="w-full max-w-md flex flex-col items-center gap-6">
-      <Logo busy className="size-16" />
-      <div className="w-full font-mono text-xs p-4 border border-border rounded-md bg-panel" role="status" aria-live="polite">
-        <div className="flex justify-between text-zinc-500 mb-3">
-          <span className="truncate">scan {url}</span>
-          <span className="tabular-nums shrink-0 ml-3">{(elapsed / 1000).toFixed(1)}s</span>
-        </div>
-        <div className="space-y-1.5">
-          {shown.map(([, line], i) => {
-            const current = i === shown.length - 1;
-            return (
-              <div key={line} className={current ? "text-cyan-200" : "text-zinc-500"}>
-                {current ? "›" : "✓"} {line}
-                {current && <span className="animate-pulse">…</span>}
-              </div>
-            );
-          })}
-        </div>
-      </div>
-    </div>
+    <Window
+      title={`curious → ${url}`}
+      right={<span className="tabular-nums">{(elapsed / 1000).toFixed(1)}s</span>}
+      className="w-full max-w-md"
+      bodyClassName="p-6 flex items-center gap-6"
+    >
+      <Logo busy className="size-16 shrink-0" />
+      <ol className="font-mono text-[13px] space-y-1.5" role="status" aria-live="polite">
+        {shown.map(([, line], i) => {
+          const current = i === shown.length - 1;
+          return (
+            <li key={line} className={current ? "text-cyan-200" : "text-zinc-500"}>
+              {current ? "›" : "✓"} {line}
+              {current && <span className="animate-pulse">…</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </Window>
   );
 }

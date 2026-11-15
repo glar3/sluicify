@@ -158,14 +158,37 @@ export function loadHistory() {
   }
 }
 
+// item: { url, at, total, grade, trackers, thumb } — thumb is a small JPEG data URL.
 export function pushHistory(item) {
   const next = [item, ...loadHistory().filter((h) => h.url !== item.url)].slice(0, 8);
   try {
     localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
   } catch {
-    // storage blocked (private mode); history just won't persist
+    // full or blocked: retry without thumbnails, then give up quietly
+    try {
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(next.map(({ thumb: _thumb, ...h }) => h)));
+    } catch {
+      // storage blocked (private mode); history just won't persist
+    }
   }
   return next;
+}
+
+// Shrink a screenshot data URL to a small thumbnail for recent scans (~20 KB).
+export function makeThumb(src, width = 360) {
+  return new Promise((resolve) => {
+    if (!src) return resolve(null);
+    const img = new window.Image(); // not the lucide "Image" icon imported above
+    img.addEventListener("load", () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = Math.round((img.height / img.width) * width);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.6));
+    });
+    img.addEventListener("error", () => resolve(null));
+    img.src = src;
+  });
 }
 
 export function clearHistory() {

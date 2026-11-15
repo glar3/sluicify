@@ -1,23 +1,17 @@
 import { useState } from "react";
-import { COOKIE_HELP, cookieLifetime } from "../glossary.js";
+import { cookieLifetime } from "../glossary.js";
 
-const SHOW_FIRST = 12;
+const SHOW_FIRST = 40;
 
 // Cookies the page set (names and domains only; values never reach the browser).
 export function CookieList({ cookies, scannedAt }) {
   const [all, setAll] = useState(false);
-  const thirdParty = cookies.filter((c) => c.thirdParty).length;
   const shown = all ? cookies : cookies.slice(0, SHOW_FIRST);
 
   return (
-    <section id="overview-cookies" className="scroll-mt-4">
-      <h3 className="text-xs text-zinc-500 mb-1">
-        Cookies set before you agreed to anything: {cookies.length}
-        {thirdParty > 0 && <span className="text-amber-300/80"> · {thirdParty} by other sites</span>}
-      </h3>
-      <p className="text-[11px] text-zinc-600 mb-2">{COOKIE_HELP}</p>
+    <section>
       {cookies.length > 0 && (
-        <ul className="rounded-md border border-border divide-y divide-border">
+        <ul className="divide-y divide-border">
           {shown.map((c, i) => (
             <li key={`${c.domain}${c.path}${c.name}${i}`} className="px-3 py-2">
               <div className="flex items-center gap-2">

@@ -4,7 +4,6 @@ import {
   Check,
   ClipboardList,
   Download,
-  Gauge,
   Globe,
   Keyboard,
   LayoutGrid,
@@ -14,11 +13,19 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { GROUPS, SORTS, hostOf, timeAgo } from "../lib.js";
+import { GROUPS, SORTS, timeAgo } from "../lib.js";
 import { GROUP_HELP } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
 
-export function SummaryBar({ data, host, onRescan, onExport, onOverview }) {
+export const TABS = [
+  ["verdict", "Verdict"],
+  ["requests", "Requests"],
+  ["media", "Media"],
+  ["cookies", "Cookies"],
+];
+
+// Under the header on every result: which page, the four views, and actions.
+export function ResultBar({ data, host, tab, setTab, tabCounts, onRescan, onExport }) {
   const { copied, copy } = useCopy();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -27,20 +34,29 @@ export function SummaryBar({ data, host, onRescan, onExport, onOverview }) {
   }, []);
 
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 border-b border-border">
-      <div className="min-w-0">
-        <div className="font-display text-sm text-zinc-100 truncate">
-          {host}
-          {data.finalUrl && hostOf(data.finalUrl) && hostOf(data.finalUrl) !== host && (
-            <span className="font-body text-xs text-zinc-500"> → redirected to {hostOf(data.finalUrl)}</span>
-          )}
-        </div>
+    <div className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
+      <div className="min-w-0 pb-2.5">
+        <div className="font-display text-base text-zinc-100 truncate">{host}</div>
         <div className="font-mono text-[11px] text-zinc-500" title={new Date(data.scannedAt).toLocaleString()}>
-          {data.total} requests · scanned {timeAgo(data.scannedAt)}
+          scanned {timeAgo(data.scannedAt)}
         </div>
       </div>
-      <div className="flex gap-2 ml-auto">
-        <IconButton onClick={onOverview} icon={Gauge} label="Overview" className="lg:hidden" />
+      <nav className="flex gap-1 overflow-x-auto -mb-px order-last w-full sm:order-none sm:w-auto" aria-label="Result views">
+        {TABS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTab(key)}
+            aria-current={tab === key ? "page" : undefined}
+            className={`shrink-0 px-3.5 py-2.5 font-display text-sm font-semibold border-b-2 transition-colors
+              ${tab === key ? "text-zinc-50 border-cyan-200" : "text-zinc-500 border-transparent hover:text-zinc-200"}`}
+          >
+            {label}
+            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-[11px] text-zinc-500">{tabCounts[key]}</span>}
+          </button>
+        ))}
+      </nav>
+      <div className="flex gap-1.5 ml-auto pb-2">
         <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
         <IconButton
           onClick={() => copy(window.location.href, "link")}
@@ -81,8 +97,6 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
           );
         })}
       </div>
-
-      <p className="text-[11px] text-zinc-500">{GROUP_HELP[group]}</p>
 
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative flex-1 min-w-48">
@@ -252,11 +266,11 @@ function IconButton({ onClick, icon: Icon, label, className = "" }) {
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-border text-xs text-zinc-300 hover:bg-white/5 hover:text-zinc-100 ${className}`}
+      title={label}
+      className={`inline-flex items-center justify-center size-8 rounded-md border border-edge text-zinc-300 hover:bg-white/5 hover:text-zinc-100 ${className}`}
     >
-      <Icon size={13} aria-hidden />
-      <span className="hidden sm:inline">{label}</span>
-      <span className="sr-only sm:hidden">{label}</span>
+      <Icon size={14} aria-hidden />
+      <span className="sr-only">{label}</span>
     </button>
   );
 }
