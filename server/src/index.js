@@ -2,8 +2,16 @@ import express from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { fileURLToPath } from "node:url";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 import { config } from "./config.js";
+import { openDb } from "./db/db.js";
+import { startMaintenance } from "./db/maintenance.js";
 import scanRoutes, { cachedFor } from "./routes/scan.js";
+
+mkdirSync(config.dataDir, { recursive: true });
+const db = openDb(join(config.dataDir, "sluicify.db"));
+startMaintenance(db, config);
 
 const app = express();
 app.disable("x-powered-by");

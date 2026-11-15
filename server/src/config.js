@@ -1,10 +1,20 @@
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+
 // Optional public settings, shown to visitors. Invalid values are ignored
 // rather than published.
 const httpsUrl = (v) => (/^https:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v ?? "") ? v.replace(/\/+$/, "") : null);
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
 
+const dataDir = process.env.DATA_DIR || fileURLToPath(new URL("../data", import.meta.url));
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
+  // The SQLite database and its backups. In Docker this is the sluicify-data volume.
+  dataDir,
+  backupDir: process.env.BACKUP_DIR || join(dataDir, "backups"),
+  backupKeep: Number(process.env.BACKUP_KEEP ?? 7), // daily copies; 0 turns backups off
+  dbMaxMb: Number(process.env.DB_MAX_MB ?? 2048), // past this, new scans aren't saved
   scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_MS ?? 15000),
   maxConcurrentScans: Number(process.env.MAX_CONCURRENT_SCANS ?? 2),
   maxQueueLength: Number(process.env.MAX_QUEUE_LENGTH ?? 20),

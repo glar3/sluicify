@@ -150,3 +150,5 @@ vite.config.ts.timestamp-*
 sluicify.md
 
 skills/
+# Local database and backups (server/data in development)
+server/data/
