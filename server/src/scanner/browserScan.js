@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { config } from "../config.js";
+import { config, userAgent } from "../config.js";
 import { egressProxyPort } from "./egressProxy.js";
 import { withScanSlot } from "./scanSlots.js";
 
@@ -25,7 +25,7 @@ async function runScan(targetUrl) {
     const context = await browser.newContext({
       acceptDownloads: false,
       serviceWorkers: "block",
-      userAgent: "Sluicify/0.1 (+https://github.com/glar3/sluicify)",
+      userAgent,
       viewport: { width: 1280, height: 720 },
     });
 

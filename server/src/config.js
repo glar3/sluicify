@@ -1,3 +1,8 @@
+// Optional public settings, shown to visitors. Invalid values are ignored
+// rather than published.
+const httpsUrl = (v) => (/^https:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v ?? "") ? v.replace(/\/+$/, "") : null);
+const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
+
 export const config = {
   port: Number(process.env.PORT ?? 3000),
   scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_MS ?? 15000),
@@ -13,4 +18,11 @@ export const config = {
   // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
   // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  // Where the site lives, e.g. https://sluicify.example. Used in the scanner's
+  // user agent so site owners can find out who visited. Unset while testing.
+  publicUrl: httpsUrl(process.env.PUBLIC_URL),
+  // Public contact on the About and Privacy pages. Hidden until set.
+  contactEmail: email(process.env.CONTACT_EMAIL),
 };
+
+export const userAgent = config.publicUrl ? `Sluicify/0.1 (+${config.publicUrl}/about)` : "Sluicify/0.1";

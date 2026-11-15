@@ -26,6 +26,8 @@ app.use(
 app.use(express.json({ limit: "10kb" }));
 
 app.get("/health", (_request, response) => response.json({ ok: true }));
+// Public settings the web app shows (contact on About/Privacy).
+app.get("/api/config", (_request, response) => response.json({ contactEmail: config.contactEmail }));
 
 // Routes
 // Each scan launches a browser, so cap scans per IP per day.
