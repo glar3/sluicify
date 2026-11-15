@@ -1,9 +1,9 @@
 {
-  "active": null,
+  "active": "Whez8hBysHW6IVGRgjGA",
   "voices": {
     "Whez8hBysHW6IVGRgjGA": {
       "provider": "elevenlabs",
-      "label": "candidate A",
+      "label": "narrator (chosen)",
       "model": "eleven_v4",
       "settings": null
     },

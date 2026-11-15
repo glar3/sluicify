@@ -78,7 +78,7 @@ export const NARRATION = [
     id: "media",
     part: "tour",
     target: "tab-media",
-    text: "Media collects the images, videos and streams the page loaded, so you can preview them right here. Previews load straight from the site that hosts them, which means that site can see your address. Trackers are never previewed.",
+    text: "Media collects the images, videos and streams the page loaded, so you can preview them right here. Previews load straight from the site that hosts them, which means that site can see your I.P. address. Trackers are never previewed.",
   },
   {
     id: "cookies",
@@ -96,7 +96,7 @@ export const NARRATION = [
     id: "sharing",
     part: "tour",
     target: "share-button",
-    text: "Share makes a read-only link. Before anything is public, you'll see exactly what it shows and when it ends. Cookie values, query strings, and anything that looks like a token are left out. You can turn a link off at any time.",
+    text: "Share makes a read-only link. Before anything is public, you'll see exactly what it shows and when it ends. Cookie values, the values in web addresses, and anything that looks like a token are left out. You can turn a link off at any time.",
   },
   {
     id: "history",

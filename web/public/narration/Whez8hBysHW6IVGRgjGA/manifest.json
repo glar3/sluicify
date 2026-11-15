@@ -3,5 +3,20 @@
     "hash": "2fa1fc9ac2fe89d0",
     "bytes": 235761,
     "recordedAt": "2026-11-15T21:50:17.808Z"
+  },
+  "purpose": {
+    "hash": "96b011891256c844",
+    "bytes": 116643,
+    "recordedAt": "2026-11-15T21:52:57.150Z"
+  },
+  "tour-intro": {
+    "hash": "72b4bd6d479523e8",
+    "bytes": 180591,
+    "recordedAt": "2026-11-15T21:52:57.151Z"
+  },
+  "consent": {
+    "hash": "5c4ee7d49f1d9eae",
+    "bytes": 188532,
+    "recordedAt": "2026-11-15T21:52:57.152Z"
   }
 }
