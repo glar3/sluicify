@@ -3,7 +3,20 @@ import { join } from "node:path";
 
 // Optional public settings, shown to visitors. Invalid values are ignored
 // rather than published.
-const httpsUrl = (v) => (/^https:\/\/[^\s/]+(\/[^\s]*)?$/i.test(v ?? "") ? v.replace(/\/+$/, "") : null);
+// The site's own origin: https, or http on localhost for development. Sign-in
+// callbacks and share links are built from it, never from the Host header.
+export function originOf(v) {
+  try {
+    const url = new URL(v);
+    const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    if ((url.protocol !== "https:" && !local) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+      return null;
+    }
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
 
 const dataDir = process.env.DATA_DIR || fileURLToPath(new URL("../data", import.meta.url));
@@ -28,11 +41,27 @@ export const config = {
   // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
   // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
-  // Where the site lives, e.g. https://sluicify.example. Used in the scanner's
-  // user agent so site owners can find out who visited. Unset while testing.
-  publicUrl: httpsUrl(process.env.PUBLIC_URL),
+  // Where the site lives, e.g. https://sluicify.example (no path). Sign-in and
+  // share links need it; the scanner's user agent names it so site owners can
+  // find out who visited. http://localhost:3000 works for local development.
+  publicUrl: originOf(process.env.PUBLIC_URL?.replace(/\/+$/, "")),
   // Public contact on the About and Privacy pages. Hidden until set.
   contactEmail: email(process.env.CONTACT_EMAIL),
+  // Sign-in apps (docs/devel/accounts-setup.md). A provider without both
+  // values isn't offered. The *_URL overrides exist for the test provider.
+  google: {
+    clientId: process.env.GOOGLE_CLIENT_ID,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    issuer: process.env.GOOGLE_ISSUER_URL || "https://accounts.google.com",
+  },
+  github: {
+    clientId: process.env.GITHUB_CLIENT_ID,
+    clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    baseUrl: process.env.GITHUB_BASE_URL || "https://github.com",
+    apiUrl: process.env.GITHUB_API_URL || "https://api.github.com",
+  },
 };
 
-export const userAgent = config.publicUrl ? `Sluicify/0.1 (+${config.publicUrl}/about)` : "Sluicify/0.1";
+export const userAgent = config.publicUrl?.startsWith("https:")
+  ? `Sluicify/0.1 (+${config.publicUrl}/about)`
+  : "Sluicify/0.1";

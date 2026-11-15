@@ -13,6 +13,7 @@
     "express": "^4.21.0",
     "express-rate-limit": "^7.4.0",
     "helmet": "^7.1.0",
+    "openid-client": "^6.9.0",
     "playwright": "^1.63.0",
     "tldts": "^7.5.2"
   }

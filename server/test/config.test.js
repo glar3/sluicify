@@ -24,3 +24,15 @@ test("missing or invalid public settings are ignored, never published", async ()
   const plain = await load({ PUBLIC_URL: "http://insecure.example" });
   assert.equal(plain.config.publicUrl, null);
 });
+
+test("PUBLIC_URL may be http only on localhost, and never carries a path", async () => {
+  const { originOf } = await import("../src/config.js");
+  assert.equal(originOf("http://localhost:3000"), "http://localhost:3000");
+  assert.equal(originOf("http://127.0.0.1:3000"), "http://127.0.0.1:3000");
+  assert.equal(originOf("http://localhost.evil.example"), null);
+  assert.equal(originOf("https://sluicify.example/app"), null);
+  assert.equal(originOf("https://user:pw@sluicify.example"), null);
+  const local = await load({ PUBLIC_URL: "http://localhost:3000/" });
+  assert.equal(local.config.publicUrl, "http://localhost:3000");
+  assert.equal(local.userAgent, "Sluicify/0.1"); // the UA only names a real https site
+});
