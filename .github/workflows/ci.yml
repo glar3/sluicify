@@ -59,6 +59,27 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
+  # Sign-in, scan, refresh, share, view, revoke in a real Chromium, against a
+  # LOCAL FAKE sign-in provider and a fake scanner (no Google/GitHub needed).
+  e2e:
+    name: End to end (fake sign-in)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            web/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: web
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: server
+      - run: npm run test:e2e
+        working-directory: server
+
   docker:
     name: Docker image + scan (${{ matrix.arch }})
     needs: [server, web]
