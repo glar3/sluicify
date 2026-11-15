@@ -19,6 +19,24 @@ export function originOf(v) {
 }
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
 
+// An OAuth app given as one value: base64url of the JSON the provider hands
+// out (Google's download is { web: { client_id, client_secret, ... } }, GitHub's
+// is { client_id, client_secret }). Anything unreadable is ignored, with a
+// warning that never includes the value.
+function oauthApp(name, raw) {
+  if (!raw) return {};
+  try {
+    const json = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+    const app = json.web ?? json;
+    return { clientId: app.client_id, clientSecret: app.client_secret };
+  } catch {
+    console.error(`${name} isn't base64url-encoded JSON; ignoring it`);
+    return {};
+  }
+}
+const googleApp = oauthApp("SLUICIFY_GOOGLE_OAUTH", process.env.SLUICIFY_GOOGLE_OAUTH);
+const githubApp = oauthApp("SLUICIFY_GITHUB_OAUTH", process.env.SLUICIFY_GITHUB_OAUTH);
+
 const dataDir = process.env.DATA_DIR || fileURLToPath(new URL("../data", import.meta.url));
 
 export const config = {
@@ -49,13 +67,13 @@ export const config = {
   // Sign-in apps (docs/devel/accounts-setup.md). A provider without both
   // values isn't offered. The *_URL overrides exist for the test provider.
   google: {
-    clientId: process.env.GOOGLE_CLIENT_ID,
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+    clientId: process.env.GOOGLE_CLIENT_ID || googleApp.clientId,
+    clientSecret: process.env.GOOGLE_CLIENT_SECRET || googleApp.clientSecret,
     issuer: process.env.GOOGLE_ISSUER_URL || "https://accounts.google.com",
   },
   github: {
-    clientId: process.env.GITHUB_CLIENT_ID,
-    clientSecret: process.env.GITHUB_CLIENT_SECRET,
+    clientId: process.env.GITHUB_CLIENT_ID || githubApp.clientId,
+    clientSecret: process.env.GITHUB_CLIENT_SECRET || githubApp.clientSecret,
     baseUrl: process.env.GITHUB_BASE_URL || "https://github.com",
     apiUrl: process.env.GITHUB_API_URL || "https://api.github.com",
   },
