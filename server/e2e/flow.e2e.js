@@ -1,0 +1,181 @@
+// End to end in a real browser: sign in → scan → refresh → reopen → share →
+// open the link in a fresh browser → revoke → sign out. Uses the real web build
+// and server, a LOCAL FAKE sign-in provider and a fake scanner (no real
+// Google/GitHub, no real site), so it runs anywhere and never fakes a pass
+// against the real providers.
+//
+//   npm --prefix web run build && npm --prefix server run test:e2e
+import { createServer } from "node:http";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import assert from "node:assert/strict";
+import { chromium } from "playwright";
+import { openDb } from "../src/db/db.js";
+import { config } from "../src/config.js";
+import { createApp } from "../src/app.js";
+import { createProviders } from "../src/auth/providers.js";
+import { startFakeProvider } from "../test/helpers/fakeProvider.js";
+import { fakeScanner } from "../test/helpers/fakeScanner.js";
+
+const step = (name) => console.log(`- ${name}`);
+const fake = await startFakeProvider();
+const scanner = fakeScanner({ delayMs: 300 });
+const file = join(mkdtempSync(join(tmpdir(), "sluicify-e2e-")), "sluicify.db");
+
+async function serve(db) {
+  const server = createServer();
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://localhost:${server.address().port}`;
+  const cfg = {
+    ...config,
+    publicUrl: base,
+    dailyUserScanLimit: 100,
+    google: { clientId: fake.clientId, clientSecret: fake.clientSecret, issuer: fake.issuer },
+    github: { clientId: fake.clientId, clientSecret: fake.clientSecret, baseUrl: fake.issuer, apiUrl: fake.issuer },
+  };
+  server.on("request", createApp({ db, config: cfg, providers: createProviders(cfg), scanner }));
+  return { base, close: () => new Promise((r) => server.close(r)) };
+}
+
+let db = openDb(file);
+let app = await serve(db);
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || undefined });
+const shots = process.env.E2E_SHOTS; // optional folder for screenshots
+
+try {
+  const owner = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await owner.newPage();
+  const scanCalls = () => scanner.calls;
+
+  step("sign in with Google (fake provider)");
+  fake.who.sub = "e2e-user";
+  fake.who.email = "e2e@example.com";
+  await page.goto(app.base);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page.getByRole("link", { name: "Continue with Google" }).click();
+  await page.waitForURL(`${app.base}/?signin=ok`);
+  await page.getByRole("button", { name: "e2e@example.com" }).waitFor();
+
+  step("scan a page; it is saved to the account");
+  await page.getByRole("textbox", { name: "Website address" }).fill("https://93.184.215.14/page");
+  await page.getByRole("button", { name: "Go look" }).click();
+  await page.getByText("captured just now").waitFor();
+  assert.match(page.url(), /\/\?scan=[A-Za-z0-9_-]{22}$/);
+  assert.equal(scanCalls(), 1);
+  await page.getByText(/fresh/).first().waitFor();
+
+  step("refresh: same result, no scan");
+  await page.reload();
+  await page.getByText("captured just now").waitFor();
+  assert.equal(scanCalls(), 1);
+
+  step("Scan again within the hour reuses it");
+  await page.getByRole("textbox", { name: "Website address" }).fill("https://93.184.215.14/page");
+  await page.getByRole("textbox", { name: "Website address" }).press("Enter");
+  await page.getByText(/reused/).waitFor();
+  assert.equal(scanCalls(), 1);
+
+  step("restart the server on the same database: still signed in, scan still there, no scan");
+  await app.close();
+  db.close();
+  db = openDb(file);
+  app = await serve(db);
+  // New port, so carry the session cookie over the way a restart on the same address would.
+  const cookies = (await owner.cookies()).map((c) => ({ ...c, domain: "localhost" }));
+  await owner.clearCookies();
+  await owner.addCookies(cookies);
+  await page.goto(`${app.base}/history`);
+  await page.getByRole("link", { name: "Open" }).first().click();
+  await page.getByText(/captured/).waitFor();
+  assert.equal(scanCalls(), 1, "reopening from history never scans");
+
+  step("share: preview, warning, expiry, create, copy");
+  await page.getByRole("button", { name: "Share" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText("what the link shows").waitFor();
+  await dialog.getByText(/Anyone with the link can view this until/).waitFor();
+  assert.ok(!(await dialog.textContent()).includes("SECRET"), "preview shows no secrets");
+  if (shots) await page.screenshot({ path: join(shots, "share-dialog.png") });
+  await dialog.getByRole("button", { name: "Create link" }).click();
+  const link = await dialog.getByRole("textbox", { name: "Share link" }).inputValue();
+  assert.match(link, new RegExp(`^${app.base}/s#[A-Za-z0-9_-]{22}$`));
+  await page.keyboard.press("Escape");
+
+  step("open the link in a fresh browser: no sign-in, no scan, previews wait for a click");
+  const viewer = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
+  const vpage = await viewer.newPage();
+  const mediaRequests = [];
+  vpage.on("request", (r) => /cdn\.example/.test(r.url()) && mediaRequests.push(r.url()));
+  await vpage.goto(link);
+  await vpage.getByText("Shared, read-only copy.").waitFor();
+  await vpage.getByText(/Link expires in 7 days/).waitFor();
+  assert.equal(scanCalls(), 1);
+  assert.equal(mediaRequests.length, 0, "no third-party media before the click");
+  const body = await vpage.textContent("body");
+  for (const leak of ["SECRET", "token=", "sid"]) assert.ok(!body.includes(leak), leak);
+  const width = await vpage.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(width <= 390, `no sideways scroll on a phone (${width}px)`);
+  if (shots) await vpage.screenshot({ path: join(shots, "shared-phone.png"), fullPage: true });
+  await vpage.getByRole("button", { name: "Load previews" }).click();
+  await vpage.waitForTimeout(500);
+  assert.ok(mediaRequests.length > 0, "previews load after the click");
+
+  step("revoke: the open link stops working at once");
+  await page.goto(`${app.base}/shares`);
+  await page.getByRole("button", { name: "Revoke now" }).click();
+  await page.getByText("revoked", { exact: true }).waitFor();
+  await vpage.reload();
+  await vpage.getByText("This link was turned off.").waitFor();
+
+  step("a bad or unknown link says so");
+  await vpage.goto(`${app.base}/s#nope`);
+  await vpage.getByText("This link isn't complete.").waitFor();
+  await vpage.goto(`${app.base}/s#${"A".repeat(22)}`);
+  await vpage.getByText("This link doesn't exist.").waitFor();
+
+  step("another account sees none of it");
+  fake.who.sub = "e2e-other";
+  fake.who.email = "other@example.com";
+  const other = await browser.newContext();
+  const opage = await other.newPage();
+  await opage.goto(app.base);
+  await opage.getByRole("button", { name: "Sign in" }).click();
+  await opage.getByRole("link", { name: "Continue with Google" }).click();
+  await opage.getByRole("button", { name: "other@example.com" }).waitFor();
+  const scanId = new URL(page.url()).searchParams.get("scan") ?? (await db.prepare("SELECT id FROM scans").get().id);
+  await opage.goto(`${app.base}/?scan=${scanId}`);
+  await opage.getByText("This scan was deleted or has expired").waitFor();
+  await opage.goto(`${app.base}/history`);
+  await opage.getByText("No saved scans yet.").waitFor();
+
+  step("sign out clears this account's copies from the browser");
+  const before = await page.evaluate(countLocal);
+  assert.ok(before.mine > 0, "an offline copy existed");
+  await page.goto(app.base);
+  await page.getByRole("button", { name: "e2e@example.com" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await page.getByRole("button", { name: "Sign in" }).waitFor();
+  const after = await page.evaluate(countLocal);
+  assert.equal(after.mine, 0);
+  await page.goto(`${app.base}/?scan=${scanId}`);
+  await page.getByText("Sign in to open your saved scans.").waitFor();
+
+  console.log("e2e: all steps passed");
+} finally {
+  await browser.close();
+  await app.close();
+  await fake.close();
+}
+
+// In the page: how many IndexedDB copies belong to an account partition.
+function countLocal() {
+  return new Promise((resolve) => {
+    const open = indexedDB.open("sluicify", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("scans");
+    open.onsuccess = () => {
+      const req = open.result.transaction("scans").objectStore("scans").getAllKeys();
+      req.onsuccess = () => resolve({ mine: req.result.filter((k) => String(k).startsWith("u:")).length });
+    };
+  });
+}

@@ -70,11 +70,18 @@ export async function startFakeProvider({ clientId = "test-client", clientSecret
     res.json(user);
   });
 
-  return {
+  // For a real browser (e2e): the consent screen approves at once as `who`.
+  const who = {};
+  app.get(["/authorize", "/login/oauth/authorize"], (req, res) => {
+    res.redirect(fake.approve(new URL(req.originalUrl, issuer).href, who).href);
+  });
+
+  const fake = {
     issuer,
     clientId,
     clientSecret,
     overrides,
+    who,
     // What the real provider does after the person approves: remember a code
     // for this authorization request and send them back with it.
     approve(authorizeUrl, { sub = "google-sub-1", email = "a@example.com", githubUser = { id: 1001, login: "octo" } } = {}) {
@@ -93,4 +100,5 @@ export async function startFakeProvider({ clientId = "test-client", clientSecret
     },
     close: () => new Promise((resolve) => server.close(resolve)),
   };
+  return fake;
 }
