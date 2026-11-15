@@ -1,11 +1,14 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tx } from "./db.js";
+import { purgeDeletedUsers } from "../store/profile.js";
 
 // Every read already checks expiry, so this only reclaims space: expired data
 // is unreachable the moment it expires, whether or not this has run.
 export function cleanup(db, now = Date.now()) {
   const removed = tx(db, () => ({
+    // Recoverable deletions past their window (cascades to everything they own).
+    accounts: purgeDeletedUsers(db, now),
     // Cascades to the scans' shares.
     scans: db.prepare("DELETE FROM scans WHERE expires_at <= ?").run(now).changes,
     // Expired shares keep a tombstone (no data) so viewers see "expired".

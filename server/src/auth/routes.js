@@ -15,6 +15,12 @@ import {
   signInIdentity,
 } from "../store/accounts.js";
 import { FLOW_COOKIE, SESSION_COOKIE, cookieOptions, parseCookies, requireUser } from "./session.js";
+import { restoreIfPending } from "../store/profile.js";
+
+// Where a sign-in may send someone back to: our own pages only, never another
+// site (no //host, no backslashes, no scheme).
+const RETURN_PATHS = /^\/(settings(\/[a-z-]{1,20})?|history|shares|account)$/;
+const safeReturn = (v) => (typeof v === "string" && RETURN_PATHS.test(v) ? v : null);
 
 // /auth/:provider/start → provider → /auth/:provider/callback → session cookie.
 // Every URL we hand out is built from PUBLIC_URL, never from the Host header.
@@ -47,7 +53,11 @@ export function authRoutes({ db, providers, publicUrl, now }) {
         nonce,
         codeChallenge: await oidc.calculatePKCECodeChallenge(codeVerifier),
       });
-      createFlow(db, { state, browser, provider: name, purpose, linkUserId: req.user?.id, codeVerifier, nonce }, now());
+      createFlow(
+        db,
+        { state, browser, provider: name, purpose, linkUserId: req.user?.id, codeVerifier, nonce, returnTo: safeReturn(req.query.then) },
+        now(),
+      );
       res.cookie(FLOW_COOKIE, browser, { ...cookieOptions, maxAge: FLOW_MS });
       res.redirect(303, url.href);
     } catch (err) {
@@ -88,10 +98,12 @@ export function authRoutes({ db, providers, publicUrl, now }) {
       }
 
       const { userId, created } = signInIdentity(db, identity, now());
+      const restored = restoreIfPending(db, userId); // signed in during the recovery window
       if (req.sessionToken) deleteSession(db, req.sessionToken); // a fresh session at every sign-in
       res.cookie(SESSION_COOKIE, createSession(db, userId, now()), { ...cookieOptions, maxAge: SESSION_ABSOLUTE_MS });
-      log("sign_in", { provider: name, user: userId, created, ip: req.ip });
-      res.redirect(303, "/?signin=ok");
+      log("sign_in", { provider: name, user: userId, created, restored, ip: req.ip });
+      if (restored) return res.redirect(303, "/?signin=restored");
+      res.redirect(303, safeReturn(flow.return_to) ?? "/?signin=ok");
     } catch (err) {
       if (err instanceof Conflict) {
         log("identity_link_refused", { provider: name, user: req.user?.id, ip: req.ip });

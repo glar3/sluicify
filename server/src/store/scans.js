@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { dbBytes, tx } from "../db/db.js";
+import { readOnboarding, readPrefs } from "./profile.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const MAX_SCANS = 100; // saved scans per account
@@ -196,7 +197,10 @@ export function exportAccount(db, userId, now) {
     account: {
       id: user.id,
       createdAt: new Date(user.created_at).toISOString(),
+      displayName: user.display_name,
       settings: readSettings(db, userId),
+      preferences: readPrefs(db, userId),
+      welcomeAnswers: (({ needed: _n, ...answers }) => answers)(readOnboarding(db, userId)),
       signIns: db
         .prepare("SELECT provider, label, created_at FROM identities WHERE user_id = ?")
         .all(userId)

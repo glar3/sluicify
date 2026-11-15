@@ -22,7 +22,7 @@ export function loadSession(db, now) {
     const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
     const session = findSession(db, token, now());
     if (session) {
-      req.user = { id: session.userId };
+      req.user = { id: session.userId, signedInAt: session.createdAt };
       req.sessionToken = token;
     }
     next();

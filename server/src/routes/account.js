@@ -1,10 +1,24 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { countSessions, deleteUser, getUser, unlinkIdentity } from "../store/accounts.js";
 import { MAX_SCANS, SETTINGS, exportAccount, readSettings, updateSettings } from "../store/scans.js";
+import {
+  RECENT_SIGN_IN_MS,
+  deletePreview,
+  readOnboarding,
+  readPrefs,
+  saveOnboarding,
+  scheduleDeletion,
+  setDisplayName,
+  updatePrefs,
+} from "../store/profile.js";
 import { SESSION_COOKIE, cookieOptions, requireUser } from "../auth/session.js";
+
+const DAY = 24 * 60 * 60 * 1000;
 
 export function accountRoutes({ db, providers, publicUrl, now }) {
   const router = Router();
+  const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
 
   // Who's signed in (or null), and which sign-in buttons to show.
   router.get("/me", (req, res) => {
@@ -15,9 +29,13 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
       user: {
         id: user.id,
         createdAt: user.created_at,
+        displayName: user.display_name,
         identities: user.identities.map((i) => ({ provider: i.provider, label: i.label, linkedAt: i.created_at })),
         sessions: countSessions(db, user.id, now()),
+        signedInAt: req.user.signedInAt,
         settings: readSettings(db, user.id),
+        prefs: readPrefs(db, user.id),
+        onboarding: readOnboarding(db, user.id),
         maxScans: MAX_SCANS,
       },
       settingsBounds: Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, { min: s.min, max: s.max }])),
@@ -29,6 +47,24 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
     res.json(updateSettings(db, req.user.id, req.body, now()));
   });
 
+  router.patch(
+    "/me/profile",
+    requireUser,
+    rateLimit({ windowMs: DAY, limit: 10, keyGenerator: (req) => `user:${req.user.id}`, message: { error: "That's 10 name changes today" } }),
+    (req, res) => {
+      if (!req.body || !("displayName" in req.body)) return res.status(400).json({ error: "Send { displayName }" });
+      res.json({ displayName: setDisplayName(db, req.user.id, req.body.displayName) });
+    },
+  );
+
+  router.patch("/me/prefs", requireUser, (req, res) => {
+    res.json(updatePrefs(db, req.user.id, req.body));
+  });
+
+  router.put("/me/onboarding", requireUser, (req, res) => {
+    res.json(saveOnboarding(db, req.user.id, req.body, now()));
+  });
+
   router.get("/me/export", requireUser, (req, res) => {
     res.attachment("sluicify-account.json").json(exportAccount(db, req.user.id, now()));
   });
@@ -38,13 +74,28 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
     res.status(204).end();
   });
 
-  // Deletes the account and, by cascade, its sign-ins, sessions, scans and
-  // shares, in one statement. The page asks the person to type "delete" first.
+  // What deleting would remove, in the person's own numbers.
+  router.get("/me/delete-preview", requireUser, (req, res) => {
+    res.json({
+      ...deletePreview(db, req.user.id, now()),
+      recentSignIn: now() - req.user.signedInAt < RECENT_SIGN_IN_MS,
+    });
+  });
+
+  // Delete the account: typed confirmation, and a sign-in in the last 10
+  // minutes (so a forgotten open session can't be used to wipe someone's
+  // account). { recoverable: true } keeps it restorable for 7 days; otherwise
+  // it's deleted now, by cascade, in one statement.
   router.delete("/me", requireUser, (req, res) => {
     if (req.body?.confirm !== "delete") return res.status(400).json({ error: 'Send { "confirm": "delete" }' });
-    deleteUser(db, req.user.id);
+    if (now() - req.user.signedInAt >= RECENT_SIGN_IN_MS) {
+      return res.status(403).json({ error: "Sign in again to confirm it's you", reauth: true });
+    }
+    const recoverable = req.body.recoverable === true;
+    if (recoverable) scheduleDeletion(db, req.user.id, now());
+    else deleteUser(db, req.user.id);
     res.clearCookie(SESSION_COOKIE, cookieOptions);
-    console.log(JSON.stringify({ event: "account_deleted", user: req.user.id, ip: req.ip }));
+    log("account_deleted", { user: req.user.id, recoverable, ip: req.ip });
     res.status(204).end();
   });
 

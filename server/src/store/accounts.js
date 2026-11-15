@@ -110,7 +110,7 @@ export function findSession(db, token, now) {
       hash,
     );
   }
-  return { userId: row.user_id, hash };
+  return { userId: row.user_id, hash, createdAt: row.created_at };
 }
 
 export const deleteSession = (db, token) => db.prepare("DELETE FROM sessions WHERE token_hash = ?").run(sha256(token));
@@ -122,11 +122,11 @@ export const countSessions = (db, userId, now) =>
 
 // ---- Sign-ins in progress -------------------------------------------------
 
-export function createFlow(db, { state, browser, provider, purpose, linkUserId, codeVerifier, nonce }, now) {
+export function createFlow(db, { state, browser, provider, purpose, linkUserId, codeVerifier, nonce, returnTo }, now) {
   db.prepare(
-    `INSERT INTO login_flows (state_hash, browser_hash, provider, purpose, link_user_id, code_verifier, nonce, expires_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).run(sha256(state), sha256(browser), provider, purpose, linkUserId ?? null, codeVerifier, nonce ?? null, now + FLOW_MS);
+    `INSERT INTO login_flows (state_hash, browser_hash, provider, purpose, link_user_id, code_verifier, nonce, expires_at, return_to)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(sha256(state), sha256(browser), provider, purpose, linkUserId ?? null, codeVerifier, nonce ?? null, now + FLOW_MS, returnTo ?? null);
 }
 
 // Single use: the flow is deleted whether or not the checks pass.

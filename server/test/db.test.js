@@ -25,7 +25,7 @@ test("data survives closing and reopening the database file", () => {
   seed(db, { scanExpires: 100, shareExpires: 50 });
   db.close();
   db = openDb(file); // a restart: migrations don't rerun or wipe anything
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 1);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 2);
   assert.equal(db.prepare("SELECT count(*) n FROM scans").get().n, 1);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   db.close();
@@ -43,7 +43,7 @@ test("cleanup wipes expired shares to tombstones, then removes expired scans wit
   const db = openDb(":memory:");
   seed(db, { scanExpires: 100, shareExpires: 50 });
 
-  assert.deepEqual(cleanup(db, 49), { scans: 0, shares: 0, sessions: 0, flows: 0 });
+  assert.deepEqual(cleanup(db, 49), { accounts: 0, scans: 0, shares: 0, sessions: 0, flows: 0 });
   assert.equal(cleanup(db, 50).shares, 1);
   const share = db.prepare("SELECT snapshot FROM shares WHERE id = 'h1'").get();
   assert.equal(share.snapshot, null);
