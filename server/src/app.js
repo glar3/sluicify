@@ -1,9 +1,9 @@
 import express from "express";
 import helmet from "helmet";
-import rateLimit from "express-rate-limit";
 import { fileURLToPath } from "node:url";
 import { config as defaultConfig } from "./config.js";
-import scanRoutes, { cachedFor } from "./routes/scan.js";
+import { scanRoutes } from "./routes/scan.js";
+import { historyRoutes } from "./routes/history.js";
 import { accountRoutes } from "./routes/account.js";
 import { authRoutes } from "./auth/routes.js";
 import { createProviders } from "./auth/providers.js";
@@ -13,7 +13,7 @@ const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 // Everything but the listening socket, so tests can build an app around a
 // temporary database, a fake scanner and a fake sign-in provider.
-export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now }) {
+export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner }) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", config.trustProxy);
@@ -50,18 +50,8 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   app.use("/auth", authRoutes({ db, providers, publicUrl: config.publicUrl, now }));
   app.use("/api", accountRoutes({ db, providers, publicUrl: config.publicUrl, now }));
 
-  // Each scan launches a browser, so cap scans per IP per day. Cached results
-  // launch nothing, so they're free.
-  app.use(
-    "/api/scan",
-    rateLimit({
-      windowMs: 24 * 60 * 60 * 1000,
-      limit: config.dailyScanLimit,
-      skip: (req) => Boolean(cachedFor(req.body)),
-      message: { error: "Daily scan limit reached, try again tomorrow" },
-    }),
-  );
-  app.use("/api", scanRoutes);
+  app.use("/api", scanRoutes({ db, config, now, scanner }));
+  app.use("/api", historyRoutes({ db, now }));
 
   app.use(express.static(webDist));
   // Pages rendered by the web app.

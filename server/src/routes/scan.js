@@ -1,4 +1,5 @@
 import { Router } from "express";
+import rateLimit from "express-rate-limit";
 import { validateUrl } from "../middleware/validateUrl.js";
 import { browserScan } from "../scanner/browserScan.js";
 import { groupEntries } from "../analysis/categorize.js";
@@ -7,61 +8,116 @@ import { trackerInfo } from "../analysis/trackers.js";
 import { siteOf } from "../analysis/site.js";
 import { gradePage } from "../analysis/grade.js";
 import { summarizeCookies } from "../analysis/cookies.js";
-import { createScanCache } from "../scanCache.js";
-import { config } from "../config.js";
+import { cacheKey, findFresh, saveScan, screenshotDataUrl } from "../store/scans.js";
 
-const router = Router();
-const cache = createScanCache({ ttlMs: config.cacheTtlSeconds * 1000 });
+const DAY = 24 * 60 * 60 * 1000;
 
-// The stored result for this request, unless the visitor asked for a fresh scan.
-// The rate limiter uses this too, so cache hits don't count against the day's scans.
-export const cachedFor = (body) => (body?.fresh ? null : cache.get(body?.url));
-
-router.post("/scan", (request, response, next) => {
-  const hit = cachedFor(request.body);
-  if (!hit) return next();
-  console.log(JSON.stringify({ event: "scan_cached", host: new URL(hit.url).hostname, ip: request.ip }));
-  response.json({ ...hit, cached: true });
-});
-
-router.post("/scan", validateUrl, async (request, response, next) => {
-  const started = Date.now();
-  const host = request.targetUrl.hostname;
-  try {
-    const { entries: raw, finalUrl, screenshot, cookies: rawCookies } = await browserScan(request.targetUrl);
-    // Compare against the final page, so a redirect to a sister domain isn't "third party".
-    const site = siteOf(finalUrl.startsWith("http") ? finalUrl : request.targetUrl.href);
-    const cookies = summarizeCookies(rawCookies, site);
-    const entries = raw.map((entry) => {
-      const tracker = trackerInfo(entry.url, site);
-      return {
-        ...entry,
-        url: redactUrl(entry.url),
-        headers: redactHeaders(entry.headers),
-        thirdParty: siteOf(entry.url) !== site,
-        tracker: tracker?.name ?? null,
-        trackerCategory: tracker?.category ?? null,
-        trackerCloaked: tracker?.cloaked ?? false,
-      };
-    });
-    // One line per scan for monitoring. Host only: full URLs can carry tokens.
-    console.log(JSON.stringify({ event: "scan", host, ms: Date.now() - started, requests: entries.length, ip: request.ip }));
-    const result = {
-      url: redactUrl(request.targetUrl.href),
-      finalUrl: redactUrl(finalUrl),
-      scannedAt: new Date().toISOString(),
-      total: entries.length,
-      report: gradePage(entries, cookies),
-      screenshot,
-      cookies,
-      groups: groupEntries(entries),
+// Raw browser capture → the redacted result the app shows and saves.
+export function buildResult(targetUrl, { entries: raw, finalUrl, screenshot, cookies: rawCookies }) {
+  // Compare against the final page, so a redirect to a sister domain isn't "third party".
+  const site = siteOf(finalUrl.startsWith("http") ? finalUrl : targetUrl.href);
+  const cookies = summarizeCookies(rawCookies, site);
+  const entries = raw.map((entry) => {
+    const tracker = trackerInfo(entry.url, site);
+    return {
+      ...entry,
+      url: redactUrl(entry.url),
+      headers: redactHeaders(entry.headers),
+      thirdParty: siteOf(entry.url) !== site,
+      tracker: tracker?.name ?? null,
+      trackerCategory: tracker?.category ?? null,
+      trackerCloaked: tracker?.cloaked ?? false,
     };
-    cache.set(request.targetUrl.href, result);
-    response.json(result);
-  } catch (err) {
-    console.log(JSON.stringify({ event: "scan_failed", host, ms: Date.now() - started, error: err.message, ip: request.ip }));
-    next(err);
-  }
-});
+  });
+  return {
+    url: redactUrl(targetUrl.href),
+    finalUrl: redactUrl(finalUrl),
+    total: entries.length,
+    report: gradePage(entries, cookies),
+    screenshot,
+    cookies,
+    groups: groupEntries(entries),
+  };
+}
 
-export default router;
+// A saved scan as the app receives it, from a scan, a reuse or a reopen.
+export function savedResponse(row, extra = {}) {
+  return {
+    ...JSON.parse(row.snapshot),
+    screenshot: screenshotDataUrl(row.screenshot),
+    id: row.id,
+    scannedAt: new Date(row.captured_at).toISOString(),
+    capturedAt: row.captured_at,
+    expiresAt: row.expires_at,
+    freshUntil: row.captured_at + row.fresh_seconds * 1000,
+    saved: true,
+    cached: false,
+    ...extra,
+  };
+}
+
+export function scanRoutes({ db, config, now, scanner = browserScan }) {
+  const router = Router();
+  const inflight = new Map(); // one scan per account and page at a time; repeats wait for it
+  const limited = { error: "Daily scan limit reached, try again tomorrow" };
+  const limits = [
+    rateLimit({ windowMs: DAY, limit: config.dailyScanLimit, skip: (req) => Boolean(req.user), message: limited }),
+    rateLimit({
+      windowMs: DAY,
+      limit: config.dailyUserScanLimit,
+      keyGenerator: (req) => `user:${req.user.id}`,
+      skip: (req) => !req.user,
+      message: limited,
+    }),
+    rateLimit({ windowMs: DAY, limit: config.dailyUserScanLimit * 2, skip: (req) => !req.user, message: limited }),
+  ];
+  const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
+
+  router.post(
+    "/scan",
+    // Signed in, not a rescan: reuse this account's own recent scan. Free.
+    (req, res, next) => {
+      const { url, rescan } = req.body ?? {};
+      if (typeof url !== "string" || (rescan !== undefined && typeof rescan !== "boolean")) {
+        return res.status(400).json({ error: "Send { url, rescan? }" });
+      }
+      const key = req.user && !rescan && cacheKey(url);
+      const hit = key && findFresh(db, req.user.id, key, now());
+      if (!hit) return next();
+      log("scan_reused", { host: new URL(hit.url).hostname, ip: req.ip });
+      res.json(savedResponse(hit, { cached: true }));
+    },
+    ...limits,
+    validateUrl,
+    async (req, res, next) => {
+      const started = Date.now();
+      const host = req.targetUrl.hostname;
+      const key = cacheKey(req.targetUrl.href);
+      const run = async () => {
+        const result = buildResult(req.targetUrl, await scanner(req.targetUrl));
+        if (!req.user) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false };
+        const row = saveScan(db, req.user.id, { key, result }, now(), config);
+        if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused };
+        return savedResponse(row);
+      };
+      try {
+        let body;
+        if (req.user) {
+          const job = `${req.user.id} ${key.toString("hex")}`;
+          if (!inflight.has(job)) inflight.set(job, run().finally(() => inflight.delete(job)));
+          body = await inflight.get(job);
+        } else {
+          body = await run();
+        }
+        // One line per scan for monitoring. Host only: full URLs can carry tokens.
+        log("scan", { host, ms: Date.now() - started, requests: body.total, ip: req.ip });
+        res.json(body);
+      } catch (err) {
+        log("scan_failed", { host, ms: Date.now() - started, error: err.message, ip: req.ip });
+        next(err.status ? err : Object.assign(new Error("Scan failed"), { status: 500 }));
+      }
+    },
+  );
+
+  return router;
+}

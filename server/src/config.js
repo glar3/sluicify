@@ -31,9 +31,8 @@ export const config = {
   scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_MS ?? 15000),
   maxConcurrentScans: Number(process.env.MAX_CONCURRENT_SCANS ?? 2),
   maxQueueLength: Number(process.env.MAX_QUEUE_LENGTH ?? 20),
-  dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10),
-  cacheTtlSeconds: Number(process.env.CACHE_TTL_SECONDS ?? 300),
-  shareTtlHours: Number(process.env.SHARE_TTL_HOURS ?? 24),
+  dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10), // per IP, signed out
+  dailyUserScanLimit: Number(process.env.DAILY_USER_SCAN_LIMIT ?? 30), // per account (and twice that per IP)
   maxEntriesPerScan: 10000,
   // "chrome" uses an installed Google Chrome; unset uses Playwright's bundled
   // Chromium (the only option on ARM Linux, e.g. Oracle Ampere).

@@ -14,6 +14,7 @@ export async function startFakeProvider({ clientId = "test-client", clientSecret
   app.use(express.urlencoded({ extended: false }));
   const server = await new Promise((resolve) => {
     const s = app.listen(0, "127.0.0.1", () => resolve(s));
+    s.unref();
   });
   const issuer = `http://127.0.0.1:${server.address().port}`;
   const overrides = {}; // per-test tampering: { iss, aud, nonce, signWith }

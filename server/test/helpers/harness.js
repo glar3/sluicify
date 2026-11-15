@@ -9,6 +9,7 @@ import { createProviders } from "../../src/auth/providers.js";
 export async function startApp({ db = openDb(":memory:"), fake, config = {}, clock = { now: Date.now() }, ...deps } = {}) {
   const server = createServer();
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  server.unref(); // a failed test that skips close() mustn't hang the run
   const base = `http://127.0.0.1:${server.address().port}`;
   const cfg = {
     ...baseConfig,

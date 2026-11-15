@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { countSessions, deleteUser, getUser, unlinkIdentity } from "../store/accounts.js";
+import { MAX_SCANS, SETTINGS, exportAccount, readSettings, updateSettings } from "../store/scans.js";
 import { SESSION_COOKIE, cookieOptions, requireUser } from "../auth/session.js";
 
 export function accountRoutes({ db, providers, publicUrl, now }) {
@@ -16,9 +17,20 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
         createdAt: user.created_at,
         identities: user.identities.map((i) => ({ provider: i.provider, label: i.label, linkedAt: i.created_at })),
         sessions: countSessions(db, user.id, now()),
+        settings: readSettings(db, user.id),
+        maxScans: MAX_SCANS,
       },
+      settingsBounds: Object.fromEntries(Object.entries(SETTINGS).map(([k, s]) => [k, { min: s.min, max: s.max }])),
       signIn,
     });
+  });
+
+  router.patch("/me/settings", requireUser, (req, res) => {
+    res.json(updateSettings(db, req.user.id, req.body, now()));
+  });
+
+  router.get("/me/export", requireUser, (req, res) => {
+    res.attachment("sluicify-account.json").json(exportAccount(db, req.user.id, now()));
   });
 
   router.delete("/me/identities/:provider", requireUser, (req, res) => {
