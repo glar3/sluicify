@@ -18,6 +18,7 @@ import { AccountMenu } from "./components/AccountMenu.jsx";
 import { ACCOUNT_PAGES, AccountShell } from "./components/AccountPages.jsx";
 import { ShareDialog } from "./components/ShareDialog.jsx";
 import { SharedView } from "./components/SharedView.jsx";
+import { SettingsPage } from "./components/settings/SettingsPage.jsx";
 import {
   ANON_DAYS,
   DEFAULT_FILTERS,
@@ -45,9 +46,15 @@ const TAB_KEYS = new Set(["verdict", "requests", "media", "cookies"]);
 const DAY = 24 * 60 * 60 * 1000;
 const PATH = window.location.pathname;
 
+// The old account page lives in settings now.
+if (PATH === "/account") window.location.replace(`/settings/security${window.location.search}`);
+
 export default function App() {
-  const { me } = useMe();
+  const { me, reload } = useMe();
   if (PATH === "/s") return <Shell me={me}>{() => <SharedView />}</Shell>;
+  if (PATH === "/settings" || PATH.startsWith("/settings/")) {
+    return <Shell me={me}>{() => <SettingsPage me={me} tab={PATH.split("/")[2]} reload={reload} />}</Shell>;
+  }
   if (ACCOUNT_PAGES[PATH]) return <Shell me={me}>{() => <AccountShell path={PATH} me={me} />}</Shell>;
   return <Scanner me={me} />;
 }

@@ -37,8 +37,18 @@ export const api = {
   deleteShare: (shareId) => call("DELETE", `/api/shares/${id(shareId)}`, {}),
   viewShare: (shareId) => call("POST", "/api/shared", { id: shareId }),
   updateSettings: (patch) => call("PATCH", "/api/me/settings", patch),
+  updateProfile: (displayName) => call("PATCH", "/api/me/profile", { displayName }),
+  updatePrefs: (patch) => call("PATCH", "/api/me/prefs", patch),
+  saveOnboarding: (body) => call("PUT", "/api/me/onboarding", body),
   unlink: (provider) => call("DELETE", `/api/me/identities/${id(provider)}`, {}),
   logout: () => call("POST", "/auth/logout", {}),
   logoutAll: () => call("POST", "/auth/logout-all", {}),
-  deleteAccount: () => call("DELETE", "/api/me", { confirm: "delete" }),
+  // { scans, liveShares, signIns, sessions, recoveryDays, recentSignIn }
+  deletePreview: () => call("GET", "/api/me/delete-preview"),
+  // Needs a sign-in in the last 10 minutes, else 403 with data.reauth = true.
+  deleteAccount: ({ recoverable = false } = {}) => call("DELETE", "/api/me", { confirm: "delete", recoverable }),
 };
+
+// Sign in again (to confirm it's you), then come back to `then`, one of our own pages.
+export const reauthUrl = (provider, then = "/settings/delete") =>
+  `/auth/${encodeURIComponent(provider)}/start?then=${encodeURIComponent(then)}`;
