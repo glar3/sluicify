@@ -19,6 +19,7 @@ import { ACCOUNT_PAGES, AccountShell } from "./components/AccountPages.jsx";
 import { ShareDialog } from "./components/ShareDialog.jsx";
 import { SharedView } from "./components/SharedView.jsx";
 import { SettingsPage } from "./components/settings/SettingsPage.jsx";
+import { SAMPLE_SCAN, Tour, Welcome, useNarrator } from "./tour/index.js";
 import {
   ANON_DAYS,
   DEFAULT_FILTERS,
@@ -56,7 +57,7 @@ export default function App() {
     return <Shell me={me}>{() => <SettingsPage me={me} tab={PATH.split("/")[2]} reload={reload} />}</Shell>;
   }
   if (ACCOUNT_PAGES[PATH]) return <Shell me={me}>{() => <AccountShell path={PATH} me={me} />}</Shell>;
-  return <Scanner me={me} />;
+  return <Scanner me={me} reload={reload} />;
 }
 
 // Header and page frame shared by every view.
@@ -88,7 +89,7 @@ function Shell({ me, busy = false, form, children }) {
   );
 }
 
-function Scanner({ me }) {
+function Scanner({ me, reload }) {
   const { status, data, error, run, restore, fail } = useScan();
   const user = me?.user ?? null;
   const partition = partitionOf(user);
@@ -100,6 +101,11 @@ function Scanner({ me }) {
   const [activeId, setActiveId] = useState(null);
   const [tab, setTab] = useState("verdict");
   const [sharing, setSharing] = useState(false);
+  const narrator = useNarrator(me?.user?.prefs);
+  // The welcome: on a first sign-in, or replayed from Settings (?welcome=1).
+  const [welcoming, setWelcoming] = useState(false);
+  // The guided tour runs over a bundled sample scan (?tour=1, or from the welcome).
+  const [touring, setTouring] = useState(false);
   // "scan" | "saved" | "local" | "offline": where the shown result came from.
   const [source, setSource] = useState("scan");
   // /about, /privacy, /acceptable-use show a page instead of the scanner.
@@ -206,9 +212,35 @@ function Scanner({ me }) {
       return void openSaved(q.get("scan"), { keepView: true }).finally(done);
     }
     if (q.get("url")) return void openLocal(normalizeUrl(q.get("url")), { keepView: true }).finally(done);
+    if (q.has("tour")) return startTour();
+    if (user && (q.has("welcome") || user.onboarding?.needed)) return setWelcoming(true);
     urlRef.current?.focus();
     // eslint-disable-next-line react/exhaustive-deps
   }, [me]);
+
+  // The tour: show the sample, then let each step bring its part into view.
+  function startTour() {
+    setWelcoming(false);
+    setInput(SAMPLE_SCAN.url);
+    setTarget(SAMPLE_SCAN.url);
+    setFilters(DEFAULT_FILTERS);
+    setActiveId(null);
+    setTab("verdict");
+    setSource("sample");
+    restore({ ...SAMPLE_SCAN });
+    setTouring(true);
+  }
+  const STEP_TABS = { requests: "requests", detail: "requests", media: "media", cookies: "cookies" };
+  async function onTourStep(step) {
+    setTab(STEP_TABS[step.id] ?? "verdict");
+    setActiveId(step.id === "detail" ? 0 : null);
+    if (step.id === "detail" || step.id === "requests") window.scrollTo({ top: 0 });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }
+  function endTour() {
+    setTouring(false);
+    window.location.assign("/"); // leave the sample behind
+  }
 
   // The account's recent scans for the start page.
   useEffect(() => {
@@ -375,8 +407,27 @@ function Scanner({ me }) {
           </div>
         )}
 
+        {welcoming && (
+          <Welcome
+            me={me}
+            narrator={narrator}
+            reload={reload}
+            onDone={(choice) => {
+              setWelcoming(false);
+              if (choice === "tour") startTour();
+            }}
+          />
+        )}
+
         {!infoPath && status === "success" && data && (
           <>
+            {data.sample && (
+              <div data-tour="sample-badge" className="px-4 sm:px-8 pt-3">
+                <span className="inline-flex h-7 px-3 items-center rounded-full border border-amber-200/40 bg-amber-100/10 font-mono text-[11px] uppercase tracking-[0.08em] text-amber-100">
+                  sample scan · made-up site
+                </span>
+              </div>
+            )}
             <ResultBar
               data={data}
               host={host}
@@ -388,8 +439,8 @@ function Scanner({ me }) {
               tabCounts={tabCounts}
               source={source}
               signedIn={Boolean(user)}
-              onRescan={() => scan(data.url ?? target, { rescan: true })}
-              onShare={user && data.saved && source !== "offline" ? () => setSharing(true) : null}
+              onRescan={data.sample ? () => {} : () => scan(data.url ?? target, { rescan: true })}
+              onShare={data.sample ? () => {} : user && data.saved && source !== "offline" ? () => setSharing(true) : null}
               onExport={() =>
                 downloadJson(
                   { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, cookies: data.cookies, requests: entries },
@@ -462,6 +513,15 @@ function Scanner({ me }) {
               </>
             )}
             {sharing && <ShareDialog scan={data} me={me} open={sharing} onOpenChange={setSharing} />}
+            {touring && (
+              <Tour
+                narrator={narrator}
+                startAt={user?.onboarding?.tour?.finished ? undefined : user?.onboarding?.tour?.chapter}
+                onStep={onTourStep}
+                onClose={endTour}
+                reduceMotion={user?.prefs?.reduceMotion}
+              />
+            )}
           </>
         )}
         </>
