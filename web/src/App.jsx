@@ -222,7 +222,7 @@ function Scanner({ me }) {
       saveLocal(partition, data.id, data, data.expiresAt);
       return;
     }
-    saveLocal(partition, target, data, Date.now() + ANON_DAYS * DAY);
+    saveLocal(partition, target, data, Date.now() + ANON_DAYS * DAY, 8); // matches the 8 recent cards
     if (user) return; // not saved to the account (history full): device copy only
     let cancelled = false;
     makeThumb(data.screenshot).then((thumb) => {
