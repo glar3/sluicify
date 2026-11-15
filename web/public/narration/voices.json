@@ -1,0 +1,17 @@
+{
+  "active": null,
+  "voices": {
+    "Whez8hBysHW6IVGRgjGA": {
+      "provider": "elevenlabs",
+      "label": "candidate A",
+      "model": null,
+      "settings": null
+    },
+    "f4My6HzDSl8g2Ai0BztA": {
+      "provider": "elevenlabs",
+      "label": "candidate B",
+      "model": null,
+      "settings": null
+    }
+  }
+}

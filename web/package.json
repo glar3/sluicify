@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "narration:status": "node scripts/narration.mjs status",
+    "narration:record": "node scripts/narration.mjs record"
   },
   "dependencies": {
     "@fontsource/jetbrains-mono": "^5.3.0",
