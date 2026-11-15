@@ -56,6 +56,20 @@
   30% { transform: translateX(-3.5px); }
   65% { transform: translateX(1.5px); }
 }
+/* Settings → experience. "on" stills everything; "system" leaves it to the OS
+   media queries below; compact shrinks the whole interface a little. */
+html[data-motion="on"] *,
+html[data-motion="on"] *::before,
+html[data-motion="on"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+html[data-density="compact"] {
+  font-size: 14.5px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .logo-mark * { animation: none !important; }
 }

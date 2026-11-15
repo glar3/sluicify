@@ -52,6 +52,12 @@ if (PATH === "/account") window.location.replace(`/settings/security${window.loc
 
 export default function App() {
   const { me, reload } = useMe();
+  // Motion and density follow the person's settings (motion "system" = the OS).
+  const { reduceMotion = "system", density = "comfortable" } = me?.user?.prefs ?? {};
+  useEffect(() => {
+    document.documentElement.dataset.motion = reduceMotion;
+    document.documentElement.dataset.density = density;
+  }, [reduceMotion, density]);
   if (PATH === "/s") return <Shell me={me}>{() => <SharedView />}</Shell>;
   if (PATH === "/settings" || PATH.startsWith("/settings/")) {
     return <Shell me={me}>{() => <SettingsPage me={me} tab={PATH.split("/")[2]} reload={reload} />}</Shell>;
@@ -97,6 +103,7 @@ function Scanner({ me, reload }) {
   const [target, setTarget] = useState("");
   const [history, setHistory] = useState(loadHistory);
   const [recent, setRecent] = useState(null); // the account's latest scans, from the server
+  const prefs = me?.user?.prefs ?? {};
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
   const [tab, setTab] = useState("verdict");
@@ -125,9 +132,9 @@ function Scanner({ me, reload }) {
   function select(url, scanId) {
     setInput(url);
     setTarget(url);
-    setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
+    setFilters((f) => ({ ...DEFAULT_FILTERS, view: prefs.requestsView ?? f.view }));
     setActiveId(null);
-    setTab("verdict");
+    setTab(prefs.defaultTab ?? "verdict");
     setInfoPath(null);
     const q = scanId ? `scan=${encodeURIComponent(scanId)}` : `url=${encodeURIComponent(url)}`;
     window.history.replaceState(null, "", `/?${q}`);
@@ -306,6 +313,7 @@ function Scanner({ me, reload }) {
   // Keyboard shortcuts (the ? help lives in Toolbar).
   useEffect(() => {
     function onKey(e) {
+      if (prefs.shortcuts === false && e.key !== "Escape") return; // turned off in settings
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       if (e.key === "Escape") {
         if (typing) e.target.blur();
