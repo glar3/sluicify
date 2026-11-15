@@ -90,6 +90,7 @@ export function AccountMenu({ me }) {
       <>
         <button
           type="button"
+          data-tour="account-menu"
           onClick={() => setSignInOpen(true)}
           className="h-9 px-3 rounded-lg border border-edge text-sm font-semibold text-zinc-200 hover:border-zinc-500 shrink-0"
         >
@@ -100,10 +101,10 @@ export function AccountMenu({ me }) {
     );
   }
 
-  const label = me.user.identities[0]?.label ?? "Account";
+  const label = me.user.displayName ?? "account";
   const item = "block w-full text-left px-3 py-2 text-sm text-zinc-200 hover:bg-white/5 rounded-md";
   return (
-    <div ref={ref} className="relative shrink-0">
+    <div ref={ref} data-tour="account-menu" className="relative shrink-0">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
@@ -122,8 +123,8 @@ export function AccountMenu({ me }) {
           <a role="menuitem" href="/shares" className={item}>
             Share links
           </a>
-          <a role="menuitem" href="/account" className={item}>
-            Account &amp; settings
+          <a role="menuitem" href="/settings" className={item}>
+            Settings
           </a>
           <button role="menuitem" type="button" onClick={() => signOut(me.user)} className={`${item} inline-flex items-center gap-2`}>
             <LogOut size={14} aria-hidden /> Sign out

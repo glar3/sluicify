@@ -17,10 +17,14 @@ const DURATIONS = [
 export function ShareDialog({ scan, me, open, onOpenChange }) {
   const defaultHours = me?.user?.settings?.shareHours ?? 168;
   const [hours, setHours] = useState(defaultHours);
-  const [screenshot, setScreenshot] = useState(true);
+  const prefs = me?.user?.prefs ?? {};
+  const name = me?.user?.displayName ?? null;
+  const [screenshot, setScreenshot] = useState(prefs.shareScreenshot ?? true);
+  // Off unless the person chose otherwise, and only possible with a name set.
+  const [showName, setShowName] = useState(Boolean(name && prefs.shareShowName));
   // The preview for one choice of options; a different choice shows loading.
   const [result, setPreview] = useState({ key: null });
-  const optionsKey = `${hours}:${screenshot}`;
+  const optionsKey = `${hours}:${screenshot}:${showName}`;
   const preview = result.key === optionsKey ? result : { state: "loading" };
   const [link, setLink] = useState(null);
   const [creating, setCreating] = useState(false);
@@ -30,13 +34,13 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
     if (!open || link) return;
     let live = true;
     api
-      .sharePreview(scan.id, { hours, screenshot })
+      .sharePreview(scan.id, { hours, screenshot, showName })
       .then((data) => live && setPreview({ key: optionsKey, state: "ready", data }))
       .catch((err) => live && setPreview({ key: optionsKey, state: "error", error: err.message }));
     return () => {
       live = false;
     };
-  }, [open, scan.id, hours, screenshot, link, optionsKey]);
+  }, [open, scan.id, hours, screenshot, showName, link, optionsKey]);
 
   function close(next) {
     onOpenChange(next);
@@ -49,7 +53,7 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
   async function create() {
     setCreating(true);
     try {
-      setLink(await api.createShare(scan.id, { hours, screenshot }));
+      setLink(await api.createShare(scan.id, { hours, screenshot, showName }));
     } catch (err) {
       setPreview({ key: optionsKey, state: "error", error: err.message });
     } finally {
@@ -120,6 +124,22 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                 <input type="checkbox" checked={screenshot} onChange={(e) => setScreenshot(e.target.checked)} className="size-4 accent-cyan-300" />
                 Include the screenshot
               </label>
+              <label className={`flex items-center gap-2 text-sm ${name ? "text-zinc-300" : "text-zinc-500"}`}>
+                <input
+                  type="checkbox"
+                  checked={showName}
+                  disabled={!name}
+                  onChange={(e) => setShowName(e.target.checked)}
+                  className="size-4 accent-cyan-300"
+                />
+                {name ? (
+                  <>Show my name ({name})</>
+                ) : (
+                  <>
+                    Show my name <a href="/settings/profile" className="underline underline-offset-2">(set one first)</a>
+                  </>
+                )}
+              </label>
 
               {preview.state === "loading" && (
                 <div className="py-6 grid place-items-center text-zinc-500">
@@ -148,11 +168,12 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                         {plural(p.snapshot.cookies.total, "cookie")} counted ({p.snapshot.cookies.thirdParty} from other sites)
                       </li>
                       <li>Captured {formatDate(p.snapshot.capturedAt)}</li>
+                      <li>{p.snapshot.sharedBy ? `Shared by ${p.snapshot.sharedBy}` : "Doesn't say who shared it"}</li>
                     </ul>
                     {p.screenshot && <img src={p.screenshot} alt="The screenshot that will be shared" className="mt-2 w-full max-h-40 object-cover object-top rounded border border-edge" />}
                     <p className="pt-1 text-xs text-zinc-500">
-                      Left out: request headers, cookie names and values, query strings, parts of addresses that look like
-                      tokens, and who you are.
+                      Left out: cookie names and values, the values in web addresses (their names are shown), most request
+                      headers, parts of addresses that look like tokens{p.snapshot.sharedBy ? "" : ", and who you are"}.
                     </p>
                   </div>
                   <div className="flex gap-2.5 text-sm text-amber-100">

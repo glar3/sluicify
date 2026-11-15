@@ -101,6 +101,7 @@ function About({ contactEmail }) {
           .
         </li>
         <li>Video playback: hls.js (Apache 2.0). Browser automation: Playwright (Apache 2.0).</li>
+        <li>Narrator voice: generated with ElevenLabs.</li>
         <li>Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono (SIL Open Font License), served from our server.</li>
       </ul>
 
