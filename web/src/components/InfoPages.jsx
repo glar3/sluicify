@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { TRACKER_CREDIT_URL } from "../glossary.js";
 
 // The trust pages: /about, /privacy, /acceptable-use. Plain content, no state.
@@ -10,19 +11,44 @@ export const PAGES = {
   "/acceptable-use": { title: "Acceptable use", Body: AcceptableUse },
 };
 
+// Public settings from the server (contact email); empty until configured.
+function useSiteConfig() {
+  const [cfg, setCfg] = useState({});
+  useEffect(() => {
+    fetch("/api/config")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then(setCfg)
+      .catch(() => {});
+  }, []);
+  return cfg;
+}
+
+function Contact({ email, children }) {
+  if (!email) return null;
+  return (
+    <>
+      <h2>Contact</h2>
+      <p>
+        {children} <a href={`mailto:${email}`}>{email}</a>
+      </p>
+    </>
+  );
+}
+
 export function InfoPage({ path }) {
   const { title, Body } = PAGES[path];
+  const { contactEmail } = useSiteConfig();
   return (
     <div className="flex-1">
       <article className="max-w-2xl mx-auto px-4 py-10 sm:py-14 text-sm leading-relaxed text-zinc-300 [&_h2]:font-display [&_h2]:text-base [&_h2]:text-zinc-100 [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-1 [&_a]:text-cyan-200 [&_a]:underline [&_a]:underline-offset-2 [&_strong]:text-zinc-100">
         <h1 className="font-display text-2xl sm:text-3xl font-semibold text-zinc-100 mb-4">{title}</h1>
-        <Body />
+        <Body contactEmail={contactEmail} />
       </article>
     </div>
   );
 }
 
-function About() {
+function About({ contactEmail }) {
   return (
     <>
       <p>
@@ -77,11 +103,15 @@ function About() {
         <li>Video playback: hls.js (Apache 2.0). Browser automation: Playwright (Apache 2.0).</li>
         <li>Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono (SIL Open Font License), served from our server.</li>
       </ul>
+
+      <Contact email={contactEmail}>
+        Questions, a site owner wondering why our scanner visited, or a problem to report:
+      </Contact>
     </>
   );
 }
 
-function Privacy() {
+function Privacy({ contactEmail }) {
   return (
     <>
       <p>
@@ -133,6 +163,8 @@ function Privacy() {
         </li>
         <li>Fonts, scripts and icons all come from our own server.</li>
       </ul>
+
+      <Contact email={contactEmail}>Questions about your data, or a request to remove log lines about you:</Contact>
     </>
   );
 }
