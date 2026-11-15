@@ -1,6 +1,10 @@
 # Production stack: the app plus a Cloudflare Tunnel. The app publishes no
 # ports, so the only way in is through Cloudflare (HTTPS, real client IPs).
-# Put TUNNEL_TOKEN in a .env file next to this one. See docs/devel/deployment.md.
+# Settings go in a .env file next to this one. See docs/devel/deployment.md.
+#
+# Pick how it's reachable with a profile:
+#   docker compose --profile quick up -d    # no domain yet: temporary trycloudflare.com address
+#   docker compose --profile domain up -d   # your own domain (needs TUNNEL_TOKEN)
 
 services:
   app:
@@ -14,6 +18,9 @@ services:
       MAX_CONCURRENT_SCANS: 3
       MAX_QUEUE_LENGTH: 20
       DAILY_SCAN_LIMIT: 10
+      # Optional, from .env: the site's https address and a public contact.
+      PUBLIC_URL: ${PUBLIC_URL:-}
+      CONTACT_EMAIL: ${CONTACT_EMAIL:-}
     # The privacy page promises logs are capped: one line per scan (host, timing,
     # request count, IP), at most 3 × 10 MB, oldest deleted first.
     logging:
@@ -22,11 +29,24 @@ services:
         max-size: 10m
         max-file: "3"
 
+  # Your own domain: a named Cloudflare Tunnel set up in the Cloudflare dashboard.
   tunnel:
+    profiles: ["domain"]
     image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
     restart: unless-stopped
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    depends_on:
+      - app
+
+  # No domain yet: Cloudflare gives a random https://<words>.trycloudflare.com
+  # address (no account needed). It changes on every restart; for testing only.
+  # Find it with: docker compose logs quick-tunnel | grep trycloudflare.com
+  quick-tunnel:
+    profiles: ["quick"]
+    image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://app:3000
     depends_on:
       - app
