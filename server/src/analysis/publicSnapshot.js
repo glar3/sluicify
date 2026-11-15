@@ -46,6 +46,21 @@ export function publicUrl(raw) {
 }
 
 const str = (v, max) => (typeof v === "string" ? v.slice(0, max) : null);
+
+// Query parameter NAMES (what a tracker sends), never their values.
+function paramNames(raw) {
+  try {
+    return [...new Set(new URL(raw).searchParams.keys())].filter((k) => /^[\w.[\]-]{1,40}$/.test(k)).slice(0, 30);
+  } catch {
+    return [];
+  }
+}
+
+// Request headers that never carry anything about a person (the scanner's
+// own browser sends them); everything else stays private.
+const PUBLIC_HEADERS = ["accept", "content-type", "user-agent"];
+const publicHeaders = (headers = {}) =>
+  Object.fromEntries(PUBLIC_HEADERS.filter((h) => typeof headers[h] === "string").map((h) => [h, headers[h].slice(0, 200)]));
 const int = (v) => (Number.isFinite(v) ? Math.round(v) : null);
 const bool = (v) => v === true;
 
@@ -58,6 +73,8 @@ function publicRequest(e, group) {
     method: /^[A-Z]{3,7}$/.test(e.method) ? e.method : "GET",
     url: where.url,
     query: where.query,
+    params: paramNames(e.url),
+    headers: publicHeaders(e.headers),
     type: /^[a-z]{2,20}$/.test(e.type) ? e.type : "other",
     status: int(e.status),
     mime,
@@ -89,7 +106,7 @@ function publicReport(r) {
 
 // saved: the parsed saved snapshot. Cookies become counts and the domains of
 // other sites' cookies: no names, no values.
-export function publicSnapshot(saved, { capturedAt }) {
+export function publicSnapshot(saved, { capturedAt, sharedBy = null }) {
   const requests = [];
   for (const [group, list] of Object.entries(saved.groups ?? {})) {
     if (!GROUPS.has(group)) continue;
@@ -101,7 +118,8 @@ export function publicSnapshot(saved, { capturedAt }) {
   const cookies = saved.cookies ?? [];
   const others = cookies.filter((c) => c.thirdParty);
   return {
-    v: 1,
+    v: 2,
+    sharedBy: str(sharedBy, 40), // the owner's display name, only if they chose to show it
     url: publicUrl(saved.url),
     finalHost: str(publicUrl(saved.finalUrl)?.url.replace(/^https?:\/\/([^/]+).*$/, "$1"), 255),
     capturedAt,

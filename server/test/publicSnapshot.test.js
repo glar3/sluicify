@@ -58,14 +58,16 @@ test("the public snapshot copies only allowed fields and neutralises odd values"
   assert.equal(out.total, 1, "the javascript: row and the unknown group are left out");
   const [r] = out.requests;
   assert.deepEqual(Object.keys(r).sort(), [
-    "blocked", "cloaked", "failed", "group", "method", "mime", "query", "size", "status", "thirdParty", "tracker", "trackerCategory", "type", "url",
+    "blocked", "cloaked", "failed", "group", "headers", "method", "mime", "params", "query", "size", "status", "thirdParty", "tracker", "trackerCategory", "type", "url",
   ]);
   assert.equal(r.method, "GET");
   assert.equal(r.mime, "application/json");
   assert.equal(r.failed, "net::ERR_ABORTED");
+  assert.deepEqual(r.params, ["token"], "parameter names, never values");
+  assert.deepEqual(r.headers, { accept: "*/*" }, "only the harmless headers");
   assert.deepEqual(out.url, { url: "https://ex.com/", query: true });
   assert.equal(out.finalHost, "www.ex.com");
   assert.deepEqual(out.cookies, { total: 2, thirdParty: 1, domains: ["ads.example"] });
   const json = JSON.stringify(out);
-  for (const leak of ["sid", "uid", "referer", "token", "never shared", "private", "<script>"]) assert.ok(!json.includes(leak), leak);
+  for (const leak of ["sid", "uid", "referer", "[redacted]", "never shared", "private", "<script>"]) assert.ok(!json.includes(leak), leak);
 });

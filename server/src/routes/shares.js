@@ -16,25 +16,27 @@ export function shareRoutes({ db, publicUrl, now }) {
   const link = (id) => `${publicUrl}/s#${id}`;
   const notFound = (res) => res.status(404).json({ error: "This scan was deleted or has expired" });
 
-  // What the owner asked for: { hours?, screenshot? }.
+  // What the owner asked for: { hours?, screenshot?, showName? }.
   function options(req) {
-    const { hours, screenshot = true } = req.body ?? {};
+    const { hours, screenshot = true, showName = false } = req.body ?? {};
     const { min, max } = SETTINGS.shareHours;
     const h = hours ?? readSettings(db, req.user.id).shareHours;
-    if (!Number.isInteger(h) || h < min || h > max || typeof screenshot !== "boolean") {
-      throw Object.assign(new Error(`Send { hours: ${min}–${max}, screenshot: true|false }`), { status: 400 });
+    if (!Number.isInteger(h) || h < min || h > max || typeof screenshot !== "boolean" || typeof showName !== "boolean") {
+      throw Object.assign(new Error(`Send { hours: ${min}–${max}, screenshot: true|false, showName: true|false }`), { status: 400 });
     }
-    return { hours: h, screenshot };
+    return { hours: h, screenshot, showName };
   }
 
   // Exactly what would be published, before anything is.
   function prepare(req) {
     const scan = ID.test(req.params.id) && getScan(db, req.user.id, req.params.id, now());
     if (!scan) return null;
-    const { hours, screenshot } = options(req);
+    const { hours, screenshot, showName } = options(req);
+    // The name as it is now, frozen into this link; renaming later doesn't change it.
+    const name = showName ? (db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id).display_name ?? null) : null;
     return {
       hours,
-      snapshot: publicSnapshot(JSON.parse(scan.snapshot), { capturedAt: scan.captured_at }),
+      snapshot: publicSnapshot(JSON.parse(scan.snapshot), { capturedAt: scan.captured_at, sharedBy: name }),
       screenshot: screenshot ? scan.screenshot : null,
       ...shareExpiry(scan.expires_at, hours, now()),
     };

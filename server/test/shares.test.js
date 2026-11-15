@@ -85,7 +85,13 @@ test("the public copy has no cookies, headers, query strings or secrets", async 
   const s = await scan(a);
   const made = await (await share(a, s.id)).json();
   const body = await (await view(made.id)).text();
-  for (const leak of ["SECRET", "sid", "headers", "accept", "referer", "token", "X-Amz", s.id]) assert.ok(!body.includes(leak), leak);
+  for (const leak of ["SECRET", "sid", "referer", "authorization", "x-custom-auth", "[redacted]", s.id]) {
+    assert.ok(!body.includes(leak), leak);
+  }
+  const { share: shown } = JSON.parse(body);
+  const api = shown.requests.find((r) => r.url.endsWith("/api/me"));
+  assert.deepEqual(api.params, ["token", "page"], "parameter names are shared, values never");
+  assert.deepEqual(api.headers, { accept: "application/json" });
   assert.ok(body.includes("/images/:redacted/photo.jpg"), "token-like path segment hidden");
   await app.close();
 });
