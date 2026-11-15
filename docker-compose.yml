@@ -18,9 +18,16 @@ services:
       MAX_CONCURRENT_SCANS: 3
       MAX_QUEUE_LENGTH: 20
       DAILY_SCAN_LIMIT: 10
-      # Optional, from .env: the site's https address and a public contact.
+      DAILY_USER_SCAN_LIMIT: 30
+      # From .env: the site's https address (sign-in and share links need it)
+      # and a public contact.
       PUBLIC_URL: ${PUBLIC_URL:-}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
+      # Sign-in apps, from .env (docs/devel/accounts-setup.md). Unset = not offered.
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
     # Accounts, saved scans, shares and nightly backups. Survives rebuilds and
     # `docker compose down`; only `docker compose down -v` deletes it.
     volumes:
