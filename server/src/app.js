@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { config as defaultConfig } from "./config.js";
 import { scanRoutes } from "./routes/scan.js";
 import { historyRoutes } from "./routes/history.js";
+import { shareRoutes } from "./routes/shares.js";
 import { accountRoutes } from "./routes/account.js";
 import { authRoutes } from "./auth/routes.js";
 import { createProviders } from "./auth/providers.js";
@@ -52,12 +53,18 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
 
   app.use("/api", scanRoutes({ db, config, now, scanner }));
   app.use("/api", historyRoutes({ db, now }));
+  app.use("/api", shareRoutes({ db, publicUrl: config.publicUrl, now }));
 
   app.use(express.static(webDist));
   // Pages rendered by the web app.
   app.get(["/about", "/privacy", "/acceptable-use", "/account", "/history", "/shares"], (_req, res) =>
     res.sendFile("index.html", { root: webDist }),
   );
+  // Shared scans: never indexed, never cached by anything in between.
+  app.get("/s", (_req, res) => {
+    res.set({ "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
+    res.sendFile("index.html", { root: webDist });
+  });
 
   app.use((err, _req, res, _next) => {
     if (err.status) return res.status(err.status).json({ error: err.message });

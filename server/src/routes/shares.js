@@ -1,0 +1,118 @@
+import { Router } from "express";
+import rateLimit from "express-rate-limit";
+import { requireUser } from "../auth/session.js";
+import { publicSnapshot } from "../analysis/publicSnapshot.js";
+import { getScan, readSettings, SETTINGS, screenshotDataUrl } from "../store/scans.js";
+import { createShare, deleteShare, listShares, revokeShare, shareExpiry, shortenShare, viewShare } from "../store/shares.js";
+
+const ID = /^[A-Za-z0-9_-]{22}$/;
+const DAY = 24 * 60 * 60 * 1000;
+
+// Share links look like ${PUBLIC_URL}/s#<id>. The id sits in the fragment,
+// which browsers never send to a server, so it stays out of request logs
+// (ours and Cloudflare's) and Referer headers; the page posts it to /api/shared.
+export function shareRoutes({ db, publicUrl, now }) {
+  const router = Router();
+  const link = (id) => `${publicUrl}/s#${id}`;
+  const notFound = (res) => res.status(404).json({ error: "This scan was deleted or has expired" });
+
+  // What the owner asked for: { hours?, screenshot? }.
+  function options(req) {
+    const { hours, screenshot = true } = req.body ?? {};
+    const { min, max } = SETTINGS.shareHours;
+    const h = hours ?? readSettings(db, req.user.id).shareHours;
+    if (!Number.isInteger(h) || h < min || h > max || typeof screenshot !== "boolean") {
+      throw Object.assign(new Error(`Send { hours: ${min}–${max}, screenshot: true|false }`), { status: 400 });
+    }
+    return { hours: h, screenshot };
+  }
+
+  // Exactly what would be published, before anything is.
+  function prepare(req) {
+    const scan = ID.test(req.params.id) && getScan(db, req.user.id, req.params.id, now());
+    if (!scan) return null;
+    const { hours, screenshot } = options(req);
+    return {
+      hours,
+      snapshot: publicSnapshot(JSON.parse(scan.snapshot), { capturedAt: scan.captured_at }),
+      screenshot: screenshot ? scan.screenshot : null,
+      ...shareExpiry(scan.expires_at, hours, now()),
+    };
+  }
+
+  router.post("/scans/:id/share-preview", requireUser, (req, res) => {
+    const p = prepare(req);
+    if (!p) return notFound(res);
+    res.json({ snapshot: p.snapshot, screenshot: screenshotDataUrl(p.screenshot), expiresAt: p.expiresAt, clamped: p.clamped });
+  });
+
+  router.post(
+    "/scans/:id/shares",
+    requireUser,
+    rateLimit({
+      windowMs: DAY,
+      limit: 20,
+      keyGenerator: (req) => `user:${req.user.id}`,
+      message: { error: "That's 20 share links today. Try again tomorrow." },
+    }),
+    (req, res) => {
+      if (!publicUrl) return res.status(503).json({ error: "Sharing needs PUBLIC_URL to be set" });
+      const p = prepare(req);
+      if (!p) return notFound(res);
+      const made = createShare(db, req.user.id, { scanId: req.params.id, ...p }, now());
+      if (made.refused === "missing") return notFound(res);
+      if (made.refused === "full") return res.status(409).json({ error: "You have 50 live share links. Revoke some first." });
+      res.status(201).json({ id: made.id, url: link(made.id), expiresAt: made.expiresAt, clamped: made.clamped });
+    },
+  );
+
+  router.get("/shares", requireUser, (req, res) => {
+    res.json(
+      listShares(db, req.user.id, now()).map((s) => ({
+        id: s.id,
+        scanId: s.scan_id,
+        scanUrl: s.url,
+        createdAt: s.created_at,
+        expiresAt: s.expires_at,
+        revokedAt: s.revoked_at,
+        status: s.status,
+        url: publicUrl ? link(s.id) : null,
+      })),
+    );
+  });
+
+  router.patch("/shares/:id", requireUser, (req, res) => {
+    const at = req.body?.expiresAt;
+    if (!Number.isInteger(at) || !shortenShare(db, req.user.id, req.params.id, at, now())) {
+      return res.status(400).json({ error: "A live link can only be made to expire sooner (and still in the future)" });
+    }
+    res.status(204).end();
+  });
+
+  router.post("/shares/:id/revoke", requireUser, (req, res) => {
+    if (!revokeShare(db, req.user.id, req.params.id, now())) return res.status(404).json({ error: "No such live link" });
+    res.status(204).end();
+  });
+
+  router.delete("/shares/:id", requireUser, (req, res) => {
+    if (!deleteShare(db, req.user.id, req.params.id)) return res.status(404).json({ error: "No such link" });
+    res.status(204).end();
+  });
+
+  // The public read. Never scans, never changes anything.
+  router.post(
+    "/shared",
+    rateLimit({ windowMs: 60 * 1000, limit: 60, message: { status: "busy", error: "Too many requests" } }),
+    (req, res) => {
+      res.set("X-Robots-Tag", "noindex, nofollow");
+      const id = req.body?.id;
+      if (typeof id !== "string" || !ID.test(id)) return res.status(400).json({ status: "invalid" });
+      const share = viewShare(db, id, now());
+      if (share.status === "missing") return res.status(404).json({ status: "missing" });
+      if (share.status !== "active") return res.status(410).json({ status: share.status });
+      res.json({ status: "active", share: { ...share.snapshot, screenshot: screenshotDataUrl(share.screenshot), expiresAt: share.expiresAt } });
+    },
+  );
+
+  return router;
+}
