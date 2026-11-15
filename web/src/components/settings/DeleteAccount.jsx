@@ -83,10 +83,10 @@ export function DeleteAccount({ me, save }) {
 
 function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
   const tiles = [
-    [preview.scans, "saved scans", "deleted"],
-    [preview.liveShares, "live share links", "stop working immediately"],
-    [preview.signIns, "sign-in methods", "removed"],
-    [preview.sessions, "browsers signed in", "signed out"],
+    [preview.scans, preview.scans === 1 ? "saved scan" : "saved scans", "deleted"],
+    [preview.liveShares, preview.liveShares === 1 ? "live share link" : "live share links", "stop working immediately"],
+    [preview.signIns, preview.signIns === 1 ? "sign-in method" : "sign-in methods", "removed"],
+    [preview.sessions, preview.sessions === 1 ? "browser signed in" : "browsers signed in", "signed out"],
   ];
 
   async function clearScans() {

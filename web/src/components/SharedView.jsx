@@ -72,14 +72,14 @@ export function SharedView() {
 // that the name is theirs to choose.
 function PassedAlongTag({ sharedBy }) {
   return (
-    <div className="absolute -top-5 left-4 sm:left-8 z-20 lg:-rotate-[4deg]">
+    <div className="relative z-20 -mb-2 ml-4 sm:ml-8 inline-block lg:-rotate-[3deg]">
       <div className="rounded-sm bg-amber-100 px-3 py-1.5 text-zinc-900 shadow-[0_10px_20px_-8px_rgba(0,0,0,0.7)]">
         <div className="font-mono text-[11px] uppercase tracking-[0.08em]">passed along</div>
         <div className="font-display text-sm leading-tight">
           {sharedBy ? <>from {sharedBy}</> : <>from someone</>}
         </div>
+        {sharedBy && <div className="font-mono text-[10px] text-zinc-600">name chosen by the sender, not verified</div>}
       </div>
-      {sharedBy && <div className="mt-1 font-mono text-[10px] text-zinc-500">name chosen by the sender, not verified</div>}
     </div>
   );
 }
