@@ -11,9 +11,10 @@ import {
   List,
   RotateCw,
   Search,
+  Share2,
   X,
 } from "lucide-react";
-import { GROUPS, SORTS, timeAgo } from "../lib.js";
+import { GROUPS, SORTS, formatDate, timeAgo, timeLeft } from "../lib.js";
 import { GROUP_HELP } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
 
@@ -24,23 +25,45 @@ export const TABS = [
   ["cookies", "Cookies"],
 ];
 
-// Under the header on every result: which page, the four views, and actions.
-// saved: a stored copy (a refresh, a recent scan, the server cache), so
-// "Scan fresh" is spelled out instead of tucked into an icon.
-export function ResultBar({ data, host, tab, setTab, tabCounts, saved, onRescan, onExport }) {
+// Under the header on every result: which page, when it was captured and
+// whether that's a saved copy, the four views, and actions.
+// source: "scan" (just asked the server), "saved" (reopened from the
+// account), "local" (this device's copy), "offline" (device copy, server
+// unreachable).
+function statusLine(data, source, signedIn, now) {
+  const ago = timeAgo(data.scannedAt);
+  if (source === "offline") return [`offline copy · captured ${ago}`];
+  if (data.saved) {
+    const fresh = now < data.freshUntil;
+    return [
+      `captured ${ago}`,
+      data.cached ? "reused" : fresh ? "fresh" : "stale",
+      `deleted ${timeLeft(data.expiresAt)}`,
+    ];
+  }
+  if (source === "local") return [`saved on this device · scanned ${ago}`];
+  if (data.notSaved === "full") return [`scanned ${ago}`, "not saved: history full"];
+  if (data.notSaved) return [`scanned ${ago}`, "not saved"];
+  return [`scanned ${ago}`, ...(signedIn ? [] : ["not saved"])];
+}
+
+export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport }) {
   const { copied, copy } = useCopy();
-  const [, tick] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 30_000); // keep "x min ago" fresh
+    const id = setInterval(() => setNow(Date.now()), 30_000); // keep "x min ago" fresh
     return () => clearInterval(id);
   }, []);
 
+  const copyOfSomething = source !== "scan" || data.cached || (data.saved && now >= data.freshUntil);
+  // Parts of the address were hidden for privacy, so it can't be scanned as-is.
+  const redacted = /%5Bredacted%5D|\[redacted\]/.test(data.url ?? "");
   return (
     <div className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
       <div className="min-w-0 pb-2.5">
         <div className="font-display text-base text-zinc-100 truncate">{host}</div>
-        <div className="font-mono text-[11px] text-zinc-500" title={new Date(data.scannedAt).toLocaleString()}>
-          {saved && "saved · "}scanned {timeAgo(data.scannedAt)}
+        <div className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
+          {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
       </div>
       <nav className="flex gap-1 overflow-x-auto -mb-px order-last w-full sm:order-none sm:w-auto" aria-label="Result views">
@@ -59,7 +82,11 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, saved, onRescan,
         ))}
       </nav>
       <div className="flex gap-1.5 ml-auto pb-2">
-        {saved ? (
+        {redacted ? (
+          <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-8 px-2 text-[11px] text-zinc-500">
+            paste the full address to rescan
+          </span>
+        ) : copyOfSomething ? (
           <button
             type="button"
             onClick={onRescan}
@@ -70,11 +97,22 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, saved, onRescan,
         ) : (
           <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
         )}
-        <IconButton
-          onClick={() => copy(window.location.href, "link")}
-          icon={copied === "link" ? Check : Link2}
-          label={copied === "link" ? "Copied" : "Copy link"}
-        />
+        {onShare && (
+          <button
+            type="button"
+            onClick={onShare}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-edge text-xs font-semibold text-zinc-200 hover:bg-white/5"
+          >
+            <Share2 size={13} aria-hidden /> Share
+          </button>
+        )}
+        {!signedIn && (
+          <IconButton
+            onClick={() => copy(window.location.href, "link")}
+            icon={copied === "link" ? Check : Link2}
+            label={copied === "link" ? "Copied" : "Copy link"}
+          />
+        )}
         <IconButton onClick={onExport} icon={Download} label="Export JSON" />
       </div>
     </div>

@@ -1,17 +1,44 @@
-// fresh: skip the server's cache of recent results and really scan again.
-export async function scan(url, { fresh = false } = {}) {
-  const res = await fetch("/api/scan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fresh ? { url, fresh } : { url }),
-  });
-
-  const data = await res.json();
-
-  if (!res.ok) {
-    const msg = data?.error ?? "Scan failed";
-    throw new Error(msg);
+// Every call to our own server. Writes always send JSON: the server refuses
+// signed-in changes that aren't JSON from this origin (CSRF protection).
+async function call(method, path, body) {
+  const init = { method, credentials: "same-origin" };
+  if (body !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(body);
   }
-
+  let res;
+  try {
+    res = await fetch(path, init);
+  } catch {
+    throw Object.assign(new Error("Can't reach Sluicify. Check your connection."), { offline: true });
+  }
+  const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (!res.ok) {
+    const fallback = res.status >= 500 ? "Something went wrong on our side. Try again." : "That didn't work.";
+    throw Object.assign(new Error(data?.error ?? fallback), { status: res.status, data });
+  }
   return data;
 }
+
+const id = (v) => encodeURIComponent(v);
+
+export const api = {
+  me: () => call("GET", "/api/me"),
+  scan: (url, { rescan = false } = {}) => call("POST", "/api/scan", rescan ? { url, rescan } : { url }),
+  scans: () => call("GET", "/api/scans"),
+  getScan: (scanId) => call("GET", `/api/scans/${id(scanId)}`),
+  deleteScan: (scanId) => call("DELETE", `/api/scans/${id(scanId)}`, {}),
+  clearScans: () => call("DELETE", "/api/scans", { confirm: "clear" }),
+  sharePreview: (scanId, opts) => call("POST", `/api/scans/${id(scanId)}/share-preview`, opts),
+  createShare: (scanId, opts) => call("POST", `/api/scans/${id(scanId)}/shares`, opts),
+  shares: () => call("GET", "/api/shares"),
+  shortenShare: (shareId, expiresAt) => call("PATCH", `/api/shares/${id(shareId)}`, { expiresAt }),
+  revokeShare: (shareId) => call("POST", `/api/shares/${id(shareId)}/revoke`, {}),
+  deleteShare: (shareId) => call("DELETE", `/api/shares/${id(shareId)}`, {}),
+  viewShare: (shareId) => call("POST", "/api/shared", { id: shareId }),
+  updateSettings: (patch) => call("PATCH", "/api/me/settings", patch),
+  unlink: (provider) => call("DELETE", `/api/me/identities/${id(provider)}`, {}),
+  logout: () => call("POST", "/auth/logout", {}),
+  logoutAll: () => call("POST", "/auth/logout-all", {}),
+  deleteAccount: () => call("DELETE", "/api/me", { confirm: "delete" }),
+};

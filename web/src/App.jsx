@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MousePointerClick, RotateCw } from "lucide-react";
 import { useScan } from "./hooks/useScan.js";
+import { useMe } from "./hooks/useMe.js";
+import { api } from "./api.js";
 import { UrlForm } from "./components/UrlForm.jsx";
 import { ScanTerminal } from "./components/ScanTerminal.jsx";
 import { StartDesk } from "./components/StartDesk.jsx";
@@ -12,22 +14,30 @@ import { CookieList } from "./components/CookieList.jsx";
 import { Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
+import { AccountMenu } from "./components/AccountMenu.jsx";
+import { ACCOUNT_PAGES, AccountShell } from "./components/AccountPages.jsx";
+import { ShareDialog } from "./components/ShareDialog.jsx";
+import { SharedView } from "./components/SharedView.jsx";
 import {
+  ANON_DAYS,
   SORTS,
   clearHistory,
   downloadJson,
+  dropLocal,
   hostOf,
   isProblem,
   loadHistory,
-  loadStoredScan,
+  loadLocal,
   loadUi,
   makeThumb,
+  migrateLegacyLocal,
   normalizeUrl,
+  partitionOf,
   previewKind,
   pushHistory,
   safeHref,
+  saveLocal,
   saveUi,
-  storeScan,
 } from "./lib.js";
 
 const DEFAULT_FILTERS = {
@@ -41,53 +51,131 @@ const DEFAULT_FILTERS = {
 };
 
 const TAB_KEYS = new Set(["verdict", "requests", "media", "cookies"]);
+const DAY = 24 * 60 * 60 * 1000;
+const PATH = window.location.pathname;
 
 export default function App() {
-  const { status, data, error, run, restore } = useScan();
+  const { me } = useMe();
+  if (PATH === "/s") return <Shell me={me}>{() => <SharedView />}</Shell>;
+  if (ACCOUNT_PAGES[PATH]) return <Shell me={me}>{() => <AccountShell path={PATH} me={me} />}</Shell>;
+  return <Scanner me={me} />;
+}
+
+// Header and page frame shared by every view.
+function Shell({ me, busy = false, form, children }) {
+  return (
+    <div className="min-h-dvh flex flex-col text-zinc-100 font-body">
+      <header className="relative z-30 shrink-0 h-16 flex items-center gap-3 sm:gap-4 px-4 sm:px-8 border-b border-edge bg-desk/80 backdrop-blur">
+        <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
+          <Logo busy={busy} className="size-8" />
+          <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
+        </a>
+        {form && <div className="flex-1 min-w-0 max-w-xl ml-auto">{form}</div>}
+        <nav className={`gap-4 text-sm text-zinc-500 shrink-0 ${form ? "hidden lg:flex" : "flex ml-auto"}`} aria-label="About Sluicify">
+          <a href="/about" className="hover:text-zinc-200">
+            About
+          </a>
+          <a href="/privacy" className="hover:text-zinc-200">
+            Privacy
+          </a>
+        </nav>
+        <AccountMenu me={me} />
+      </header>
+      <main className="flex-1 flex flex-col overflow-x-clip">{children()}</main>
+    </div>
+  );
+}
+
+function Scanner({ me }) {
+  const { status, data, error, run, restore, fail } = useScan();
+  const user = me?.user ?? null;
+  const partition = partitionOf(user);
   const [input, setInput] = useState("");
   const [target, setTarget] = useState("");
   const [history, setHistory] = useState(loadHistory);
+  const [recent, setRecent] = useState(null); // the account's latest scans, from the server
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
   const [tab, setTab] = useState("verdict");
+  const [sharing, setSharing] = useState(false);
+  // "scan" | "saved" | "local" | "offline": where the shown result came from.
+  const [source, setSource] = useState("scan");
   // /about, /privacy, /acceptable-use show a page instead of the scanner.
-  const [infoPath, setInfoPath] = useState(() => (PAGES[window.location.pathname] ? window.location.pathname : null));
-  // A ?url= link is looked up in this browser first; show nothing until we know.
-  const [booting, setBooting] = useState(() => !infoPath && new URLSearchParams(window.location.search).has("url"));
+  const [infoPath, setInfoPath] = useState(() => (PAGES[PATH] ? PATH : null));
+  // ?scan= and ?url= are looked up first; show nothing until we know.
+  const [booting, setBooting] = useState(() => {
+    const q = new URLSearchParams(window.location.search);
+    return !infoPath && (q.has("url") || q.has("scan"));
+  });
 
   const urlRef = useRef(null);
   const searchRef = useRef(null);
-  const restored = useRef(false);
 
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
 
-  // Point the page at a URL with a fresh view; a scan or a stored result follows.
-  function select(url) {
+  // Point the page at a result with a fresh view; a scan or a stored copy follows.
+  function select(url, scanId) {
     setInput(url);
     setTarget(url);
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setActiveId(null);
     setTab("verdict");
     setInfoPath(null);
-    window.history.replaceState(null, "", `/?url=${encodeURIComponent(url)}`);
+    const q = scanId ? `scan=${encodeURIComponent(scanId)}` : `url=${encodeURIComponent(url)}`;
+    window.history.replaceState(null, "", `/?${q}`);
   }
 
-  // options.fresh: skip the server's cache too (the Rescan button).
+  // Bring back this tab's filters and tab if it was looking at the same thing.
+  function restoreView(key) {
+    const ui = loadUi();
+    if (ui?.target !== key) return;
+    setFilters({ ...DEFAULT_FILTERS, ...ui.filters });
+    setActiveId(ui.activeId ?? null);
+    if (TAB_KEYS.has(ui.tab)) setTab(ui.tab);
+  }
+
+  // options.rescan: scan again even if a fresh saved copy exists.
   function scan(raw, options) {
     const url = normalizeUrl(raw);
     if (!url) return;
     select(url);
-    restored.current = false;
+    setSource("scan");
     run(url, options);
   }
 
-  // A recent scan: show the copy this browser kept, and scan only if it's gone.
-  async function open(url) {
-    const saved = await loadStoredScan(url);
-    if (!saved) return scan(url);
+  // A scan saved in the account: read it from the server. Never scans.
+  async function openSaved(scanId, { keepView = false } = {}) {
+    try {
+      const saved = await api.getScan(scanId);
+      select(saved.url, scanId);
+      if (keepView) restoreView(scanId);
+      setSource("saved");
+      restore(saved);
+      saveLocal(partition, scanId, saved, saved.expiresAt);
+    } catch (err) {
+      if (err.offline) {
+        const copy = await loadLocal(partition, scanId);
+        if (copy) {
+          select(copy.url, scanId);
+          setSource("offline");
+          return restore(copy);
+        }
+      } else {
+        dropLocal(partition, scanId);
+      }
+      fail(err.status === 401 ? "Sign in to open your saved scans." : err.message);
+    }
+  }
+
+  // A device copy (signed out, or a scan that wasn't saved to the account).
+  // Scans only when there's no copy left.
+  async function openLocal(url, { keepView = false } = {}) {
+    const copy = await loadLocal(partition, url);
+    if (!copy) return scan(url);
     select(url);
-    restored.current = true;
-    restore(saved);
+    if (keepView) restoreView(url);
+    setSource("local");
+    restore(copy);
   }
 
   // Jump from the verdict to the evidence in the Requests view.
@@ -98,37 +186,44 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }
 
-  // On load with ?url=: show the copy this browser kept (so a refresh never
-  // rescans), back on the same view if this tab was looking at it. Scan only
-  // when there's no copy.
+  // On load: ?scan=<id> reopens a saved scan and ?url= a device copy, so a
+  // refresh never rescans. Waits until we know who's signed in.
   const started = useRef(false);
   useEffect(() => {
-    if (started.current) return; // StrictMode runs effects twice in dev
+    if (me === undefined || started.current) return; // StrictMode runs effects twice in dev
     started.current = true;
+    migrateLegacyLocal();
     if (infoPath) return; // an info page: don't restore or start a scan
-    const param = new URLSearchParams(window.location.search).get("url");
-    if (!param) return urlRef.current?.focus();
-    const url = normalizeUrl(param);
-    loadStoredScan(url).then((saved) => {
-      setBooting(false);
-      if (!saved) return scan(url);
-      select(url);
-      const ui = loadUi();
-      if (ui?.target === url) {
-        setFilters({ ...DEFAULT_FILTERS, ...ui.filters });
-        setActiveId(ui.activeId ?? null);
-        if (TAB_KEYS.has(ui.tab)) setTab(ui.tab);
+    const q = new URLSearchParams(window.location.search);
+    const done = () => setBooting(false);
+    if (q.get("scan")) {
+      if (!user) {
+        done();
+        return fail("Sign in to open your saved scans.");
       }
-      restored.current = true;
-      restore(saved);
-    });
+      return void openSaved(q.get("scan"), { keepView: true }).finally(done);
+    }
+    if (q.get("url")) return void openLocal(normalizeUrl(q.get("url")), { keepView: true }).finally(done);
+    urlRef.current?.focus();
     // eslint-disable-next-line react/exhaustive-deps
-  }, []);
+  }, [me]);
 
-  // A fresh result: remember it for refreshes and on the start page.
+  // The account's recent scans for the start page.
   useEffect(() => {
-    if (status !== "success" || restored.current) return;
-    storeScan(target, data, [...new Set([target, ...loadHistory().map((h) => h.url)])].slice(0, 8));
+    if (!user || status !== "idle") return;
+    api.scans().then(setRecent, () => setRecent([]));
+  }, [user, status]);
+
+  // A new result: saved to the account (the server did that) or kept on this device.
+  useEffect(() => {
+    if (status !== "success" || source !== "scan") return;
+    if (data.id) {
+      window.history.replaceState(null, "", `/?scan=${encodeURIComponent(data.id)}`);
+      saveLocal(partition, data.id, data, data.expiresAt);
+      return;
+    }
+    saveLocal(partition, target, data, Date.now() + ANON_DAYS * DAY);
+    if (user) return; // not saved to the account (history full): device copy only
     let cancelled = false;
     makeThumb(data.screenshot).then((thumb) => {
       if (cancelled) return;
@@ -150,8 +245,8 @@ export default function App() {
   }, [data]);
 
   useEffect(() => {
-    if (status === "success") saveUi({ target, filters, activeId, tab });
-  }, [target, filters, activeId, tab, status]);
+    if (status === "success") saveUi({ target: data?.id ?? target, filters, activeId, tab });
+  }, [data, target, filters, activeId, tab, status]);
 
   const entries = useMemo(() => {
     if (!data) return [];
@@ -233,29 +328,26 @@ export default function App() {
   const idle = !infoPath && !booting && status === "idle";
   const tabCounts = { requests: entries.length, media: media.length, cookies: data?.cookies?.length ?? 0 };
 
-  return (
-    <div className="min-h-dvh flex flex-col text-zinc-100 font-body">
-      <header className="shrink-0 h-16 flex items-center gap-4 px-4 sm:px-8 border-b border-edge bg-desk/80 backdrop-blur">
-        <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
-          <Logo busy={status === "loading"} className="size-8" />
-          <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
-        </a>
-        {!idle && (
-          <div className="flex-1 max-w-xl ml-auto">
-            <UrlForm value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} />
-          </div>
-        )}
-        <nav className={`flex gap-4 text-sm text-zinc-500 shrink-0 ${idle ? "ml-auto" : "hidden md:flex"}`} aria-label="About Sluicify">
-          <a href="/about" className="hover:text-zinc-200">
-            About
-          </a>
-          <a href="/privacy" className="hover:text-zinc-200">
-            Privacy
-          </a>
-        </nav>
-      </header>
+  const recentCards = user
+    ? (recent ?? []).map((r) => ({
+        key: r.id,
+        url: r.url,
+        at: r.capturedAt,
+        total: r.total,
+        grade: r.grade,
+        trackers: r.trackers,
+        thumb: `/api/scans/${encodeURIComponent(r.id)}/screenshot`,
+      }))
+    : history;
 
-      <main className="flex-1 flex flex-col overflow-x-clip">
+  return (
+    <Shell
+      me={me}
+      busy={status === "loading"}
+      form={!idle && !infoPath ? <UrlForm value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} /> : null}
+    >
+      {() => (
+        <>
         {infoPath && <InfoPage path={infoPath} />}
 
         {idle && (
@@ -264,9 +356,11 @@ export default function App() {
             input={input}
             setInput={setInput}
             onScan={scan}
-            onOpen={open}
-            history={history}
-            onClearHistory={() => setHistory(clearHistory())}
+            onOpen={(key) => (user ? openSaved(key) : openLocal(key))}
+            history={recentCards}
+            onClearHistory={user ? null : () => setHistory(clearHistory())}
+            deviceOnly={user ? history : []}
+            onForgetDevice={() => setHistory(clearHistory())}
           />
         )}
 
@@ -280,14 +374,18 @@ export default function App() {
           <div className="flex-1 grid place-items-center p-6">
             <Window title={`curious → ${host || "?"}`} className="w-full max-w-md" bodyClassName="p-6 text-center">
               <div className="font-display text-xl">That didn&apos;t work.</div>
-              <div className="mt-2 text-sm text-zinc-400">{error}</div>
-              <button
-                type="button"
-                onClick={() => scan(target)}
-                className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-edge text-sm text-zinc-200 hover:bg-white/5"
-              >
-                <RotateCw size={14} /> Try again
-              </button>
+              <div role="alert" className="mt-2 text-sm text-zinc-400">
+                {error}
+              </div>
+              {target && (
+                <button
+                  type="button"
+                  onClick={() => scan(target)}
+                  className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-edge text-sm text-zinc-200 hover:bg-white/5"
+                >
+                  <RotateCw size={14} /> Try again
+                </button>
+              )}
             </Window>
           </div>
         )}
@@ -303,8 +401,10 @@ export default function App() {
                 setActiveId(null);
               }}
               tabCounts={tabCounts}
-              saved={Boolean(data.cached) || restored.current}
-              onRescan={() => scan(target, { fresh: true })}
+              source={source}
+              signedIn={Boolean(user)}
+              onRescan={() => scan(data.url ?? target, { rescan: true })}
+              onShare={user && data.saved && source !== "offline" ? () => setSharing(true) : null}
               onExport={() =>
                 downloadJson(
                   { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, cookies: data.cookies, requests: entries },
@@ -375,9 +475,11 @@ export default function App() {
                 </div>
               </>
             )}
+            {sharing && <ShareDialog scan={data} me={me} open={sharing} onOpenChange={setSharing} />}
           </>
         )}
-      </main>
-    </div>
+        </>
+      )}
+    </Shell>
   );
 }

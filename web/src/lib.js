@@ -55,6 +55,22 @@ export function isProblem(e) {
   return e.status >= 400;
 }
 
+export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+export function formatDate(ms) {
+  return new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// "in 6 days", "in 3 h", "in 12 min"
+export function timeLeft(ms) {
+  const s = Math.round((ms - Date.now()) / 1000);
+  if (s <= 0) return "now";
+  if (s < 3600) return `in ${Math.max(1, Math.floor(s / 60))} min`;
+  if (s < 86400) return `in ${Math.floor(s / 3600)} h`;
+  const d = Math.floor(s / 86400);
+  return `in ${d} ${d === 1 ? "day" : "days"}`;
+}
+
 export function timeAgo(iso) {
   const s = Math.round((Date.now() - new Date(iso)) / 1000);
   if (s < 60) return "just now";
@@ -137,9 +153,10 @@ export function saveUi(ui) {
   }
 }
 
-// Full results of the recent scans, in IndexedDB (too big for localStorage),
-// so a refresh or a click on a recent scan shows it again without rescanning.
-// Every call resolves, to null when storage is blocked; callers then rescan.
+// Full results, in IndexedDB (too big for localStorage), so a refresh or a
+// click on a recent scan shows it again without rescanning. Every call
+// resolves, to null when storage is blocked. For signed-in accounts the server
+// is the real store; these copies only cover being offline.
 function withScans(mode, fn) {
   return new Promise((resolve) => {
     let open;
@@ -167,21 +184,78 @@ function withScans(mode, fn) {
   });
 }
 
-export const loadStoredScan = (url) => withScans("readonly", (s) => s.get(url));
+// Offline copies are kept per partition: "anon" for signed-out scans, or
+// "u:<user id>" for an account. Keys look like "<partition>|<url or scan id>",
+// values { data, expiresAt, savedAt }. A copy past its expiresAt is deleted
+// when read. Sign-out, account switching and deletion drop the partition.
+export const ANON_DAYS = 30;
+export const partitionOf = (user) => (user ? `u:${user.id}` : "anon");
+const range = (partition) => IDBKeyRange.bound(`${partition}|`, `${partition}|￿`);
 
-// Save one result, dropping any that fell out of the recent list.
-export const storeScan = (url, data, keep) =>
+export async function loadLocal(partition, key) {
+  const rec = await withScans("readonly", (s) => s.get(`${partition}|${key}`));
+  if (!rec?.data) return null;
+  if (!(rec.expiresAt > Date.now())) {
+    dropLocal(partition, key);
+    return null;
+  }
+  return rec.data;
+}
+
+// Save a copy and keep only the newest `keep` in this partition.
+export const saveLocal = (partition, key, data, expiresAt, keep = 10) =>
   withScans("readwrite", (s) => {
-    s.put(data, url);
-    s.getAllKeys().onsuccess = (e) => e.target.result.filter((k) => !keep.includes(k)).forEach((k) => s.delete(k));
+    s.put({ data, expiresAt, savedAt: Date.now() }, `${partition}|${key}`);
+    const keys = s.getAllKeys(range(partition));
+    const recs = s.getAll(range(partition));
+    recs.addEventListener("success", () => {
+      const order = keys.result.map((k, i) => [k, recs.result[i].savedAt ?? 0]).toSorted((a, b) => b[1] - a[1]);
+      for (const [k] of order.slice(keep)) s.delete(k);
+    });
   });
 
-// Recent scans live in this browser only.
+export const dropLocal = (partition, key) =>
+  withScans("readwrite", (s) => s.delete(key == null ? range(partition) : `${partition}|${key}`));
+
+// Copies saved by the previous version (keyed by bare URL, no expiry) move
+// into the signed-out partition with the standard expiry from their scan date.
+export const migrateLegacyLocal = () =>
+  withScans("readwrite", (s) => {
+    const keys = s.getAllKeys();
+    keys.addEventListener("success", () => {
+      for (const old of keys.result.filter((k) => typeof k === "string" && !k.includes("|"))) {
+        const get = s.get(old);
+        get.addEventListener("success", () => {
+          const scannedAt = Date.parse(get.result?.scannedAt);
+          if (scannedAt) s.put({ data: get.result, expiresAt: scannedAt + ANON_DAYS * 86400000, savedAt: scannedAt }, `anon|${old}`);
+          s.delete(old);
+        });
+      }
+    });
+  });
+
+// Which account this browser last showed. A different one now means the
+// old account's copies must go.
+const USER_KEY = "sluicify:user";
+export function switchLocalUser(user) {
+  let last = null;
+  try {
+    last = localStorage.getItem(USER_KEY);
+    if (user) localStorage.setItem(USER_KEY, user.id);
+    else localStorage.removeItem(USER_KEY);
+  } catch {
+    // storage blocked: nothing was kept either
+  }
+  if (last && last !== user?.id) dropLocal(`u:${last}`);
+}
+
+// Signed-out recent scans live in this browser only, for ANON_DAYS.
 const HISTORY_KEY = "sluicify:history";
 
 export function loadHistory() {
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY)) ?? [];
+    const cutoff = Date.now() - ANON_DAYS * 86400000;
+    return (JSON.parse(localStorage.getItem(HISTORY_KEY)) ?? []).filter((h) => h.at > cutoff);
   } catch {
     return [];
   }
@@ -221,7 +295,7 @@ export function makeThumb(src, width = 360) {
 }
 
 export function clearHistory() {
-  withScans("readwrite", (s) => s.clear());
+  dropLocal("anon");
   try {
     localStorage.removeItem(HISTORY_KEY);
   } catch {
