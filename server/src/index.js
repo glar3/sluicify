@@ -3,7 +3,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { fileURLToPath } from "node:url";
 import { config } from "./config.js";
-import scanRoutes from "./routes/scan.js";
+import scanRoutes, { cachedFor } from "./routes/scan.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -30,12 +30,14 @@ app.get("/health", (_request, response) => response.json({ ok: true }));
 app.get("/api/config", (_request, response) => response.json({ contactEmail: config.contactEmail }));
 
 // Routes
-// Each scan launches a browser, so cap scans per IP per day.
+// Each scan launches a browser, so cap scans per IP per day. Cached results
+// launch nothing, so they're free.
 app.use(
   "/api/scan",
   rateLimit({
     windowMs: 24 * 60 * 60 * 1000,
     limit: config.dailyScanLimit,
+    skip: (request) => Boolean(cachedFor(request.body)),
     message: { error: "Daily scan limit reached, try again tomorrow" },
   }),
 );

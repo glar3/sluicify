@@ -7,8 +7,22 @@ import { trackerInfo } from "../analysis/trackers.js";
 import { siteOf } from "../analysis/site.js";
 import { gradePage } from "../analysis/grade.js";
 import { summarizeCookies } from "../analysis/cookies.js";
+import { createScanCache } from "../scanCache.js";
+import { config } from "../config.js";
 
 const router = Router();
+const cache = createScanCache({ ttlMs: config.cacheTtlSeconds * 1000 });
+
+// The stored result for this request, unless the visitor asked for a fresh scan.
+// The rate limiter uses this too, so cache hits don't count against the day's scans.
+export const cachedFor = (body) => (body?.fresh ? null : cache.get(body?.url));
+
+router.post("/scan", (request, response, next) => {
+  const hit = cachedFor(request.body);
+  if (!hit) return next();
+  console.log(JSON.stringify({ event: "scan_cached", host: new URL(hit.url).hostname, ip: request.ip }));
+  response.json({ ...hit, cached: true });
+});
 
 router.post("/scan", validateUrl, async (request, response, next) => {
   const started = Date.now();
@@ -32,7 +46,7 @@ router.post("/scan", validateUrl, async (request, response, next) => {
     });
     // One line per scan for monitoring. Host only: full URLs can carry tokens.
     console.log(JSON.stringify({ event: "scan", host, ms: Date.now() - started, requests: entries.length, ip: request.ip }));
-    response.json({
+    const result = {
       url: redactUrl(request.targetUrl.href),
       finalUrl: redactUrl(finalUrl),
       scannedAt: new Date().toISOString(),
@@ -41,7 +55,9 @@ router.post("/scan", validateUrl, async (request, response, next) => {
       screenshot,
       cookies,
       groups: groupEntries(entries),
-    });
+    };
+    cache.set(request.targetUrl.href, result);
+    response.json(result);
   } catch (err) {
     console.log(JSON.stringify({ event: "scan_failed", host, ms: Date.now() - started, error: err.message, ip: request.ip }));
     next(err);
