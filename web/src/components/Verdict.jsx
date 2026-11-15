@@ -117,21 +117,24 @@ function LogWindow({ entries, total, onOpen }) {
   );
 }
 
-export function Verdict({ data, entries, host, onRequests, onTab }) {
+// title/tag: a shared copy gets its own window title and a passed-along tag.
+export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) {
   const report = data.report;
   const groups = useMemo(() => groupTrackers(entries), [entries]);
   const watching = report?.counts.trackers ?? 0;
   const finalHost = hostOf(data.finalUrl ?? "");
   const problems = entries.filter(isProblem).length;
   const otherSites = report?.counts.thirdPartySites ?? 0;
-  const cookies = data.cookies ?? [];
-  const otherCookies = cookies.filter((c) => c.thirdParty).length;
+  // A saved scan has the cookie list; a shared copy only has the counts.
+  const cookieTotal = Array.isArray(data.cookies) ? data.cookies.length : (data.cookies?.total ?? 0);
+  const otherCookies = Array.isArray(data.cookies) ? data.cookies.filter((c) => c.thirdParty).length : (data.cookies?.thirdParty ?? 0);
 
   return (
     <div className="flex-1 px-4 sm:px-8 py-8 lg:py-10 grid gap-10 lg:gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,440px)] xl:grid-cols-[minmax(0,1fr)_minmax(0,480px)] max-w-[1500px] w-full mx-auto">
       <div className="min-w-0">
         <div className="relative">
-          <Window title={`${host} — what Curious saw`} right={finalHost && finalHost !== host ? finalHost : undefined} tilt={-0.6}>
+          {tag}
+          <Window title={title ?? `${host} — what Curious saw`} right={finalHost && finalHost !== host ? finalHost : undefined} tilt={-0.6}>
             {data.screenshot ? (
               <PageShot src={data.screenshot} host={host}>
                 <img src={data.screenshot} alt={`Screenshot of ${host} as Sluicify loaded it`} className="block w-full" />
@@ -141,12 +144,9 @@ export function Verdict({ data, entries, host, onRequests, onTab }) {
             )}
           </Window>
           {report && (
-            <GradeSticker
-              grade={report.grade}
-              trackers={watching}
-              tilt={7}
-              className="absolute -top-8 -right-3 sm:-top-12 sm:-right-8 w-28 h-28 sm:w-44 sm:h-44 lg:w-52 lg:h-52 z-10"
-            />
+            <div data-tour="grade-sticker" className="absolute -top-8 -right-3 sm:-top-12 sm:-right-8 w-28 h-28 sm:w-44 sm:h-44 lg:w-52 lg:h-52 z-10">
+              <GradeSticker grade={report.grade} trackers={watching} tilt={7} className="w-full h-full" />
+            </div>
           )}
         </div>
 
@@ -165,14 +165,14 @@ export function Verdict({ data, entries, host, onRequests, onTab }) {
           )}
         </h1>
 
-        <div className="mt-5 flex flex-wrap gap-2">
+        <div data-tour="facts" className="mt-5 flex flex-wrap gap-2">
           {report?.consent?.tool && watching > 0 && (
             <Fact tone="text-rose-200" title={CONSENT_HELP}>
               before you answered {report.consent.tool}
             </Fact>
           )}
           <Fact onClick={() => onTab("cookies")} title="Cookies the page set">
-            {cookies.length} cookies{otherCookies ? ` · ${otherCookies} from others` : ""}
+            {cookieTotal} {cookieTotal === 1 ? "cookie" : "cookies"}{otherCookies ? ` · ${otherCookies} from others` : ""}
           </Fact>
           <Fact onClick={() => onRequests({ thirdOnly: true })} title="Requests to other sites">
             {otherSites} other sites
@@ -192,7 +192,7 @@ export function Verdict({ data, entries, host, onRequests, onTab }) {
         </div>
       </div>
 
-      <div className="min-w-0 space-y-6">
+      <div data-tour="companies" className="min-w-0 space-y-6">
         {groups.length > 0 ? (
           groups.map((g, i) => (
             <CompanyWindow

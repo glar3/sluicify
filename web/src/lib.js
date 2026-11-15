@@ -48,6 +48,35 @@ export const SORTS = {
   host: { label: "By domain", fn: (a, b) => hostOf(a.url).localeCompare(hostOf(b.url)) || a.id - b.id },
 };
 
+export const DEFAULT_FILTERS = {
+  group: "all",
+  query: "",
+  thirdOnly: false,
+  view: "list",
+  sort: "order",
+  domain: null,
+  problemsOnly: false,
+};
+
+export function filterEntries(entries, filters) {
+  const { group, query, thirdOnly, domain, problemsOnly, sort } = filters;
+  const q = query.trim().toLowerCase();
+  return entries
+    .filter(
+      (e) =>
+        (group === "all" || e.group === group) &&
+        (!thirdOnly || e.thirdParty) &&
+        (!domain || hostOf(e.url) === domain) &&
+        (!problemsOnly || isProblem(e)) &&
+        (!q ||
+          e.url.toLowerCase().includes(q) ||
+          e.type.includes(q) ||
+          (e.contentType ?? "").includes(q) ||
+          (e.tracker ?? "").toLowerCase().includes(q)),
+    )
+    .toSorted(SORTS[sort]?.fn ?? SORTS.order.fn);
+}
+
 // Failed, blocked, or an error status. Cancelled requests (ERR_ABORTED) are normal page behaviour.
 export function isProblem(e) {
   if (e.blocked) return true;

@@ -62,7 +62,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
     <div className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
       <div className="min-w-0 pb-2.5">
         <div className="font-display text-base text-zinc-100 truncate">{host}</div>
-        <div className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
+        <div data-tour="result-status" className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
           {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
       </div>
@@ -71,6 +71,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
           <button
             key={key}
             type="button"
+            data-tour={`tab-${key}`}
             onClick={() => setTab(key)}
             aria-current={tab === key ? "page" : undefined}
             className={`shrink-0 px-3.5 py-2.5 font-display text-sm font-semibold border-b-2 transition-colors
@@ -100,6 +101,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
         {onShare && (
           <button
             type="button"
+            data-tour="share-button"
             onClick={onShare}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-edge text-xs font-semibold text-zinc-200 hover:bg-white/5"
           >

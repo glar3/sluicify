@@ -1,19 +1,23 @@
 import { Check, Copy, ExternalLink, Radar, SquareTerminal, X } from "lucide-react";
 import { MediaPreview } from "./MediaPreview.jsx";
-import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, safeHref, statusTone, toCurl } from "../lib.js";
+import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, previewKind, safeHref, statusTone, toCurl } from "../lib.js";
 import { CONSENT_HELP, GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explainStatus } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
 
-export function RequestDetail({ entry, onClose }) {
+// shared: this is someone's shared copy. previews/onPreviews: whether media
+// may load from its host yet (shared pages ask first).
+export function RequestDetail({ entry, onClose, shared = false, previews = true, onPreviews }) {
   const { copied, copy } = useCopy();
 
-  const params = (() => {
-    try {
-      return [...new URL(entry.url).searchParams];
-    } catch {
-      return [];
-    }
-  })();
+  const params = shared
+    ? (entry.params ?? []).map((name) => [name, NOT_SHARED])
+    : (() => {
+        try {
+          return [...new URL(entry.url).searchParams];
+        } catch {
+          return [];
+        }
+      })();
   const headers = Object.entries(entry.headers ?? {});
   const href = safeHref(entry.url);
   const group = GROUP_BY_KEY[entry.group];
@@ -65,7 +69,16 @@ export function RequestDetail({ entry, onClose }) {
         </div>
       )}
 
-      <MediaPreview key={entry.url} entry={entry} />
+      {previews || !previewKind(entry) ? (
+        <MediaPreview key={entry.url} entry={entry} />
+      ) : (
+        <div className="rounded-md border border-edge bg-panel p-3 text-xs text-zinc-400">
+          Previews load from {hostOf(entry.url) || "the site"}, which can see your IP address.{" "}
+          <button type="button" onClick={onPreviews} className="text-cyan-200 underline underline-offset-2">
+            load previews
+          </button>
+        </div>
+      )}
 
       <div>
         <div className="font-mono text-xs text-zinc-300 break-all bg-panel border border-border rounded-md p-3 max-h-32 overflow-y-auto">
@@ -75,9 +88,11 @@ export function RequestDetail({ entry, onClose }) {
           <Action onClick={() => copy(entry.url, "url")} icon={copied === "url" ? Check : Copy} hint="c">
             {copied === "url" ? "Copied" : "Copy URL"}
           </Action>
-          <Action onClick={() => copy(toCurl(entry), "curl")} icon={copied === "curl" ? Check : SquareTerminal}>
-            {copied === "curl" ? "Copied" : "Copy as cURL"}
-          </Action>
+          {!shared && (
+            <Action onClick={() => copy(toCurl(entry), "curl")} icon={copied === "curl" ? Check : SquareTerminal}>
+              {copied === "curl" ? "Copied" : "Copy as cURL"}
+            </Action>
+          )}
           {href && (
             <a
               href={href}
@@ -100,19 +115,28 @@ export function RequestDetail({ entry, onClose }) {
       {GROUP_HELP[entry.group] && <p className="-mt-2 text-[11px] text-zinc-600">{GROUP_HELP[entry.group]}</p>}
 
       {params.length > 0 && (
-        <Section title={`Query parameters (${params.length})`} help="Extra values sent in the URL after the ?" open>
+        <Section
+          title={`Query parameters (${params.length})`}
+          help={shared ? "Names only: the values aren't shared" : "Extra values sent in the URL after the ?"}
+          open
+        >
           <KeyValues rows={params} explain={explainParam} />
         </Section>
       )}
 
       {headers.length > 0 && (
-        <Section title={`Request headers (${headers.length})`} help="Details the browser sent along with the request">
+        <Section
+          title={`Request headers (${headers.length})`}
+          help={shared ? "Only a few harmless ones are shared" : "Details the browser sent along with the request"}
+        >
           <KeyValues rows={headers} explain={(k) => HEADER_HELP[k.toLowerCase()]} />
         </Section>
       )}
     </div>
   );
 }
+
+const NOT_SHARED = "not shared";
 
 function Action({ onClick, icon: Icon, hint, children }) {
   return (
@@ -156,7 +180,7 @@ function KeyValues({ rows, explain }) {
           <div key={i} className="font-mono text-[11px]">
             <div className="flex gap-2">
               <span className="text-zinc-500 shrink-0">{k}</span>
-              <span className={`break-all ${v === "[redacted]" ? "text-amber-300/70 italic" : "text-zinc-300"}`}>{String(v)}</span>
+              <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-amber-300/70 italic" : "text-zinc-300"}`}>{String(v)}</span>
             </div>
             {help && <div className="font-body text-[11px] text-zinc-600">{help}</div>}
           </div>

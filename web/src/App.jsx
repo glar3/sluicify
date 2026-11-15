@@ -20,12 +20,12 @@ import { ShareDialog } from "./components/ShareDialog.jsx";
 import { SharedView } from "./components/SharedView.jsx";
 import {
   ANON_DAYS,
-  SORTS,
+  DEFAULT_FILTERS,
+  filterEntries,
   clearHistory,
   downloadJson,
   dropLocal,
   hostOf,
-  isProblem,
   loadHistory,
   loadLocal,
   loadUi,
@@ -40,15 +40,6 @@ import {
   saveUi,
 } from "./lib.js";
 
-const DEFAULT_FILTERS = {
-  group: "all",
-  query: "",
-  thirdOnly: false,
-  view: "list",
-  sort: "order",
-  domain: null,
-  problemsOnly: false,
-};
 
 const TAB_KEYS = new Set(["verdict", "requests", "media", "cookies"]);
 const DAY = 24 * 60 * 60 * 1000;
@@ -70,7 +61,11 @@ function Shell({ me, busy = false, form, children }) {
           <Logo busy={busy} className="size-8" />
           <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
         </a>
-        {form && <div className="flex-1 min-w-0 max-w-xl ml-auto">{form}</div>}
+        {form && (
+          <div data-tour="url-form" className="flex-1 min-w-0 max-w-xl ml-auto">
+            {form}
+          </div>
+        )}
         <nav className={`gap-4 text-sm text-zinc-500 shrink-0 ${form ? "hidden lg:flex" : "flex ml-auto"}`} aria-label="About Sluicify">
           <a href="/about" className="hover:text-zinc-200">
             About
@@ -264,24 +259,7 @@ function Scanner({ me }) {
 
   const media = useMemo(() => entries.filter((e) => previewKind(e)), [entries]);
 
-  const visible = useMemo(() => {
-    const { group, query, thirdOnly, domain, problemsOnly, sort } = filters;
-    const q = query.trim().toLowerCase();
-    return entries
-      .filter(
-        (e) =>
-          (group === "all" || e.group === group) &&
-          (!thirdOnly || e.thirdParty) &&
-          (!domain || hostOf(e.url) === domain) &&
-          (!problemsOnly || isProblem(e)) &&
-          (!q ||
-            e.url.toLowerCase().includes(q) ||
-            e.type.includes(q) ||
-            (e.contentType ?? "").includes(q) ||
-            (e.tracker ?? "").toLowerCase().includes(q)),
-      )
-      .toSorted(SORTS[sort]?.fn ?? SORTS.order.fn);
-  }, [entries, filters]);
+  const visible = useMemo(() => filterEntries(entries, filters), [entries, filters]);
 
   const listed = tab === "media" ? media : visible;
   const active = entries.find((e) => e.id === activeId) ?? null;
@@ -459,6 +437,7 @@ function Scanner({ me }) {
                   </section>
 
                   <aside
+                    data-tour="detail-panel"
                     aria-label="Request details"
                     className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
                       lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
