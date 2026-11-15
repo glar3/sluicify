@@ -8,10 +8,10 @@ export function useScan() {
     error: null,
   });
 
-  const run = useCallback(async (url) => {
+  const run = useCallback(async (url, options) => {
     setState({ status: "loading", data: null, error: null });
     try {
-      const data = await scan(url);
+      const data = await scan(url, options);
       setState({ status: "success", data, error: null });
     } catch (err) {
       setState({
@@ -22,7 +22,7 @@ export function useScan() {
     }
   }, []);
 
-  // Show a previous result (e.g. after a page refresh) without rescanning.
+  // Show a stored result (a refresh, a recent scan) without rescanning.
   const restore = useCallback((data) => {
     setState({ status: "success", data, error: null });
   }, []);

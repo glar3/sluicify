@@ -117,35 +117,64 @@ export function downloadJson(data, filename) {
   URL.revokeObjectURL(a.href);
 }
 
-// The last scan + view state for this tab (sessionStorage), so a refresh
-// doesn't rescan or reset. The big result is saved once; the small UI state on
-// every change.
-const SCAN_KEY = "sluicify:scan";
+// This tab's view state (sessionStorage), so a refresh lands on the same tab,
+// filters and selection. The scan itself comes from the scan store below.
 const UI_KEY = "sluicify:ui";
 
-function read(key) {
+export function loadUi() {
   try {
-    return JSON.parse(sessionStorage.getItem(key));
+    return JSON.parse(sessionStorage.getItem(UI_KEY));
   } catch {
     return null;
   }
 }
-function write(key, value) {
+export function saveUi(ui) {
   try {
-    if (value == null) sessionStorage.removeItem(key);
-    else sessionStorage.setItem(key, JSON.stringify(value));
+    if (ui == null) sessionStorage.removeItem(UI_KEY);
+    else sessionStorage.setItem(UI_KEY, JSON.stringify(ui));
   } catch {
-    // too big or storage blocked: a refresh will just rescan
+    // storage blocked: a refresh just starts on the verdict
   }
 }
 
-export const loadSession = () => ({ scan: read(SCAN_KEY), ui: read(UI_KEY) });
-export const saveScan = (scan) => write(SCAN_KEY, scan);
-export const saveUi = (ui) => write(UI_KEY, ui);
-export const clearSession = () => {
-  write(SCAN_KEY, null);
-  write(UI_KEY, null);
-};
+// Full results of the recent scans, in IndexedDB (too big for localStorage),
+// so a refresh or a click on a recent scan shows it again without rescanning.
+// Every call resolves, to null when storage is blocked; callers then rescan.
+function withScans(mode, fn) {
+  return new Promise((resolve) => {
+    let open;
+    try {
+      open = indexedDB.open("sluicify", 1);
+    } catch {
+      return resolve(null);
+    }
+    open.addEventListener("upgradeneeded", () => open.result.createObjectStore("scans"));
+    open.addEventListener("error", () => resolve(null));
+    open.addEventListener("success", () => {
+      const db = open.result;
+      const tx = db.transaction("scans", mode);
+      const req = fn(tx.objectStore("scans"));
+      tx.addEventListener("complete", () => {
+        db.close();
+        resolve(req?.result ?? null);
+      });
+      // A failed request aborts the transaction, so this covers errors too.
+      tx.addEventListener("abort", () => {
+        db.close();
+        resolve(null);
+      });
+    });
+  });
+}
+
+export const loadStoredScan = (url) => withScans("readonly", (s) => s.get(url));
+
+// Save one result, dropping any that fell out of the recent list.
+export const storeScan = (url, data, keep) =>
+  withScans("readwrite", (s) => {
+    s.put(data, url);
+    s.getAllKeys().onsuccess = (e) => e.target.result.filter((k) => !keep.includes(k)).forEach((k) => s.delete(k));
+  });
 
 // Recent scans live in this browser only.
 const HISTORY_KEY = "sluicify:history";
@@ -192,6 +221,7 @@ export function makeThumb(src, width = 360) {
 }
 
 export function clearHistory() {
+  withScans("readwrite", (s) => s.clear());
   try {
     localStorage.removeItem(HISTORY_KEY);
   } catch {

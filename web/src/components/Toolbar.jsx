@@ -25,7 +25,9 @@ export const TABS = [
 ];
 
 // Under the header on every result: which page, the four views, and actions.
-export function ResultBar({ data, host, tab, setTab, tabCounts, onRescan, onExport }) {
+// saved: a stored copy (a refresh, a recent scan, the server cache), so
+// "Scan fresh" is spelled out instead of tucked into an icon.
+export function ResultBar({ data, host, tab, setTab, tabCounts, saved, onRescan, onExport }) {
   const { copied, copy } = useCopy();
   const [, tick] = useState(0);
   useEffect(() => {
@@ -38,7 +40,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, onRescan, onExpo
       <div className="min-w-0 pb-2.5">
         <div className="font-display text-base text-zinc-100 truncate">{host}</div>
         <div className="font-mono text-[11px] text-zinc-500" title={new Date(data.scannedAt).toLocaleString()}>
-          scanned {timeAgo(data.scannedAt)}
+          {saved && "saved · "}scanned {timeAgo(data.scannedAt)}
         </div>
       </div>
       <nav className="flex gap-1 overflow-x-auto -mb-px order-last w-full sm:order-none sm:w-auto" aria-label="Result views">
@@ -57,7 +59,17 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, onRescan, onExpo
         ))}
       </nav>
       <div className="flex gap-1.5 ml-auto pb-2">
-        <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
+        {saved ? (
+          <button
+            type="button"
+            onClick={onRescan}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-cyan-200/40 text-xs font-semibold text-cyan-100 hover:bg-cyan-200/10"
+          >
+            <RotateCw size={13} aria-hidden /> Scan fresh
+          </button>
+        ) : (
+          <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
+        )}
         <IconButton
           onClick={() => copy(window.location.href, "link")}
           icon={copied === "link" ? Check : Link2}

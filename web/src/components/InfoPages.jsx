@@ -149,13 +149,10 @@ function Privacy({ contactEmail }) {
       <h2>What stays in your browser</h2>
       <ul>
         <li>
-          Your last scan and view settings are kept for the current tab, so a refresh doesn&apos;t lose them. Closing the
-          tab deletes them.
+          Your 8 most recent scans, in full, so a refresh or a click on a recent scan shows them again without
+          rescanning. &ldquo;Clear&rdquo; on the start page deletes them.
         </li>
-        <li>
-          Up to 8 recent scans (address, request count, date) are remembered on the start page. &ldquo;Clear&rdquo;
-          removes them.
-        </li>
+        <li>Which view you were on, for the current tab only. Closing the tab deletes it.</li>
       </ul>
 
       <h2>Other sites you might contact</h2>

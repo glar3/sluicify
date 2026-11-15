@@ -15,19 +15,19 @@ import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import {
   SORTS,
   clearHistory,
-  clearSession,
   downloadJson,
   hostOf,
   isProblem,
   loadHistory,
-  loadSession,
+  loadStoredScan,
+  loadUi,
   makeThumb,
   normalizeUrl,
   previewKind,
   pushHistory,
   safeHref,
-  saveScan,
   saveUi,
+  storeScan,
 } from "./lib.js";
 
 const DEFAULT_FILTERS = {
@@ -52,6 +52,8 @@ export default function App() {
   const [tab, setTab] = useState("verdict");
   // /about, /privacy, /acceptable-use show a page instead of the scanner.
   const [infoPath, setInfoPath] = useState(() => (PAGES[window.location.pathname] ? window.location.pathname : null));
+  // A ?url= link is looked up in this browser first; show nothing until we know.
+  const [booting, setBooting] = useState(() => !infoPath && new URLSearchParams(window.location.search).has("url"));
 
   const urlRef = useRef(null);
   const searchRef = useRef(null);
@@ -59,18 +61,33 @@ export default function App() {
 
   const setFilter = (patch) => setFilters((f) => ({ ...f, ...patch }));
 
-  function scan(raw) {
-    const url = normalizeUrl(raw);
-    if (!url) return;
+  // Point the page at a URL with a fresh view; a scan or a stored result follows.
+  function select(url) {
     setInput(url);
     setTarget(url);
     setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }));
     setActiveId(null);
     setTab("verdict");
-    restored.current = false;
     setInfoPath(null);
     window.history.replaceState(null, "", `/?url=${encodeURIComponent(url)}`);
-    run(url);
+  }
+
+  // options.fresh: skip the server's cache too (the Rescan button).
+  function scan(raw, options) {
+    const url = normalizeUrl(raw);
+    if (!url) return;
+    select(url);
+    restored.current = false;
+    run(url, options);
+  }
+
+  // A recent scan: show the copy this browser kept, and scan only if it's gone.
+  async function open(url) {
+    const saved = await loadStoredScan(url);
+    if (!saved) return scan(url);
+    select(url);
+    restored.current = true;
+    restore(saved);
   }
 
   // Jump from the verdict to the evidence in the Requests view.
@@ -81,36 +98,37 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }
 
-  // On load: bring back this tab's last scan if the address still points at it
-  // (so a refresh keeps everything); otherwise run the ?url= deep link.
+  // On load with ?url=: show the copy this browser kept (so a refresh never
+  // rescans), back on the same view if this tab was looking at it. Scan only
+  // when there's no copy.
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return; // StrictMode runs effects twice in dev
     started.current = true;
     if (infoPath) return; // an info page: don't restore or start a scan
     const param = new URLSearchParams(window.location.search).get("url");
-    const { scan: saved, ui } = loadSession();
-    if (saved && (!param || normalizeUrl(param) === saved.target)) {
+    if (!param) return urlRef.current?.focus();
+    const url = normalizeUrl(param);
+    loadStoredScan(url).then((saved) => {
+      setBooting(false);
+      if (!saved) return scan(url);
+      select(url);
+      const ui = loadUi();
+      if (ui?.target === url) {
+        setFilters({ ...DEFAULT_FILTERS, ...ui.filters });
+        setActiveId(ui.activeId ?? null);
+        if (TAB_KEYS.has(ui.tab)) setTab(ui.tab);
+      }
       restored.current = true;
-      setTarget(saved.target);
-      setInput(saved.target);
-      setFilters({ ...DEFAULT_FILTERS, ...ui?.filters });
-      setActiveId(ui?.activeId ?? null);
-      if (TAB_KEYS.has(ui?.tab)) setTab(ui.tab);
-      window.history.replaceState(null, "", `/?url=${encodeURIComponent(saved.target)}`);
-      restore(saved.data);
-    } else if (param) {
-      scan(param);
-    } else {
-      urlRef.current?.focus();
-    }
+      restore(saved);
+    });
     // eslint-disable-next-line react/exhaustive-deps
   }, []);
 
   // A fresh result: remember it for refreshes and on the start page.
   useEffect(() => {
     if (status !== "success" || restored.current) return;
-    saveScan({ target, data });
+    storeScan(target, data, [...new Set([target, ...loadHistory().map((h) => h.url)])].slice(0, 8));
     let cancelled = false;
     makeThumb(data.screenshot).then((thumb) => {
       if (cancelled) return;
@@ -132,8 +150,8 @@ export default function App() {
   }, [data]);
 
   useEffect(() => {
-    if (status === "success") saveUi({ filters, activeId, tab });
-  }, [filters, activeId, tab, status]);
+    if (status === "success") saveUi({ target, filters, activeId, tab });
+  }, [target, filters, activeId, tab, status]);
 
   const entries = useMemo(() => {
     if (!data) return [];
@@ -212,13 +230,13 @@ export default function App() {
     document.title = infoPath ? `${PAGES[infoPath].title} · Sluicify` : host ? `${host} · Sluicify` : "Sluicify";
   }, [infoPath, host]);
 
-  const idle = !infoPath && status === "idle";
+  const idle = !infoPath && !booting && status === "idle";
   const tabCounts = { requests: entries.length, media: media.length, cookies: data?.cookies?.length ?? 0 };
 
   return (
     <div className="min-h-dvh flex flex-col text-zinc-100 font-body">
       <header className="shrink-0 h-16 flex items-center gap-4 px-4 sm:px-8 border-b border-edge bg-desk/80 backdrop-blur">
-        <a href="/" onClick={() => clearSession()} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
+        <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
           <Logo busy={status === "loading"} className="size-8" />
           <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
         </a>
@@ -246,6 +264,7 @@ export default function App() {
             input={input}
             setInput={setInput}
             onScan={scan}
+            onOpen={open}
             history={history}
             onClearHistory={() => setHistory(clearHistory())}
           />
@@ -284,7 +303,8 @@ export default function App() {
                 setActiveId(null);
               }}
               tabCounts={tabCounts}
-              onRescan={() => scan(target)}
+              saved={Boolean(data.cached) || restored.current}
+              onRescan={() => scan(target, { fresh: true })}
               onExport={() =>
                 downloadJson(
                   { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, cookies: data.cookies, requests: entries },

@@ -14,7 +14,7 @@ const SPOTS = [
   "lg:left-[5%] lg:top-[8%] lg:rotate-[-2deg]",
 ];
 
-export function StartDesk({ urlRef, input, setInput, onScan, history, onClearHistory }) {
+export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, onClearHistory }) {
   const recent = history.slice(0, SPOTS.length);
   return (
     <div className="relative flex-1 px-4 py-10 lg:py-0 lg:min-h-[640px]">
@@ -59,7 +59,7 @@ export function StartDesk({ urlRef, input, setInput, onScan, history, onClearHis
           <ul className="flex gap-5 overflow-x-auto pb-6 -mx-4 px-4 lg:block lg:overflow-visible lg:m-0 lg:p-0">
             {recent.map((h, i) => (
               <li key={h.url} className={`relative shrink-0 w-64 lg:absolute lg:w-[300px] xl:w-[340px] ${SPOTS[i]}`}>
-                <button type="button" onClick={() => onScan(h.url)} className="block w-full text-left group" title={`Scan ${h.url} again`}>
+                <button type="button" onClick={() => onOpen(h.url)} className="block w-full text-left group" title={`Open ${h.url}`}>
                   <Window title={hostOf(h.url) || h.url} right={timeAgo(new Date(h.at).toISOString())} className="group-hover:border-zinc-600 transition-colors">
                     {h.thumb ? (
                       <img src={h.thumb} alt="" className="block w-full aspect-video object-cover object-top opacity-90" />
