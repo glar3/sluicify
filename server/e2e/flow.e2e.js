@@ -45,7 +45,7 @@ const shots = process.env.E2E_SHOTS; // optional folder for screenshots
 
 try {
   const owner = await browser.newContext({ viewport: { width: 1280, height: 860 } });
-  const page = await owner.newPage();
+  let page = await owner.newPage();
   const scanCalls = () => scanner.calls;
 
   step("sign in with Google (fake provider)");
@@ -55,7 +55,20 @@ try {
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Continue with Google" }).click();
   await page.waitForURL(`${app.base}/?signin=ok`);
-  await page.getByRole("button", { name: "e2e@example.com" }).waitFor();
+
+  step("first sign-in opens the welcome; set a name, then explore alone");
+  const welcome = page.getByRole("dialog");
+  await welcome.getByPlaceholder("your name (optional)").waitFor();
+  if (shots) await page.screenshot({ path: join(shots, "welcome.png") });
+  await welcome.getByPlaceholder("your name (optional)").fill("E2E Person");
+  await welcome.getByRole("button", { name: "next" }).click();
+  await welcome.getByRole("button", { name: "next" }).click(); // every question is optional
+  await welcome.getByRole("button", { name: "next" }).click();
+  await welcome.getByRole("button", { name: /explore on my own/ }).click();
+  await welcome.waitFor({ state: "detached" });
+  // The header shows the chosen name, never the email.
+  await page.getByRole("button", { name: "E2E Person" }).waitFor();
+  assert.equal(await page.getByText("e2e@example.com").count(), 0);
 
   step("scan a page; it is saved to the account");
   await page.getByRole("textbox", { name: "Website address" }).fill("https://93.184.215.14/page");
@@ -77,14 +90,17 @@ try {
   assert.equal(scanCalls(), 1);
 
   step("restart the server on the same database: still signed in, scan still there, no scan");
+  // Close the tab before stopping the server and open a fresh one after (same
+  // browser context, so the session cookie stays). Reusing the tab across the
+  // restart sometimes crashed Chrome's renderer during the next navigation,
+  // before any page script ran (seen on about:blank, no console errors).
+  await page.close();
   await app.close();
   db.close();
   db = openDb(file);
   app = await serve(db);
-  // New port, so carry the session cookie over the way a restart on the same address would.
-  const cookies = (await owner.cookies()).map((c) => ({ ...c, domain: "localhost" }));
-  await owner.clearCookies();
-  await owner.addCookies(cookies);
+  page = await owner.newPage();
+  // Cookies are per host, not per port, so the session carries over to the new port.
   await page.goto(`${app.base}/history`);
   await page.getByRole("link", { name: "Open" }).first().click();
   await page.getByText(/captured/).waitFor();
@@ -108,8 +124,16 @@ try {
   const mediaRequests = [];
   vpage.on("request", (r) => /cdn\.example/.test(r.url()) && mediaRequests.push(r.url()));
   await vpage.goto(link);
-  await vpage.getByText("Shared, read-only copy.").waitFor();
-  await vpage.getByText(/Link expires in 7 days/).waitFor();
+  await vpage.getByText(/shared copy · captured/).waitFor();
+  await vpage.getByText(/link ends in 7 days/).waitFor();
+  await vpage.getByText("passed along").waitFor();
+  if (shots) {
+    const desk = await browser.newPage({ viewport: { width: 1280, height: 860 } });
+    await desk.goto(link);
+    await desk.getByText("passed along").waitFor();
+    await desk.screenshot({ path: join(shots, "shared-desktop.png") });
+    await desk.close();
+  }
   assert.equal(scanCalls(), 1);
   assert.equal(mediaRequests.length, 0, "no third-party media before the click");
   const body = await vpage.textContent("body");
@@ -117,7 +141,8 @@ try {
   const width = await vpage.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(width <= 390, `no sideways scroll on a phone (${width}px)`);
   if (shots) await vpage.screenshot({ path: join(shots, "shared-phone.png"), fullPage: true });
-  await vpage.getByRole("button", { name: "Load previews" }).click();
+  await vpage.getByRole("button", { name: /^Media/ }).click();
+  await vpage.getByRole("button", { name: "load previews" }).click();
   await vpage.waitForTimeout(500);
   assert.ok(mediaRequests.length > 0, "previews load after the click");
 
@@ -126,13 +151,13 @@ try {
   await page.getByRole("button", { name: "Revoke now" }).click();
   await page.getByText("revoked", { exact: true }).waitFor();
   await vpage.reload();
-  await vpage.getByText("This link was turned off.").waitFor();
+  await vpage.getByText("this link was turned off").waitFor();
 
   step("a bad or unknown link says so");
   await vpage.goto(`${app.base}/s#nope`);
-  await vpage.getByText("This link isn't complete.").waitFor();
+  await vpage.getByText("this link isn't complete").waitFor();
   await vpage.goto(`${app.base}/s#${"A".repeat(22)}`);
-  await vpage.getByText("This link doesn't exist.").waitFor();
+  await vpage.getByText("this link doesn't exist").waitFor();
 
   step("another account sees none of it");
   fake.who.sub = "e2e-other";
@@ -142,18 +167,51 @@ try {
   await opage.goto(app.base);
   await opage.getByRole("button", { name: "Sign in" }).click();
   await opage.getByRole("link", { name: "Continue with Google" }).click();
-  await opage.getByRole("button", { name: "other@example.com" }).waitFor();
+  await opage.getByRole("dialog").getByRole("button", { name: "skip for now" }).click();
+  await opage.getByRole("button", { name: "account" }).waitFor();
   const scanId = new URL(page.url()).searchParams.get("scan") ?? (await db.prepare("SELECT id FROM scans").get().id);
   await opage.goto(`${app.base}/?scan=${scanId}`);
   await opage.getByText("This scan was deleted or has expired").waitFor();
   await opage.goto(`${app.base}/history`);
   await opage.getByText("No saved scans yet.").waitFor();
 
+  step("the tour runs on the sample scan, never a real one, and closes with Esc");
+  const callsBefore = scanCalls();
+  await page.goto(`${app.base}/?tour=1`);
+  await page.getByText("sample scan · made-up site").waitFor();
+  await page.getByText(/tip 1 of/).waitFor();
+  if (shots) await page.screenshot({ path: join(shots, "tour-1.png") });
+  await page.getByText(/voice generated by A\.I\./i).first().waitFor();
+  await page.keyboard.press("ArrowRight");
+  await page.getByText(/tip 2 of/).waitFor();
+  await page.keyboard.press("ArrowRight");
+  await page.getByText(/tip 3 of/).waitFor();
+  await page.waitForTimeout(400);
+  if (shots) await page.screenshot({ path: join(shots, "tour-3.png") });
+  await page.keyboard.press("Escape");
+  await page.waitForURL(`${app.base}/`);
+  assert.equal(scanCalls(), callsBefore, "the tour never scans");
+
+  step("settings open on each tab; delete shows the person's own numbers");
+  await page.goto(`${app.base}/settings/profile`);
+  await page.getByText("settings", { exact: true }).first().waitFor();
+  if (shots) await page.screenshot({ path: join(shots, "settings-profile.png") });
+  await page.goto(`${app.base}/settings/delete`);
+  await page.getByText(/continue/i).first().waitFor();
+  if (shots) await page.screenshot({ path: join(shots, "settings-delete.png"), fullPage: true });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${app.base}/settings/experience`);
+  await page.getByText("settings", { exact: true }).first().waitFor();
+  const settingsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  assert.ok(settingsWidth <= 390, `settings fit a phone (${settingsWidth}px)`);
+  if (shots) await page.screenshot({ path: join(shots, "settings-phone.png"), fullPage: true });
+  await page.setViewportSize({ width: 1280, height: 860 });
+
   step("sign out clears this account's copies from the browser");
   const before = await page.evaluate(countLocal);
   assert.ok(before.mine > 0, "an offline copy existed");
   await page.goto(app.base);
-  await page.getByRole("button", { name: "e2e@example.com" }).click();
+  await page.getByRole("button", { name: "E2E Person" }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await page.getByRole("button", { name: "Sign in" }).waitFor();
   const after = await page.evaluate(countLocal);
