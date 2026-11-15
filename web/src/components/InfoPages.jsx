@@ -130,10 +130,8 @@ function Privacy({ contactEmail }) {
           scan sees our server, not you.
         </li>
         <li>
-          <strong>Results are kept for 5 minutes, in memory only.</strong> The report, the screenshot and the list of
-          requests are sent to your browser. The server holds on to them for 5 minutes so anyone asking for the same
-          address gets them instantly, then forgets them. They&apos;re never written to disk, and they don&apos;t
-          include who asked.
+          <strong>Signed-out scans aren&apos;t stored.</strong> The report, the screenshot and the list of requests
+          are sent back to your browser and then forgotten by the server.
         </li>
         <li>
           <strong>Our logs keep one line per scan:</strong> the site&apos;s host name (never the full address, which can
