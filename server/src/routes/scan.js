@@ -113,7 +113,9 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
         log("scan", { host, ms: Date.now() - started, requests: body.total, ip: req.ip });
         res.json(body);
       } catch (err) {
-        log("scan_failed", { host, ms: Date.now() - started, error: err.message, ip: req.ip });
+        // Error text can quote the page address; keep it out of the logs.
+        const error = String(err.message).replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, "[url]").slice(0, 300);
+        log("scan_failed", { host, ms: Date.now() - started, error, ip: req.ip });
         next(err.status ? err : Object.assign(new Error("Scan failed"), { status: 500 }));
       }
     },
