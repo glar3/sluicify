@@ -165,7 +165,7 @@ test("linking: a second provider joins the account; an identity owned elsewhere 
   const app = await startApp({ fake });
   const a = client(app.base);
   await signIn(a, fake, "google", { sub: "g-a" });
-  assert.equal(await signIn(a, fake, "github", { githubUser: { id: 7, login: "a-gh" } }, "link"), "/account?link=ok");
+  assert.equal(await signIn(a, fake, "github", { githubUser: { id: 7, login: "a-gh" } }, "link"), "/settings/security?link=ok");
   const user = await me(a);
   assert.deepEqual(user.identities.map((i) => i.provider).sort(), ["github", "google"]);
 
@@ -174,7 +174,7 @@ test("linking: a second provider joins the account; an identity owned elsewhere 
   await signIn(b, fake, "github", { githubUser: { id: 8, login: "b-gh" } });
   const c = client(app.base);
   await signIn(c, fake, "google", { sub: "g-c" });
-  assert.equal(await signIn(c, fake, "github", { githubUser: { id: 8, login: "b-gh" } }, "link"), "/account?link=taken");
+  assert.equal(await signIn(c, fake, "github", { githubUser: { id: 8, login: "b-gh" } }, "link"), "/settings/security?link=taken");
   assert.equal((await me(c)).identities.length, 1);
 
   // Linking needs a signed-in session.

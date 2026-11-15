@@ -91,10 +91,10 @@ export function authRoutes({ db, providers, publicUrl, now }) {
       const identity = { provider: name, providerUserId: who.id, label: who.label };
 
       if (flow.purpose === "link") {
-        if (!req.user || req.user.id !== flow.link_user_id) return res.redirect(303, "/account?link=failed");
+        if (!req.user || req.user.id !== flow.link_user_id) return res.redirect(303, "/settings/security?link=failed");
         linkIdentity(db, req.user.id, identity, now());
         log("identity_linked", { provider: name, user: req.user.id, ip: req.ip });
-        return res.redirect(303, "/account?link=ok");
+        return res.redirect(303, "/settings/security?link=ok");
       }
 
       const { userId, created } = signInIdentity(db, identity, now());
@@ -107,7 +107,7 @@ export function authRoutes({ db, providers, publicUrl, now }) {
     } catch (err) {
       if (err instanceof Conflict) {
         log("identity_link_refused", { provider: name, user: req.user?.id, ip: req.ip });
-        return res.redirect(303, "/account?link=taken");
+        return res.redirect(303, "/settings/security?link=taken");
       }
       log("sign_in_failed", { provider: name, reason: err.code ?? err.message, ip: req.ip });
       res.redirect(303, "/?signin=failed");

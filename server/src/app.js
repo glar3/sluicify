@@ -57,7 +57,7 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
 
   app.use(express.static(webDist));
   // Pages rendered by the web app.
-  app.get(["/about", "/privacy", "/acceptable-use", "/account", "/history", "/shares"], (_req, res) =>
+  app.get(["/about", "/privacy", "/acceptable-use", "/account", "/history", "/shares", "/settings", "/settings/:tab"], (_req, res) =>
     res.sendFile("index.html", { root: webDist }),
   );
   // Shared scans: never indexed, never cached by anything in between.
