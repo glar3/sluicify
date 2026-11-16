@@ -73,7 +73,7 @@ export function SharedView() {
 // that the name is theirs to choose.
 function PassedAlongTag({ sharedBy }) {
   return (
-    <div className="relative z-20 -mb-2 ml-4 sm:ml-8 inline-block lg:-rotate-[3deg]">
+    <div className="relative mb-4 inline-block lg:-rotate-[2deg]">
       <div className="rounded-sm bg-amber-100 px-3 py-1.5 text-zinc-900 shadow-[0_10px_20px_-8px_rgba(0,0,0,0.7)]">
         <div className="font-mono text-[11px] uppercase tracking-[0.08em]">passed along</div>
         <div className="font-display text-sm leading-tight">
@@ -111,6 +111,7 @@ function SharedScan({ share }) {
     finalUrl: share.finalHost ? `https://${share.finalHost}/` : "",
     total: share.total,
     cookies: share.cookies,
+    scannedAt: new Date(share.capturedAt).toISOString(),
   };
   const counts = useMemo(() => {
     const c = { all: entries.length };
@@ -178,7 +179,7 @@ function SharedScan({ share }) {
           host={host}
           onRequests={showRequests}
           onTab={setTab}
-          title={`shared report — ${host}`}
+          title={`Shared report of ${host}`}
           tag={<PassedAlongTag sharedBy={share.sharedBy} />}
         />
       )}

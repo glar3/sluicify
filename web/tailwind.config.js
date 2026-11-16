@@ -12,6 +12,11 @@ export default {
         win: "#121217",
         bar: "#17171d",
         edge: "#2a2a33",
+        // Verdict report: quiet charcoal surfaces and one coral accent
+        // (#ff8066 is 7.6:1 on charcoal, so it works as text too).
+        charcoal: "#101013",
+        surface: "#17171c",
+        coral: "#ff8066",
         // Lighter than Tailwind's default zinc-500/600 so small grey text
         // passes WCAG AA (>= 4.5:1) on the dark canvas.
         zinc: { 500: "#a3a3ae", 600: "#8b8b96" },

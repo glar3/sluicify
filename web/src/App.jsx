@@ -220,13 +220,14 @@ function Scanner({ me, reload }) {
     }
     if (q.get("url")) return void openLocal(normalizeUrl(q.get("url")), { keepView: true }).finally(done);
     if (q.has("tour")) return startTour();
+    if (q.has("sample")) return showSample(); // the sample report on its own, for review
     if (user && (q.has("welcome") || user.onboarding?.needed)) return setWelcoming(true);
     urlRef.current?.focus();
     // eslint-disable-next-line react/exhaustive-deps
   }, [me]);
 
   // The tour: show the sample, then let each step bring its part into view.
-  function startTour() {
+  function showSample() {
     setWelcoming(false);
     setInput(SAMPLE_SCAN.url);
     setTarget(SAMPLE_SCAN.url);
@@ -235,6 +236,9 @@ function Scanner({ me, reload }) {
     setTab("verdict");
     setSource("sample");
     restore({ ...SAMPLE_SCAN });
+  }
+  function startTour() {
+    showSample();
     setTouring(true);
   }
   const STEP_TABS = { requests: "requests", detail: "requests", media: "media", cookies: "cookies" };
