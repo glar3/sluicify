@@ -5,10 +5,12 @@ import { clipById } from "./script.js";
 // and always exposes the line's text as a caption, so everything works with
 // sound off, a missing file or a screen reader.
 //
-// It never autoplays: call play() only from a user action (a click on Play,
-// or moving to the next step after the person has started listening).
+// The tour calls play() on every step. Browsers refuse sound before the first
+// click on the page (a tour opened from a link); then `blocked` is true and the
+// next play() from a click starts it.
 
 const MUTE_KEY = "sluicify:narrator-muted";
+const SPEED_KEY = "sluicify:narrator-speed";
 
 let voice; // Promise<string | null>, the active voice id, fetched once
 const loadVoice = () =>
@@ -20,29 +22,68 @@ const loadVoice = () =>
 let shared; // one audio element for the whole app, so two lines never overlap
 const audioEl = () => (shared ??= new Audio());
 
-function readMuted() {
+// The waveform's analyser. createMediaElementSource works once per element, so
+// the graph is built once for the shared element and kept. It waits for the
+// first click: a context made before that starts suspended and would silence
+// the element it is attached to.
+let graph; // undefined: not tried yet; null: unsupported; { ctx, analyser }
+function audioGraph() {
+  if (graph !== undefined) return graph;
+  if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return null;
   try {
-    return localStorage.getItem(MUTE_KEY) === "1";
+    const ctx = new (window.AudioContext ?? window.webkitAudioContext)();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.75;
+    ctx.createMediaElementSource(audioEl()).connect(analyser);
+    analyser.connect(ctx.destination);
+    graph = { ctx, analyser };
   } catch {
-    return false;
+    graph = null; // no Web Audio: the bar shows progress instead of a live wave
+  }
+  return graph;
+}
+
+function read(key, parse, fallback) {
+  try {
+    const v = localStorage.getItem(key);
+    return v === null ? fallback : parse(v);
+  } catch {
+    return fallback;
   }
 }
+function write(key, value) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // storage blocked: it just won't be remembered
+  }
+}
+const readSpeed = () => read(SPEED_KEY, (v) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null), null);
 
 export function useNarrator(prefs) {
   const enabled = prefs?.narrator !== false;
   const volume = prefs?.narratorVolume ?? 0.8;
-  const speed = prefs?.narratorSpeed ?? 1;
+  const [speedPick, setSpeedPick] = useState(readSpeed); // chosen in the tour's bar; null follows settings
+  const speed = speedPick ?? prefs?.narratorSpeed ?? 1;
 
   const [currentId, setCurrentId] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [muted, setMutedState] = useState(readMuted);
+  const [blocked, setBlocked] = useState(false);
+  const [muted, setMutedState] = useState(() => read(MUTE_KEY, (v) => v === "1", false));
+  const [analyser, setAnalyser] = useState(() => graph?.analyser ?? null);
+  const [voiceId, setVoiceId] = useState(null);
   const seq = useRef(0); // the latest play() wins; older ones give up
 
   useEffect(() => {
-    loadVoice(); // warm it up, so play() starts inside the click's activation window
+    // warm it up, so play() starts inside the click's activation window
+    loadVoice().then(setVoiceId);
     const a = audioEl();
-    const on = () => setPlaying(true);
+    const on = () => {
+      setPlaying(true);
+      setBlocked(false);
+    };
     const off = () => setPlaying(false);
     const fail = () => {
       setPlaying(false);
@@ -88,9 +129,16 @@ export function useNarrator(prefs) {
       const a = audioEl();
       setCurrentId(id);
       setFailed(false);
+      setBlocked(false);
       if (!enabled || muted || !clipById[id]) {
         a.pause();
         return; // captions only
+      }
+      // Before any await, while a click still counts as one (Safari is strict).
+      const g = audioGraph();
+      if (g) {
+        setAnalyser(g.analyser);
+        g.ctx.resume().catch(() => {});
       }
       const v = await loadVoice();
       if (token !== seq.current) return;
@@ -111,10 +159,10 @@ export function useNarrator(prefs) {
         await a.play();
       } catch (err) {
         // AbortError: a newer play() or stop() took over, which is fine.
-        if (token === seq.current && err?.name !== "AbortError") {
-          setPlaying(false);
-          setFailed(true);
-        }
+        if (token !== seq.current || err?.name === "AbortError") return;
+        setPlaying(false);
+        if (err?.name === "NotAllowedError") setBlocked(true); // no click yet
+        else setFailed(true);
       }
     },
     [enabled, muted, volume, speed],
@@ -127,15 +175,16 @@ export function useNarrator(prefs) {
   const setMuted = useCallback(
     (value) => {
       setMutedState(value);
-      try {
-        localStorage.setItem(MUTE_KEY, value ? "1" : "0");
-      } catch {
-        // storage blocked: it just won't be remembered
-      }
+      write(MUTE_KEY, value ? "1" : "0");
       if (value) stop();
     },
     [stop],
   );
+
+  const setSpeed = useCallback((value) => {
+    setSpeedPick(value);
+    write(SPEED_KEY, String(value));
+  }, []);
 
   return {
     play,
@@ -148,5 +197,12 @@ export function useNarrator(prefs) {
     setMuted,
     failed,
     enabled,
+    // for the tour's speaking bar
+    blocked, // the browser wants a click before it plays sound
+    speed,
+    setSpeed,
+    audio: audioEl(), // the shared element: read currentTime/duration, listen for "ended"
+    analyser, // Web Audio AnalyserNode once sound has played, else null
+    voice: voiceId, // active voice folder, for /narration/<voice>/<clip>.words.json
   };
 }
