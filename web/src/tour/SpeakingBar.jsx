@@ -7,7 +7,7 @@ import { estimateStarts, loadStarts, splitWords, wordAt } from "./wordTiming.js"
 // Curious's waveform, the line streaming word by word, and the controls.
 // Tour.jsx owns the stepping and the spotlight; this only draws.
 
-const BARS = 20;
+const BARS = 12;
 // Resting silhouette for the progress-only wave (reduced motion, or no Web Audio).
 const SHAPE = Array.from({ length: BARS }, (_, i) => 0.3 + 0.6 * Math.abs(Math.sin(i * 1.3 + 0.5)));
 const SPEEDS = [0.9, 1, 1.1];
@@ -70,9 +70,9 @@ function Waveform({ narrator, clipId, still }) {
   );
 
   return (
-    <div ref={ref} aria-hidden="true" className="h-10 w-[78px] shrink-0 flex items-center gap-[2px]">
+    <div ref={ref} aria-hidden="true" className="h-8 shrink-0 flex items-center gap-[3px]">
       {SHAPE.map((_, i) => (
-        <span key={i} className="h-full w-[2px] rounded-sm bg-accent will-change-transform" style={{ transform: "scaleY(.08)" }} />
+        <span key={i} className="h-full w-[1.5px] rounded-full bg-ink will-change-transform" style={{ transform: "scaleY(.08)" }} />
       ))}
     </div>
   );
@@ -213,28 +213,13 @@ export function SpeakingBar({
   return (
     <div
       ref={barRef}
-      className="fixed z-[61] left-1/2 -translate-x-1/2 w-[calc(100%-24px)] max-w-2xl"
+      className="fixed z-[61] left-1/2 -translate-x-1/2 w-max max-w-[min(42rem,calc(100%-24px))]"
       style={{ bottom: "calc(env(safe-area-inset-bottom, 0px) + 1rem)" }}
     >
-      <Window
-        aria-labelledby={titleId}
-        className="float-layer"
-        title={<span id={titleId}>Curious · tour</span>}
-        right={
-          <button
-            ref={chaptersBtn}
-            type="button"
-            onClick={() => toggleMenu("chapters")}
-            aria-expanded={menu === "chapters"}
-            aria-controls={chaptersId}
-            className={`relative -mr-1.5 h-7 px-2 rounded-md text-muted hover:text-ink before:absolute before:inset-x-0 before:-top-1 before:-bottom-3 before:content-[''] ${focusRing}`}
-          >
-            tip {index + 1} of {steps.length}
-          </button>
-        }
-        bodyClassName="px-3 sm:px-4 pt-3 pb-3"
-      >
-        <div className="flex items-center gap-3">
+      <section aria-labelledby={titleId} className="flex flex-col items-center gap-2">
+        <h2 id={titleId} className="sr-only">Curious · tour</h2>
+        {/* Curious talking: the voice's wave and the line, in one quiet pill. */}
+        <div className="float-layer w-fit max-w-full flex items-center gap-3 rounded-xl border border-ink/70 bg-desk px-3 py-2">
           {sound && !blocked && <Waveform narrator={narrator} clipId={step.id} still={!motion} />}
           {blocked && (
             <button
@@ -258,7 +243,7 @@ export function SpeakingBar({
           </div>
         </div>
 
-        <div className="mt-3 pt-3 border-t border-border flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl bg-desk/90 backdrop-blur p-1">
           <button type="button" className={iconBtn} onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="Previous tip">
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
@@ -285,7 +270,16 @@ export function SpeakingBar({
             <kbd className="key-cap">→</kbd>
           </span>
           {sound && narrator.failed && mine && <span className="ml-1 hidden sm:inline text-xs text-muted">Captions only</span>}
-          <span className="ml-auto" />
+          <button
+            ref={chaptersBtn}
+            type="button"
+            onClick={() => toggleMenu("chapters")}
+            aria-expanded={menu === "chapters"}
+            aria-controls={chaptersId}
+            className={`h-11 sm:h-10 px-2 rounded-md font-mono text-xs text-muted hover:text-ink hover:bg-wash/5 ${press}`}
+          >
+            {index + 1}/{steps.length}
+          </button>
           {sound && (
             <button
               type="button"
@@ -306,7 +300,7 @@ export function SpeakingBar({
             Skip tour <kbd className="key-cap hidden sm:inline-flex" aria-hidden="true">Esc</kbd>
           </button>
         </div>
-      </Window>
+      </section>
 
       {menu === "chapters" && (
         <div ref={menuRef} id={chaptersId} className="absolute bottom-full right-0 mb-2 w-64 max-w-full">
