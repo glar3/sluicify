@@ -1,8 +1,8 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { api } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, formatDate, partitionOf, plural } from "../../lib.js";
-import { Choice, NumberRow, Row, Toggle, btn, chipLabel, danger, field, focus, link, primary } from "./ui.jsx";
+import { Choice, NumberRow, Row, Toggle, btn, danger, field, heading, link, primary } from "./ui.jsx";
 
 // Each tab gets { me, save }. save(fn, { done, reload }) runs fn, reports
 // "saving / saved / not saved" in the settings window's live region, refetches
@@ -44,16 +44,16 @@ export function ProfileTab({ me, save }) {
           submit(name.trim() || null);
         }}
       >
-        <Row id={id} label="display name" help="Shown in the menu, and on a share only if you choose. 2 to 40 characters.">
+        <Row id={id} label="display name">
           <input
             id={id}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
             autoComplete="nickname"
-            placeholder="no name set"
+            placeholder="your name"
             aria-invalid={error ? true : undefined}
-            aria-describedby={`${id}-help${error ? ` ${id}-err` : ""}`}
+            aria-describedby={error ? `${id}-err` : undefined}
             className={`${field} w-full sm:w-56 font-body placeholder:text-zinc-600`}
           />
           <button type="submit" className={primary}>
@@ -84,54 +84,25 @@ export function ProfileTab({ me, save }) {
 }
 
 export function ExperienceTab({ me, save }) {
-  const [prefs, change, setPrefs] = usePrefs(me, save);
-  const volumeId = useId();
-  const timer = useRef();
-  const volume = prefs.narratorVolume;
-
+  const [prefs, change] = usePrefs(me, save);
+  const id = useId();
   return (
     <>
-      <Toggle label="narrator" help="Curious reads the welcome and the tour aloud." checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
-      <Row id={volumeId} label="narrator volume" help="How loud Curious speaks.">
-        <input
-          id={volumeId}
-          type="range"
-          min={0}
-          max={1}
-          step={0.1}
-          value={volume}
-          aria-valuetext={`${Math.round(volume * 100)}%`}
-          aria-describedby={`${volumeId}-help`}
-          onChange={(e) => {
-            const v = Number(e.target.value);
-            setPrefs((p) => ({ ...p, narratorVolume: v }));
-            // Save once the slider settles, not on every step of a drag.
-            clearTimeout(timer.current);
-            timer.current = setTimeout(() => change("narratorVolume", v), 400);
-          }}
-          className={`w-44 accent-cyan-200 rounded-sm ${focus}`}
-        />
-        <span className="w-10 text-right font-mono text-xs text-zinc-400" aria-hidden>
-          {Math.round(volume * 100)}%
-        </span>
+      <Row id={id} label="tutorial">
+        <a id={id} href="/?tour=1" className={primary}>
+          replay the tour
+        </a>
+        <a href="/?welcome=1" className={btn}>
+          replay the welcome
+        </a>
       </Row>
-      <Choice
-        label="narrator speed"
-        help="How fast Curious talks."
-        value={prefs.narratorSpeed}
-        options={[
-          [0.9, "slower"],
-          [1, "normal"],
-          [1.1, "faster"],
-        ]}
-        onChange={(v) => change("narratorSpeed", v)}
-      />
+      {/* Volume and speed live in the tour's speaking bar. */}
+      <Toggle label="narrator voice" checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
       <Choice
         label="reduce motion"
-        help="System follows your device setting; on keeps things still."
         value={prefs.reduceMotion}
         options={[
-          ["system", "system"],
+          ["system", "follow device"],
           ["on", "on"],
           ["off", "off"],
         ]}
@@ -139,7 +110,6 @@ export function ExperienceTab({ me, save }) {
       />
       <Choice
         label="density"
-        help="Compact fits more rows on screen."
         value={prefs.density}
         options={[
           ["comfortable", "comfortable"],
@@ -149,14 +119,12 @@ export function ExperienceTab({ me, save }) {
       />
       <Choice
         label="after a scan, open"
-        help="The tab you land on when a scan finishes."
         value={prefs.defaultTab}
         options={["verdict", "requests", "media", "cookies"].map((t) => [t, t])}
         onChange={(v) => change("defaultTab", v)}
       />
       <Choice
         label="requests view"
-        help="Show requests as a list or as a grid of tiles."
         value={prefs.requestsView}
         options={[
           ["list", "list"],
@@ -164,12 +132,7 @@ export function ExperienceTab({ me, save }) {
         ]}
         onChange={(v) => change("requestsView", v)}
       />
-      <Toggle
-        label="keyboard shortcuts"
-        help="Single keys like / and j k on a report. Turn off if they get in the way."
-        checked={prefs.shortcuts}
-        onChange={(v) => change("shortcuts", v)}
-      />
+      <Toggle label="keyboard shortcuts" checked={prefs.shortcuts} onChange={(v) => change("shortcuts", v)} />
     </>
   );
 }
@@ -196,8 +159,7 @@ export function ScansTab({ me, save }) {
   return (
     <form onSubmit={submit}>
       <NumberRow
-        label="reuse a recent scan"
-        help="Open a scan this many minutes old instead of scanning again. 0 always scans fresh."
+        label="reuse a scan for"
         value={fresh}
         onChange={setFresh}
         min={b.freshSeconds.min / 60}
@@ -205,18 +167,13 @@ export function ScansTab({ me, save }) {
         unit="min"
       />
       <NumberRow
-        label="keep saved scans"
-        help="Each saved scan, and its share links, is deleted this many days after it was made."
+        label="keep scans for"
         value={days}
         onChange={setDays}
         min={b.historyDays.min}
         max={b.historyDays.max}
         unit="days"
       />
-      <p className="mt-2 rounded-lg bg-amber-100 p-4 text-sm text-zinc-900 lg:-rotate-[0.5deg]">
-        <span className="mr-2 font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-600">rule</span>
-        Shorter applies to the scans you already have, right now. Longer only applies to new scans.
-      </p>
       <button type="submit" className={`${primary} mt-6`}>
         save
       </button>
@@ -240,7 +197,6 @@ export function SharingTab({ me, save }) {
       >
         <NumberRow
           label="new links last"
-          help="A new share link ends by itself after this long. You can end one sooner."
           value={hours}
           onChange={setHours}
           min={b.min}
@@ -254,18 +210,15 @@ export function SharingTab({ me, save }) {
       <div className="border-t-2 border-dotted border-edge pt-4">
         <Toggle
           label="include the screenshot"
-          help="New share links show the page screenshot. You can still turn it off per link."
           checked={prefs.shareScreenshot}
           onChange={(v) => change("shareScreenshot", v)}
         />
         <Toggle
           label="show my name"
           help={
-            named ? (
-              "New share links say they came from you, not from “someone”."
-            ) : (
+            named ? null : (
               <>
-                Set a display name in{" "}
+                Set a name in{" "}
                 <a href="/settings/profile" className={link}>
                   profile
                 </a>{" "}
@@ -315,7 +268,7 @@ export function SecurityTab({ me, save }) {
           {notice}
         </p>
       )}
-      <h2 className={chipLabel}>sign-ins</h2>
+      <h2 className={heading}>Sign-ins</h2>
       <ul className="mt-3">
         {u.identities.map((i) => (
           <li key={i.provider} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 border-t-2 border-dotted border-edge first:border-t-0">
@@ -339,7 +292,7 @@ export function SecurityTab({ me, save }) {
       </ul>
       {last && (
         <p id={onlyId} className="text-sm text-zinc-400">
-          This is your only way to sign in, so it can&apos;t be removed. Add another first.
+          Your only sign-in. Add another to remove it.
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
@@ -352,10 +305,10 @@ export function SecurityTab({ me, save }) {
           ))}
       </div>
 
-      <h2 className={`${chipLabel} mt-8`}>sessions</h2>
+      <h2 className={`${heading} mt-8`}>Sessions</h2>
       <div className="mt-3">
-        <Row id={`${onlyId}-out`} label={`signed in on ${plural(u.sessions, "browser")}`} help="Signing out everywhere ends every session, this one included.">
-          <button id={`${onlyId}-out`} type="button" onClick={signOutEverywhere} aria-describedby={`${onlyId}-out-help`} className={btn}>
+        <Row id={`${onlyId}-out`} label={`signed in on ${plural(u.sessions, "browser")}`}>
+          <button id={`${onlyId}-out`} type="button" onClick={signOutEverywhere} className={btn}>
             sign out everywhere
           </button>
         </Row>
@@ -378,66 +331,21 @@ export function DataTab({ me, save }) {
   }
   return (
     <>
-      <Row id={`${id}-dl`} label="download my data" help="Everything we hold about your account, as one JSON file. Screenshots are left out.">
-        <a id={`${id}-dl`} href="/api/me/export" download aria-describedby={`${id}-dl-help`} className={primary}>
+      <Row id={`${id}-dl`} label="everything we hold, as JSON">
+        <a id={`${id}-dl`} href="/api/me/export" download className={primary}>
           download my data
         </a>
       </Row>
-      <Row id={`${id}-list`} label="my scans" help="See each saved scan and when it will be deleted.">
-        <a id={`${id}-list`} href="/history" aria-describedby={`${id}-list-help`} className={btn}>
+      <Row id={`${id}-list`} label="saved scans">
+        <a id={`${id}-list`} href="/history" className={btn}>
           open my scans
         </a>
       </Row>
-      <Row id={`${id}-clear`} label="delete all saved scans" help="Removes every saved scan now, and their share links stop working. Your account stays.">
-        <button id={`${id}-clear`} type="button" onClick={clearAll} aria-describedby={`${id}-clear-help`} className={danger}>
+      <Row id={`${id}-clear`} label="clear all scans">
+        <button id={`${id}-clear`} type="button" onClick={clearAll} className={danger}>
           delete all scans
         </button>
       </Row>
-    </>
-  );
-}
-
-const SHORTCUTS = [
-  ["/", "search the requests"],
-  ["↑ ↓ or j k", "move through requests"],
-  ["c", "copy the selected address"],
-  ["o", "open the selected address"],
-  ["g", "switch list and grid"],
-  ["Esc", "close or clear"],
-];
-
-export function HelpTab() {
-  const id = useId();
-  const rows = [
-    ["welcome", "replay the welcome", "The short intro Curious gives on your first visit.", "/?welcome=1"],
-    ["tour", "replay the tour", "A few tips pointing at the parts of a report.", "/?tour=1"],
-    ["contact", "contact", "Questions, bugs or a takedown request.", "/about"],
-    ["privacy", "privacy", "What we keep, for how long, and what we never collect.", "/privacy"],
-    ["terms", "terms", "What Sluicify may and may not be used for.", "/acceptable-use"],
-  ];
-  return (
-    <>
-      {rows.map(([key, label, help, href]) => (
-        <Row key={key} id={`${id}-${key}`} label={label} help={help}>
-          <a id={`${id}-${key}`} href={href} aria-describedby={`${id}-${key}-help`} className={btn}>
-            {label}
-          </a>
-        </Row>
-      ))}
-      <h2 className={`${chipLabel} mt-6`}>keyboard shortcuts</h2>
-      <p className="mt-2 text-sm text-zinc-400">On a report. Turn them off in experience.</p>
-      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
-        {SHORTCUTS.map(([keys, what]) => (
-          <div key={keys} className="flex items-center gap-3 rounded-lg border border-edge bg-panel px-3 py-2">
-            <dt className="shrink-0">
-              <kbd className="inline-flex h-7 min-w-7 items-center justify-center rounded-md border border-zinc-600 bg-bar px-2 font-mono text-xs text-zinc-100">
-                {keys}
-              </kbd>
-            </dt>
-            <dd className="text-sm text-zinc-300">{what}</dd>
-          </div>
-        ))}
-      </dl>
     </>
   );
 }

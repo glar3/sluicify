@@ -58,13 +58,11 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
               {entry.tracker}
               {entry.trackerCategory && <span className="font-normal text-amber-100/60"> · {entry.trackerCategory}</span>}
             </div>
-            {entry.trackerCloaked && (
-              <div className="text-amber-100/80 mt-1">
-                Disguised: this looks like part of the site, but the address points to {entry.tracker}.
-              </div>
-            )}
-            <div className="text-amber-100/60">{GROUP_HELP.tracker}</div>
-            <div className="text-amber-100/60 mt-1">Loaded before any consent was given. {CONSENT_HELP}</div>
+            {entry.trackerCloaked && <div className="text-amber-100/80 mt-1">Disguised as part of the site.</div>}
+            <details className="mt-1 text-amber-100/70">
+              <summary className="cursor-pointer select-none hover:text-amber-100">what&apos;s this?</summary>
+              <p className="mt-1">{GROUP_HELP.tracker} {CONSENT_HELP}</p>
+            </details>
           </div>
         </div>
       )}
@@ -107,17 +105,18 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
       </div>
 
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
-        <Meta label="Kind">{group?.label ?? entry.group}</Meta>
+        <Meta label="Kind" title={GROUP_HELP[entry.group]}>
+          {group?.label ?? entry.group}
+        </Meta>
         <Meta label="Size">{formatBytes(entry.size)}</Meta>
         <Meta label="Loaded as">{TYPE_HELP[entry.type] ?? entry.type}</Meta>
         <Meta label="Format">{entry.contentType?.split(";")[0] ?? "—"}</Meta>
       </dl>
-      {GROUP_HELP[entry.group] && <p className="-mt-2 text-[11px] text-zinc-600">{GROUP_HELP[entry.group]}</p>}
 
       {params.length > 0 && (
         <Section
           title={`Query parameters (${params.length})`}
-          help={shared ? "Names only: the values aren't shared" : "Extra values sent in the URL after the ?"}
+          help={shared ? "values not shared" : null}
           open
         >
           <KeyValues rows={params} explain={explainParam} />
@@ -127,7 +126,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
       {headers.length > 0 && (
         <Section
           title={`Request headers (${headers.length})`}
-          help={shared ? "Only a few harmless ones are shared" : "Details the browser sent along with the request"}
+          help={shared ? "only a few are shared" : null}
         >
           <KeyValues rows={headers} explain={(k) => HEADER_HELP[k.toLowerCase()]} />
         </Section>
@@ -151,9 +150,9 @@ function Action({ onClick, icon: Icon, hint, children }) {
   );
 }
 
-function Meta({ label, children }) {
+function Meta({ label, title, children }) {
   return (
-    <div>
+    <div title={title}>
       <dt className="text-[11px] text-zinc-500 mb-0.5">{label}</dt>
       <dd className="text-xs text-zinc-200 break-words">{children}</dd>
     </div>
@@ -164,7 +163,8 @@ function Section({ title, help, open, children }) {
   return (
     <details open={open}>
       <summary className="cursor-pointer select-none text-xs text-zinc-400 hover:text-zinc-200 mb-2">
-        {title} <span className="text-zinc-600">· {help}</span>
+        {title}
+        {help && <span className="text-zinc-600"> · {help}</span>}
       </summary>
       {children}
     </details>
@@ -179,10 +179,11 @@ function KeyValues({ rows, explain }) {
         return (
           <div key={i} className="font-mono text-[11px]">
             <div className="flex gap-2">
-              <span className="text-zinc-500 shrink-0">{k}</span>
+              <span className={`text-zinc-500 shrink-0 ${help ? "underline decoration-dotted underline-offset-2 cursor-help" : ""}`} title={help}>
+                {k}
+              </span>
               <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-amber-300/70 italic" : "text-zinc-300"}`}>{String(v)}</span>
             </div>
-            {help && <div className="font-body text-[11px] text-zinc-600">{help}</div>}
           </div>
         );
       })}

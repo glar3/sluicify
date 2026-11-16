@@ -154,7 +154,7 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
               {preview.state === "ready" && (
                 <>
                   <div className="rounded-lg border border-edge bg-desk p-4 space-y-2 text-sm">
-                    <div className="font-mono text-xs text-zinc-500">what the link shows</div>
+                    <h3 className="font-display text-base font-semibold text-zinc-100">What the link shows</h3>
                     <div className="font-mono text-[13px] text-zinc-100 break-all">
                       {p.snapshot.url?.url}
                       {p.snapshot.url?.query ? "?…" : ""}
@@ -164,24 +164,16 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                         Grade {p.snapshot.report?.grade ?? "—"}, {plural(p.snapshot.report?.counts?.trackers ?? 0, "tracker")},{" "}
                         {plural(p.snapshot.total, "request")}
                       </li>
-                      <li>
-                        {plural(p.snapshot.cookies.total, "cookie")} counted ({p.snapshot.cookies.thirdParty} from other sites)
-                      </li>
-                      <li>Captured {formatDate(p.snapshot.capturedAt)}</li>
-                      <li>{p.snapshot.sharedBy ? `Shared by ${p.snapshot.sharedBy}` : "Doesn't say who shared it"}</li>
+                      <li>{plural(p.snapshot.cookies.total, "cookie")}, no names or values</li>
+                      <li>{p.snapshot.sharedBy ? `From ${p.snapshot.sharedBy}` : "Doesn't say who you are"}</li>
                     </ul>
                     {p.screenshot && <img src={p.screenshot} alt="The screenshot that will be shared" className="mt-2 w-full max-h-40 object-cover object-top rounded border border-edge" />}
-                    <p className="pt-1 text-xs text-zinc-500">
-                      Left out: cookie names and values, the values in web addresses (their names are shown), most request
-                      headers, parts of addresses that look like tokens{p.snapshot.sharedBy ? "" : ", and who you are"}.
-                    </p>
                   </div>
                   <div className="flex gap-2.5 text-sm text-amber-100">
                     <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-300" aria-hidden />
                     <p>
-                      Anyone with the link can view this until <strong>{formatDate(p.expiresAt)}</strong>.
-                      {p.clamped && " That's when this scan is deleted, so the link can't last longer."} You can revoke it
-                      sooner, but copies people already made can&apos;t be taken back.
+                      Anyone with the link can see this until <strong>{formatDate(p.expiresAt)}</strong>
+                      {p.clamped ? " (when the scan is deleted)" : ""}. Copies can&apos;t be taken back.
                     </p>
                   </div>
                 </>

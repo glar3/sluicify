@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { api, reauthUrl } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, partitionOf } from "../../lib.js";
-import { Spinner, btn, chipLabel, danger, field, primary } from "./ui.jsx";
+import { Spinner, btn, danger, field, heading as h3, primary } from "./ui.jsx";
 
 // Honest deletion (plan section 7): what will happen, with real alternatives
 // beside an equal "continue"; confirm it's you; done. No timers, no guilt,
@@ -83,10 +83,10 @@ export function DeleteAccount({ me, save }) {
 
 function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
   const tiles = [
-    [preview.scans, preview.scans === 1 ? "saved scan" : "saved scans", "deleted"],
-    [preview.liveShares, preview.liveShares === 1 ? "live share link" : "live share links", "stop working immediately"],
-    [preview.signIns, preview.signIns === 1 ? "sign-in method" : "sign-in methods", "removed"],
-    [preview.sessions, preview.sessions === 1 ? "browser signed in" : "browsers signed in", "signed out"],
+    [preview.scans, preview.scans === 1 ? "saved scan" : "saved scans"],
+    [preview.liveShares, preview.liveShares === 1 ? "live link" : "live links"],
+    [preview.signIns, preview.signIns === 1 ? "sign-in" : "sign-ins"],
+    [preview.sessions, preview.sessions === 1 ? "browser" : "browsers"],
   ];
 
   async function clearScans() {
@@ -113,32 +113,21 @@ function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
           What deleting removes
         </h2>
         <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-          {tiles.map(([n, what, effect]) => (
+          {tiles.map(([n, what]) => (
             <li key={what} className="rounded-lg border border-edge bg-panel p-3">
               <div className="font-display text-2xl font-semibold text-zinc-100">{n}</div>
               <div className="text-sm text-zinc-300">{what}</div>
-              <div className="mt-1 font-mono text-[11px] text-zinc-500">{effect}</div>
             </li>
           ))}
         </ul>
-      </section>
-
-      <section aria-labelledby="del-stays" className="rounded-lg bg-amber-100 p-4 text-zinc-900 lg:-rotate-[0.5deg]">
-        <h3 id="del-stays" className="font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-600">
-          what doesn&apos;t go
-        </h3>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-          <li>Backups keep a copy for up to 8 days, then it&apos;s gone.</li>
-          <li>Copies people already made from your share links.</li>
-          <li>Operational logs, which are capped and never hold scan content.</li>
-        </ul>
+        {/* The one honest caveat: the privacy policy promises it. */}
+        <p className="mt-3 text-sm text-zinc-400">Backups keep a copy for up to 8 days.</p>
       </section>
 
       <section aria-labelledby="del-instead">
-        <h3 id="del-instead" className={chipLabel}>
-          or, instead
+        <h3 id="del-instead" className={h3}>
+          Or instead
         </h3>
-        <p className="mt-2 text-sm text-zinc-400">Each of these happens right away and keeps the account.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <a href="/api/me/export" download className={choice}>
             download my data
@@ -201,11 +190,11 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
   }
 
   const options = [
-    ["now", "delete now", "Everything goes in one step. There's nothing to restore."],
+    ["now", "delete now", "Nothing to restore."],
     [
       "recoverable",
       `keep it recoverable for ${preview.recoveryDays} days`,
-      `Everything stops now and share links turn off for good. Sign in within ${preview.recoveryDays} days to restore the rest.`,
+      `Sign in within ${preview.recoveryDays} days to undo. Links stay off.`,
     ],
   ];
 
@@ -217,10 +206,7 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
 
       {reauth ? (
         <div className="space-y-3">
-          <p className="max-w-prose text-sm text-zinc-300">
-            Your last sign-in here was over 10 minutes ago. Sign in again with {PROVIDERS[provider] ?? provider} and you&apos;ll come back to this
-            step.
-          </p>
+          <p className="max-w-prose text-sm text-zinc-300">Sign in again with {PROVIDERS[provider] ?? provider} to confirm.</p>
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={signInAgain} className={primary}>
               sign in again
@@ -233,9 +219,9 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
       ) : (
         <form onSubmit={submit} className="space-y-6">
           <div role="radiogroup" aria-labelledby={`${id}-how`} className="space-y-3">
-            <div id={`${id}-how`} className="text-sm font-medium text-zinc-100">
+            <h3 id={`${id}-how`} className={h3}>
               How should it go?
-            </div>
+            </h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {options.map(([value, label, help]) => (
                 <label key={value} className="block cursor-pointer">
@@ -308,7 +294,6 @@ function Done({ recoverable, days, heading, h2 }) {
           Changed your mind? Sign in within {days} days and we&apos;ll restore it. Share links stay off.
         </p>
       )}
-      <p className="max-w-prose text-sm text-zinc-400">You&apos;re signed out, and the copies saved in this browser are wiped.</p>
       <a href="/" className={primary}>
         go to the start
       </a>

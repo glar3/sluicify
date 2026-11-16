@@ -2,20 +2,25 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "../Window.jsx";
 import { SignInDialog } from "../AccountMenu.jsx";
 import { DeleteAccount } from "./DeleteAccount.jsx";
-import { DataTab, ExperienceTab, HelpTab, ProfileTab, ScansTab, SecurityTab, SharingTab } from "./tabs.jsx";
+import { DataTab, ExperienceTab, ProfileTab, ScansTab, SecurityTab, SharingTab } from "./tabs.jsx";
 import { Spinner, focus, primary } from "./ui.jsx";
 
-// /settings/<tab>: one "settings" window with side tabs (a chip row on phones).
+// /settings/<tab>: one "settings" window with side tabs (a text row on phones).
 // Tabs are real links, so every tab deep-links and the app does a full load.
 const TABS = [
-  { id: "profile", label: "profile", title: "Your profile", sub: "How you show up on Sluicify.", Body: ProfileTab },
-  { id: "experience", label: "experience", title: "How it feels", sub: "Narrator, motion and layout.", Body: ExperienceTab },
-  { id: "scans", label: "scans and privacy", title: "Scans and privacy", sub: "How long scans are reused and kept.", Body: ScansTab },
-  { id: "sharing", label: "sharing", title: "Sharing", sub: "Defaults for new share links.", Body: SharingTab },
-  { id: "security", label: "security", title: "Sign-in and security", sub: "Ways in, and where you're signed in.", Body: SecurityTab },
-  { id: "data", label: "your data", title: "Your data", sub: "Take it with you, or clear it out.", Body: DataTab },
-  { id: "help", label: "help", title: "Help", sub: "Replay the intro, or find us.", Body: HelpTab },
-  { id: "delete", label: "delete account", title: "Delete account", sub: "What goes, what stays, and what else you can do.", Body: DeleteAccount },
+  { id: "profile", label: "profile", title: "Profile", Body: ProfileTab },
+  { id: "experience", label: "experience", title: "Experience", Body: ExperienceTab },
+  { id: "scans", label: "scans", title: "Scans", Body: ScansTab },
+  { id: "sharing", label: "sharing", title: "Sharing", Body: SharingTab },
+  { id: "security", label: "security", title: "Sign-in", Body: SecurityTab },
+  { id: "data", label: "your data", title: "Your data", Body: DataTab },
+  { id: "delete", label: "delete account", title: "Delete account", Body: DeleteAccount },
+];
+// The old help tab's links.
+const LINKS = [
+  ["about", "/about"],
+  ["privacy", "/privacy"],
+  ["terms", "/acceptable-use"],
 ];
 
 const page = (children) => <div className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-10">{children}</div>;
@@ -62,7 +67,6 @@ export function SettingsPage({ me, tab, reload }) {
       <TabNav active={current.id} />
       <div className="min-w-0 p-4 sm:p-6">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-zinc-100">{current.title}</h1>
-        <p className="mt-1 text-sm text-zinc-400">{current.sub}</p>
         <div className="mt-6">
           <Body me={me} save={save} reload={reload} />
         </div>
@@ -103,9 +107,9 @@ function TabNav({ active }) {
                 ref={on ? current : undefined}
                 href={`/settings/${t.id}`}
                 aria-current={on ? "page" : undefined}
-                className={`flex h-10 items-center whitespace-nowrap rounded-full border px-3 font-mono text-sm transition-colors
-                  lg:h-9 lg:rounded-md lg:border-0 lg:border-l-2 ${focus}
-                  ${on ? "border-cyan-200 bg-bar text-zinc-100" : "border-edge text-zinc-500 hover:text-zinc-200 lg:border-transparent"}`}
+                className={`flex h-10 items-center whitespace-nowrap px-2 font-mono text-sm transition-colors border-b-2
+                  lg:h-9 lg:px-3 lg:border-b-0 lg:border-l-2 ${focus}
+                  ${on ? "border-cyan-200 text-zinc-100 lg:bg-bar" : "border-transparent text-zinc-500 hover:text-zinc-200"}`}
               >
                 {t.label}
               </a>
@@ -113,6 +117,13 @@ function TabNav({ active }) {
           );
         })}
       </ul>
+      <p className="hidden lg:flex gap-3 px-6 pb-4 text-xs text-zinc-500">
+        {LINKS.map(([label, href]) => (
+          <a key={href} href={href} className="hover:text-zinc-200">
+            {label}
+          </a>
+        ))}
+      </p>
     </nav>
   );
 }

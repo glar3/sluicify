@@ -430,11 +430,9 @@ function Scanner({ me, reload }) {
         {!infoPath && status === "success" && data && (
           <>
             {data.sample && (
-              <div data-tour="sample-badge" className="px-4 sm:px-8 pt-3">
-                <span className="inline-flex h-7 px-3 items-center rounded-full border border-amber-200/40 bg-amber-100/10 font-mono text-[11px] uppercase tracking-[0.08em] text-amber-100">
-                  sample scan · made-up site
-                </span>
-              </div>
+              <h2 data-tour="sample-badge" className="px-4 sm:px-8 pt-4 font-display text-base font-semibold text-amber-100">
+                Sample scan of a made-up site
+              </h2>
             )}
             <ResultBar
               data={data}
@@ -480,8 +478,8 @@ function Scanner({ me, reload }) {
                 {tab === "requests" && (
                   <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
                 )}
-                <div className="flex-1 flex lg:h-[calc(100dvh-8.5rem)] lg:min-h-0">
-                  <section className="flex-1 min-w-0 lg:overflow-y-auto" aria-label={tab === "media" ? "Media" : "Requests"}>
+                <div className="flex-1 flex lg:items-start">
+                  <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
                     {listed.length === 0 ? (
                       <div className="p-10 text-center text-sm text-zinc-500 space-y-3">
                         <div>{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
@@ -506,7 +504,7 @@ function Scanner({ me, reload }) {
                     data-tour="detail-panel"
                     aria-label="Request details"
                     className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
-                      lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
+                      lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
                   >
                     {active ? (
                       <RequestDetail entry={active} onClose={() => setActiveId(null)} />

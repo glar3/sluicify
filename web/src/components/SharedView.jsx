@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Loader2, MousePointerClick } from "lucide-react";
 import { api } from "../api.js";
+import { useStickyBar } from "../hooks/useStickyBar.js";
 import { Window } from "./Window.jsx";
 import { Verdict } from "./Verdict.jsx";
 import { Toolbar, TABS } from "./Toolbar.jsx";
@@ -78,7 +79,7 @@ function PassedAlongTag({ sharedBy }) {
         <div className="font-display text-sm leading-tight">
           {sharedBy ? <>from {sharedBy}</> : <>from someone</>}
         </div>
-        {sharedBy && <div className="font-mono text-[10px] text-zinc-600">name chosen by the sender, not verified</div>}
+        {sharedBy && <div className="font-mono text-[10px] text-zinc-600">name set by sender</div>}
       </div>
     </div>
   );
@@ -90,6 +91,7 @@ function SharedScan({ share }) {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [activeId, setActiveId] = useState(null);
   const [previews, setPreviews] = useState(false);
+  const barRef = useStickyBar();
 
   // The shared copy, in the shape the owner's screens read.
   const entries = useMemo(
@@ -136,7 +138,7 @@ function SharedScan({ share }) {
   return (
     // A warmer desk than your own results, so it's clear this came from someone.
     <div className="flex-1 flex flex-col bg-[radial-gradient(ellipse_at_top,rgba(251,191,36,0.07),transparent_55%)]">
-      <div className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
+      <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
         <div className="min-w-0 pb-2.5">
           <div className="font-display text-base text-zinc-100 truncate">{host}</div>
           <div className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(share.capturedAt)}; link ends ${formatDate(share.expiresAt)}`}>
@@ -185,8 +187,7 @@ function SharedScan({ share }) {
         <div className="flex-1 px-4 sm:px-8 py-8">
           <Window title={`cookies — ${share.cookies.total}`} right={`${share.cookies.thirdParty} from other sites`} className="max-w-3xl mx-auto" bodyClassName="p-5 space-y-4 text-sm">
             <p className="text-zinc-300">
-              The page set {plural(share.cookies.total, "cookie")}, {share.cookies.thirdParty} of them for other companies. Names
-              and values aren&apos;t shared.
+              {plural(share.cookies.total, "cookie")}, {share.cookies.thirdParty} from other companies.
             </p>
             {share.cookies.domains.length > 0 && (
               <ul className="flex flex-wrap gap-2">
@@ -204,15 +205,14 @@ function SharedScan({ share }) {
       {(tab === "requests" || tab === "media") && (
         <>
           {tab === "requests" && <Toolbar counts={counts} filters={filters} setFilter={(p) => setFilters((f) => ({ ...f, ...p }))} visible={visible} />}
-          <div className="flex-1 flex lg:h-[calc(100dvh-8.5rem)] lg:min-h-0">
-            <section className="flex-1 min-w-0 lg:overflow-y-auto" aria-label={tab === "media" ? "Media" : "Requests"}>
+          <div className="flex-1 flex lg:items-start">
+            <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
               {tab === "media" && !previews ? (
                 <div className="p-6">
                   <Window title={`media — ${media.length}`} className="max-w-xl" bodyClassName="p-5 space-y-3 text-sm text-zinc-300">
                     <p>
-                      Previews load straight from {mediaHosts.slice(0, 3).join(", ") || "the sites that host them"}
-                      {mediaHosts.length > 3 ? ` and ${mediaHosts.length - 3} more` : ""}, which can see your IP address. Links like
-                      these often expire, so some may not load.
+                      Loads from {mediaHosts.slice(0, 2).join(", ") || "the original sites"}
+                      {mediaHosts.length > 2 ? ` and ${mediaHosts.length - 2} more` : ""}, which can see your IP.
                     </p>
                     <button
                       type="button"
@@ -238,7 +238,7 @@ function SharedScan({ share }) {
             <aside
               aria-label="Request details"
               className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
-                lg:static lg:z-auto lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
+                lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
             >
               {active ? (
                 <RequestDetail entry={active} onClose={() => setActiveId(null)} shared previews={previews} onPreviews={() => setPreviews(true)} />

@@ -13,8 +13,7 @@ export const primary = `${base} bg-cyan-200 text-[#062a30] font-display font-bol
 export const danger = `${base} border border-rose-300/50 text-rose-100 hover:border-rose-300`;
 export const field = `h-10 px-3 rounded-md border border-zinc-600 bg-desk font-mono text-sm text-zinc-100 ${focus}`;
 export const link = `text-cyan-200 underline underline-offset-2 hover:text-cyan-100 rounded-sm ${focus}`;
-export const chipLabel =
-  "inline-flex items-center h-7 px-3 rounded-full border border-edge bg-bar font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-400";
+export const heading = "font-display text-lg font-semibold tracking-tight text-zinc-100";
 
 const rowClass =
   "grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 border-t-2 border-dotted border-edge first:border-t-0 first:pt-0";

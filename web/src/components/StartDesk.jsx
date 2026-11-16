@@ -109,7 +109,7 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
       {deviceOnly.length > 0 && (
         <div className="relative z-10 mt-8 lg:mt-0 lg:absolute lg:bottom-12 lg:left-1/2 lg:-translate-x-1/2 max-w-3xl mx-auto text-xs text-zinc-500">
           <p>
-            On this device only (scanned while signed out, not in your account):{" "}
+            On this device:{" "}
             {deviceOnly.slice(0, 4).map((h) => (
               <button
                 key={h.url}

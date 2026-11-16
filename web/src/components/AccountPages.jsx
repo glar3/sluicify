@@ -95,13 +95,9 @@ function HistoryPage({ me }) {
     reload();
   }
 
-  const days = me.user.settings.historyDays;
   return (
     <>
-      <p className="mb-5 text-sm text-zinc-400">
-        Kept for {days} {days === 1 ? "day" : "days"} after each scan, then deleted. Opening one never rescans.
-      </p>
-      <ListState state={state} empty="No saved scans yet. Scan a page while signed in and it lands here.">
+      <ListState state={state} empty="Nothing saved yet.">
         <ul className="space-y-3">
           {state.items?.map((s) => {
             const fresh = now < s.freshUntil;
@@ -156,10 +152,7 @@ function SharesPage() {
 
   return (
     <>
-      <p className="mb-5 text-sm text-zinc-400">
-        Anyone with a live link can see that scan&apos;s read-only copy. Revoking stops it immediately.
-      </p>
-      <ListState state={state} empty="No share links yet. Use Share on a saved scan to make one.">
+      <ListState state={state} empty="No links yet.">
         <ul className="space-y-3">
           {state.items?.map((s) => {
             const live = s.status === "active";

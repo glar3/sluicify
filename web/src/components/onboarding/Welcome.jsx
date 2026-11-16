@@ -42,18 +42,16 @@ const primaryBtn = "h-10 px-5 rounded-xl bg-cyan-200 text-[#062a30] font-display
 const choiceBtn = "min-h-14 px-4 py-3 rounded-xl border border-zinc-600 text-left text-zinc-100 hover:border-zinc-400 hover:bg-bar active:scale-[.97] transition-[border-color,background-color,transform] duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2 disabled:opacity-60";
 const field = "w-full h-11 px-3 rounded-lg bg-panel border border-zinc-600 text-zinc-100 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2";
 
-// One multiple-choice question: pill radios, with a short "other" line.
+// One multiple-choice question as plain rows, with a short "other" line.
 function Choices({ legend, options, value, onChange, other, onOther, otherLabel }) {
   return (
     <fieldset>
-      <legend className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-zinc-100">
-        {legend}
-      </legend>
-      <div className="mt-4 flex flex-wrap gap-2">
+      <legend className="sr-only">{legend}</legend>
+      <div className="grid sm:grid-cols-2 gap-2">
         {options.map(([key, label]) => (
           <label key={key} className="cursor-pointer">
             <input type="radio" name={legend} value={key} checked={value === key} onChange={() => onChange(key)} className="peer sr-only" />
-            <span className="inline-flex items-center h-10 px-4 rounded-full border border-zinc-600 text-sm text-zinc-300 hover:border-zinc-400 hover:text-zinc-100 transition-colors duration-150 peer-checked:border-cyan-200 peer-checked:bg-cyan-200/15 peer-checked:text-zinc-100 peer-focus-visible:outline-2 peer-focus-visible:outline-cyan-200 peer-focus-visible:outline-offset-2">
+            <span className="flex items-center h-11 px-3 rounded-lg border border-zinc-600 text-sm text-zinc-300 hover:border-zinc-400 hover:text-zinc-100 transition-colors duration-150 peer-checked:border-cyan-200 peer-checked:bg-cyan-200/10 peer-checked:text-zinc-100 peer-focus-visible:outline-2 peer-focus-visible:outline-cyan-200 peer-focus-visible:outline-offset-2">
               {label}
             </span>
           </label>
@@ -173,53 +171,40 @@ export function Welcome({ me, narrator, onDone, reload }) {
               right={`${step + 1} of ${SCREENS.length}`}
             >
               <form onSubmit={next} className="p-4 sm:p-6">
-                {/* Curious says the screen's line; the caption always shows. */}
-                <div className={`flex gap-3 rounded-2xl bg-gradient-to-b ${screen.tint} to-transparent border border-edge p-4`}>
-                  <Logo busy={hearing} className="size-9 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="text-sm text-zinc-300">{clipById[screen.clip].text}</p>
-                    {narrator?.enabled && (
-                      <div className="mt-2 flex items-center gap-3">
+                {/* One box: Curious says the line (the question), and the answer goes right in it. */}
+                <div className={`rounded-2xl bg-gradient-to-b ${screen.tint} to-transparent border border-edge p-4 sm:p-5`}>
+                  <div className="flex gap-3">
+                    <Logo busy={hearing} className="size-9 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm text-zinc-200">{clipById[screen.clip].text}</p>
+                      {narrator?.enabled && (
                         <button
                           type="button"
                           onClick={hear}
                           aria-pressed={hearing}
-                          className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-zinc-600 font-mono text-xs text-zinc-200 hover:border-zinc-400 active:scale-[.97] transition-transform duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2"
+                          className="mt-2 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-zinc-600 font-mono text-xs text-zinc-200 hover:border-zinc-400 active:scale-[.97] transition-transform duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2"
                         >
                           {hearing ? <Square className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
                           {hearing ? "stop" : "hear this"}
                         </button>
-                        {narrator.failed && narrator.currentId === screen.clip && (
-                          <span className="font-mono text-xs text-zinc-500">no audio for this one yet</span>
-                        )}
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                <div className="mt-6 flex gap-3">
-                  <span className="size-7 shrink-0 grid place-items-center rounded-full bg-zinc-100 text-zinc-900 text-sm font-semibold" aria-hidden="true">
-                    {step + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
+                  <div className="mt-4">
                     {step === 0 && (
                       <label className="block">
-                        <span className="block font-display text-xl sm:text-2xl font-semibold tracking-tight text-zinc-100">
-                          what should I call you?
-                        </span>
+                        <span className="sr-only">Your name</span>
                         <input
-                          className={`${field} mt-4`}
+                          className={field}
                           value={name}
                           onChange={(e) => setName(e.target.value)}
                           maxLength={40}
                           autoComplete="nickname"
-                          placeholder="your name (optional)"
-                          aria-describedby="welcome-rules"
+                          placeholder="your name, only you see it"
                           aria-invalid={Boolean(error) || undefined}
+                          aria-describedby={error ? "welcome-error" : undefined}
                         />
-                        <span id="welcome-rules" className="block mt-2 font-mono text-xs text-zinc-500">
-                          2–40 letters, numbers, spaces or . &apos; _ -
-                        </span>
                       </label>
                     )}
                     {step === 1 && (
@@ -245,29 +230,23 @@ export function Welcome({ me, narrator, onDone, reload }) {
                       />
                     )}
                     {step === 3 && (
-                      <>
-                        <h3 className="font-display text-xl sm:text-2xl font-semibold tracking-tight text-zinc-100">want a quick tour?</h3>
-                        <div className="mt-4 grid sm:grid-cols-2 gap-3">
-                          <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("tour", { done: "completed" })}>
-                            <span className="block font-display font-semibold">show me around</span>
-                            <span className="block font-mono text-xs text-zinc-500">about 2 min</span>
-                          </button>
-                          <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("explore", { done: "completed" })}>
-                            <span className="block font-display font-semibold">i&apos;ll explore on my own</span>
-                            <span className="block font-mono text-xs text-zinc-500">replay it from settings</span>
-                          </button>
-                        </div>
-                      </>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("tour", { done: "completed" })}>
+                          <span className="block font-display font-semibold">show me around</span>
+                          <span className="block font-mono text-xs text-zinc-500">about 2 min</span>
+                        </button>
+                        <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("explore", { done: "completed" })}>
+                          <span className="block font-display font-semibold">i&apos;ll explore on my own</span>
+                        </button>
+                      </div>
                     )}
-                    <Dialog.Description className="mt-3 text-sm text-zinc-400">
-                      {screen.why}
-                    </Dialog.Description>
                     {error && (
-                      <p role="alert" className="mt-3 text-sm text-rose-300">
+                      <p id="welcome-error" role="alert" className="mt-2 text-sm text-rose-300">
                         {error}
                       </p>
                     )}
                   </div>
+                  <Dialog.Description className="sr-only">{screen.why}</Dialog.Description>
                 </div>
 
                 <div className="mt-6 pt-4 border-t-2 border-dotted border-edge flex items-center gap-1">
