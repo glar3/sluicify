@@ -1,49 +1,79 @@
-import { useEffect, useRef, useState } from "react";
-import { previewKind } from "../lib.js";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
+import { hostOf, previewKind, safeHref } from "../lib.js";
+import { useCopy } from "../hooks/useCopy.js";
 
 // Media loads straight from the original host in the visitor's browser.
-// Some hosts block that (hotlink protection / CORS); we show a fallback then.
+// Some hosts block that (hotlink protection / CORS), some formats can't play
+// here; the error says which it can tell. Remount (key) per address.
+// state: "loading" until the media reports it is ready, then "ready", or
+// { error: message }.
 export function MediaPreview({ entry }) {
   const kind = previewKind(entry);
-  const [failed, setFailed] = useState(false);
+  const [state, setState] = useState("loading");
+  const host = hostOf(entry.url) || "the host";
+  // Stable, so the HLS player isn't rebuilt on every state change.
+  const fail = useCallback(
+    (why) => setState({ error: why === "format" ? "This format can't play here." : `Couldn't load from ${host}.` }),
+    [host],
+  );
+  const ready = useCallback(() => setState((s) => (s === "loading" ? "ready" : s)), []);
   if (!kind) return null;
 
   if (kind === "dash") {
-    return <Fallback>DASH streams (.mpd) can't play here yet. Copy the URL into a player like VLC.</Fallback>;
+    return <Fallback entry={entry}>DASH streams (.mpd) can't play here yet. Copy the address into a player like VLC.</Fallback>;
   }
-  if (failed) {
-    return (
-      <Fallback>
-        This host doesn't allow its {kind === "image" ? "image" : "media"} to load on other sites. Try
-        opening it in a new tab.
-      </Fallback>
-    );
-  }
+  if (state.error) return <Fallback entry={entry}>{state.error}</Fallback>;
 
   const frame = "w-full rounded-md border border-border bg-black";
   return (
-    <div className="rounded-md overflow-hidden">
-      {kind === "image" && (
-        <div className="checker rounded-md border border-border flex items-center justify-center p-3 min-h-32">
-          <img
-            src={entry.url}
-            alt=""
-            referrerPolicy="no-referrer"
-            onError={() => setFailed(true)}
-            className="max-h-80 max-w-full object-contain"
-          />
+    <div className="space-y-2">
+      {state === "loading" && (
+        <div role="status" className="flex items-center gap-2 text-xs text-muted">
+          <LoaderCircle size={14} aria-hidden className="animate-spin motion-reduce:animate-none" />
+          Loading preview
         </div>
       )}
-      {kind === "video" && (
-        <video src={entry.url} controls playsInline preload="metadata" onError={() => setFailed(true)} className={`${frame} max-h-80`} />
-      )}
-      {kind === "audio" && <audio src={entry.url} controls onError={() => setFailed(true)} className="w-full" />}
-      {kind === "hls" && <HlsVideo url={entry.url} onError={setFailed} className={`${frame} max-h-80`} />}
+      <div className="rounded-md overflow-hidden">
+        {kind === "image" && (
+          <div className="checker rounded-md border border-border flex items-center justify-center p-3 min-h-32">
+            <img
+              src={entry.url}
+              alt=""
+              referrerPolicy="no-referrer"
+              onLoad={ready}
+              onError={() => fail("host")}
+              className="max-h-80 max-w-full object-contain"
+            />
+          </div>
+        )}
+        {kind === "video" && (
+          <video
+            src={entry.url}
+            controls
+            playsInline
+            preload="metadata"
+            onLoadedMetadata={ready}
+            onError={(e) => fail(e.currentTarget.error?.code === 3 || e.currentTarget.error?.code === 4 ? "format" : "host")}
+            className={`${frame} max-h-80`}
+          />
+        )}
+        {kind === "audio" && (
+          <audio
+            src={entry.url}
+            controls
+            onLoadedMetadata={ready}
+            onError={(e) => fail(e.currentTarget.error?.code === 3 || e.currentTarget.error?.code === 4 ? "format" : "host")}
+            className="w-full"
+          />
+        )}
+        {kind === "hls" && <HlsVideo url={entry.url} onReady={ready} onError={fail} className={`${frame} max-h-80`} />}
+      </div>
     </div>
   );
 }
 
-function HlsVideo({ url, onError, className }) {
+function HlsVideo({ url, onReady, onError, className }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -56,9 +86,12 @@ function HlsVideo({ url, onError, className }) {
     let cancelled = false;
     import("hls.js").then(({ default: Hls }) => {
       if (cancelled) return;
-      if (!Hls.isSupported()) return onError(true);
+      if (!Hls.isSupported()) return onError("format");
       hls = new Hls();
-      hls.on(Hls.Events.ERROR, (_event, data) => data.fatal && onError(true));
+      hls.on(Hls.Events.MANIFEST_PARSED, onReady);
+      hls.on(Hls.Events.ERROR, (_event, data) => {
+        if (data.fatal) onError(data.type === Hls.ErrorTypes.MEDIA_ERROR ? "format" : "host");
+      });
       hls.loadSource(url);
       hls.attachMedia(video);
     });
@@ -66,15 +99,29 @@ function HlsVideo({ url, onError, className }) {
       cancelled = true;
       hls?.destroy();
     };
-  }, [url, onError]);
+  }, [url, onReady, onError]);
 
-  return <video ref={ref} controls playsInline className={className} />;
+  return <video ref={ref} controls playsInline onLoadedMetadata={onReady} onError={() => onError("host")} className={className} />;
 }
 
-function Fallback({ children }) {
+function Fallback({ entry, children }) {
+  const { copied, copy } = useCopy();
+  const href = safeHref(entry.url);
+  const btn = "inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5";
   return (
-    <div className="rounded-md border border-dashed border-border px-4 py-6 text-center text-xs text-zinc-500">
-      {children}
+    <div role="status" className="rounded-md border border-border bg-raised px-4 py-4 space-y-3">
+      <p className="text-xs text-muted">{children}</p>
+      <div className="flex flex-wrap gap-2">
+        {href && (
+          <a href={href} target="_blank" rel="noopener noreferrer" className={btn}>
+            <ExternalLink size={13} aria-hidden /> Open in new tab
+          </a>
+        )}
+        <button type="button" onClick={() => copy(entry.url, "fallback")} className={btn}>
+          {copied === "fallback" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
+          {copied === "fallback" ? "Copied" : "Copy address"}
+        </button>
+      </div>
     </div>
   );
 }

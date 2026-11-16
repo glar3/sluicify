@@ -41,14 +41,86 @@ export function hostOf(url) {
 // Only real web links may be opened; anything else (data:, blob:) is shown, not linked.
 export const safeHref = (url) => (/^https?:\/\//i.test(url) ? url : undefined);
 
+// The file a request is for: last path segment, decoded, no query. Root paths
+// show the host, data:/blob: their scheme, a shared redacted segment "name hidden".
+export function nameOf(url) {
+  try {
+    const u = new URL(url);
+    if (u.protocol === "data:" || u.protocol === "blob:") return u.protocol;
+    const seg = u.pathname.split("/").filter(Boolean).pop();
+    if (!seg) return u.hostname;
+    if (seg === ":redacted") return "name hidden";
+    try {
+      return decodeURIComponent(seg);
+    } catch {
+      return seg;
+    }
+  } catch {
+    return url.slice(0, 40);
+  }
+}
+
+// Directory part of a path: "/a/b/c.ts" -> "/a/b/".
+export function dirOf(url) {
+  try {
+    const { pathname } = new URL(url);
+    return pathname.slice(0, pathname.lastIndexOf("/") + 1);
+  } catch {
+    return "";
+  }
+}
+
+const seqOf = (e) => e.seq ?? e.id;
+
 export const SORTS = {
-  order: { label: "Load order", fn: (a, b) => a.id - b.id },
+  order: { label: "Load order", fn: (a, b) => seqOf(a) - seqOf(b) },
   size: { label: "Largest first", fn: (a, b) => (b.size ?? -1) - (a.size ?? -1) },
-  problems: { label: "Problems first", fn: (a, b) => Number(isProblem(b)) - Number(isProblem(a)) || a.id - b.id },
-  host: { label: "By domain", fn: (a, b) => hostOf(a.url).localeCompare(hostOf(b.url)) || a.id - b.id },
+  problems: { label: "Problems first", fn: (a, b) => Number(isProblem(b)) - Number(isProblem(a)) || seqOf(a) - seqOf(b) },
+  host: { label: "By domain", fn: (a, b) => hostOf(a.url).localeCompare(hostOf(b.url)) || seqOf(a) - seqOf(b) },
 };
 
+// Turns the filtered, sorted entries into list rows. Segments that share a
+// host and folder (3 or more) collapse into one group row at the place of
+// their first member; `expanded` is a Set of group keys. Not grouped when the
+// Segments filter is selected or grouping is off.
+export function rowsFor(entries, { groupSegments = false, expanded = new Set(), group } = {}) {
+  const flat = entries.map((entry) => ({ kind: "entry", entry, indent: false }));
+  if (!groupSegments || group === "segment") return flat;
+  const buckets = new Map();
+  for (const e of entries) {
+    if (e.group !== "segment") continue;
+    const key = `${hostOf(e.url)}${dirOf(e.url)}`;
+    buckets.set(key, [...(buckets.get(key) ?? []), e]);
+  }
+  const rows = [];
+  const done = new Set();
+  for (const e of entries) {
+    const key = `${hostOf(e.url)}${dirOf(e.url)}`;
+    const members = e.group === "segment" ? buckets.get(key) : null;
+    if (!members || members.length < 3) {
+      rows.push({ kind: "entry", entry: e, indent: false });
+      continue;
+    }
+    if (done.has(key)) continue;
+    done.add(key);
+    const open = expanded.has(key);
+    rows.push({
+      kind: "group",
+      key,
+      open,
+      members,
+      host: hostOf(e.url),
+      name: key.slice(key.indexOf("/")) || "/",
+      failed: members.filter(isProblem).length,
+      size: members.some((m) => m.size != null) ? members.reduce((n, m) => n + (m.size ?? 0), 0) : null,
+    });
+    if (open) for (const m of members) rows.push({ kind: "entry", entry: m, indent: true });
+  }
+  return rows;
+}
+
 export const DEFAULT_FILTERS = {
+  groupSegments: true,
   group: "all",
   query: "",
   thirdOnly: false,
@@ -118,6 +190,8 @@ export function formatBytes(n) {
 export function previewKind(entry) {
   // Never preview trackers: loading the pixel would report the viewer's visit to them.
   if (entry.tracker) return null;
+  // Playlist chunks (.ts etc.) rarely play alone; the glossary says to play the playlist.
+  if (entry.group === "segment") return null;
   const ct = (entry.contentType ?? "").toLowerCase();
   const path = (() => {
     try {
@@ -147,10 +221,10 @@ export function toCurl(entry) {
 }
 
 export function statusTone(status) {
-  if (status == null) return "text-zinc-500 bg-zinc-500/10";
-  if (status < 300) return "text-emerald-300 bg-emerald-400/10";
-  if (status < 400) return "text-sky-300 bg-sky-400/10";
-  return "text-rose-300 bg-rose-400/10";
+  if (status == null) return "text-muted";
+  if (status < 300) return "text-success";
+  if (status < 400) return "text-muted";
+  return "text-danger";
 }
 
 export function downloadJson(data, filename) {

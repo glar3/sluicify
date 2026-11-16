@@ -2,19 +2,21 @@ import { useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
   ClipboardList,
   Download,
   Globe,
   Keyboard,
-  LayoutGrid,
   Link2,
-  List,
   RotateCw,
   Search,
   Share2,
+  ShieldAlert,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 import { GROUPS, SORTS, formatDate, timeAgo, timeLeft } from "../lib.js";
+import { riskyParts, shareableUrl } from "../redact.js";
 import { GROUP_HELP } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
 import { useStickyBar } from "../hooks/useStickyBar.js";
@@ -48,7 +50,7 @@ function statusLine(data, source, signedIn, now) {
   return [`scanned ${ago}`, ...(signedIn ? [] : ["not saved"])];
 }
 
-export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport }) {
+export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport, sample = false }) {
   const { copied, copy } = useCopy();
   const barRef = useStickyBar();
   const [now, setNow] = useState(() => Date.now());
@@ -60,15 +62,30 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
   const copyOfSomething = source !== "scan" || data.cached || (data.saved && now >= data.freshUntil);
   // Parts of the address were hidden for privacy, so it can't be scanned as-is.
   const redacted = /%5Bredacted%5D|\[redacted\]/.test(data.url ?? "");
+  const icons = (
+    <>
+      {!signedIn && (
+        <IconButton
+          onClick={() => copy(window.location.href, "link")}
+          icon={copied === "link" ? Check : Link2}
+          label={copied === "link" ? "Copied" : "Copy link"}
+        />
+      )}
+      <IconButton onClick={onExport} icon={Download} label="Export JSON" />
+    </>
+  );
   return (
-    <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
-      <div className="min-w-0 pb-2.5">
-        <div className="font-display text-base text-zinc-100 truncate">{host}</div>
-        <div data-tour="result-status" className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
+    <div ref={barRef} className="contents md:flex md:sticky md:top-0 md:z-20 md:flex-wrap md:items-end md:gap-x-6 md:gap-y-2 md:px-8 md:pt-3 md:border-b md:border-border md:bg-desk/90 md:backdrop-blur">
+      <div className="min-w-0 order-[-3] md:order-none px-4 pt-2 pb-1.5 md:p-0 md:pb-2.5">
+        <div className="flex items-center gap-1.5">
+          <div className="min-w-0 flex-1 font-display text-base font-semibold tracking-tight text-ink truncate">{host}</div>
+          <div className="sm:hidden shrink-0 flex gap-1.5">{icons}</div>
+        </div>
+        <div data-tour="result-status" className="font-mono text-[11px] text-muted truncate" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
           {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
       </div>
-      <nav className="flex gap-1 overflow-x-auto -mb-px order-last w-full sm:order-none sm:w-auto" aria-label="Result views">
+      <nav className="flex gap-0.5 sm:gap-1 overflow-x-auto snap-x order-[-1] w-full sticky top-0 z-20 px-4 border-b border-border bg-desk/95 backdrop-blur md:static md:z-auto md:order-none md:w-auto md:p-0 md:border-0 md:bg-transparent md:backdrop-blur-none md:-mb-px" aria-label="Result views">
         {TABS.map(([key, label]) => (
           <button
             key={key}
@@ -76,143 +93,120 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
             data-tour={`tab-${key}`}
             onClick={() => setTab(key)}
             aria-current={tab === key ? "page" : undefined}
-            className={`shrink-0 px-3.5 py-2.5 font-display text-sm font-semibold border-b-2 transition-colors
-              ${tab === key ? "text-zinc-50 border-cyan-200" : "text-zinc-500 border-transparent hover:text-zinc-200"}`}
+            className={`shrink-0 snap-start px-3 sm:px-3.5 h-11 md:h-auto md:py-2.5 font-display text-sm font-semibold border-b-2 transition-colors duration-150
+              ${tab === key ? "text-ink border-accent" : "text-muted border-transparent hover:text-ink"}`}
           >
             {label}
-            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-[11px] text-zinc-500">{tabCounts[key]}</span>}
+            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-[11px] tabular-nums text-faint">{tabCounts[key]}</span>}
           </button>
         ))}
       </nav>
-      <div className="flex gap-1.5 ml-auto pb-2">
-        {redacted ? (
-          <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-8 px-2 text-[11px] text-zinc-500">
-            paste the full address to rescan
+      <div className={`${sample ? "hidden sm:flex" : "flex"} flex-wrap items-center gap-1.5 order-[-2] md:order-none md:ml-auto px-4 pb-2 md:p-0 md:pb-2`}>
+        {sample ? (
+          <span className="text-xs text-muted">Sample report: scan a real page to use these.</span>
+        ) : redacted ? (
+          <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-10 sm:h-8 px-2 text-xs text-muted">
+            Paste the full address to rescan
           </span>
         ) : copyOfSomething ? (
           <button
             type="button"
             onClick={onRescan}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-cyan-200/40 text-xs font-semibold text-cyan-100 hover:bg-cyan-200/10"
+            className="inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-accent text-xs font-semibold text-accent transition-colors duration-150 hover:bg-accent-soft"
           >
             <RotateCw size={13} aria-hidden /> Scan fresh
           </button>
         ) : (
           <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
         )}
-        {onShare && (
+        {!sample && onShare && (
           <button
             type="button"
             data-tour="share-button"
             onClick={onShare}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-md border border-edge text-xs font-semibold text-zinc-200 hover:bg-white/5"
+            className="inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-strong text-xs font-semibold text-ink transition-colors duration-150 hover:bg-wash/5"
           >
             <Share2 size={13} aria-hidden /> Share
           </button>
         )}
-        {!signedIn && (
-          <IconButton
-            onClick={() => copy(window.location.href, "link")}
-            icon={copied === "link" ? Check : Link2}
-            label={copied === "link" ? "Copied" : "Copy link"}
-          />
-        )}
-        <IconButton onClick={onExport} icon={Download} label="Export JSON" />
+        <div className="hidden sm:flex items-center gap-1.5">{icons}</div>
       </div>
     </div>
   );
 }
 
 export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
-  const { group, query, thirdOnly, view, sort, domain, problemsOnly } = filters;
-  const { copied, copy } = useCopy();
+  const { group, query, domain, problemsOnly } = filters;
+  const barRef = useRef(null);
+  // Publish our height so the details panel can stick below this bar (--filter-h).
+  useEffect(() => {
+    const el = barRef.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--filter-h", `${el.offsetHeight}px`);
+    set();
+    const observer = new ResizeObserver(set);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--filter-h");
+    };
+  }, []);
+  const redactable = visible.some((e) => riskyParts(e.url).length > 0);
 
   return (
-    <div className="border-b border-border px-4 py-2 space-y-2">
-      <div className="flex gap-1 overflow-x-auto -mx-1 px-1 pb-0.5" role="group" aria-label="Request type">
-        {GROUPS.map(({ key, label, icon: Icon }) => {
-          const n = counts[key] ?? 0;
-          if (key !== "all" && n === 0) return null;
-          const active = group === key;
-          return (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={active}
-              title={GROUP_HELP[key]}
-              onClick={() => setFilter({ group: key })}
-              className={`shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs transition-colors
-                ${active ? "bg-zinc-100 text-canvas" : "text-zinc-400 hover:text-zinc-100 hover:bg-white/5"}`}
-            >
-              <Icon size={13} aria-hidden />
-              {label}
-              <span className="font-mono text-[10px] tabular-nums text-zinc-500">{n}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="relative flex-1 min-w-48">
-          <span className="sr-only">Filter requests</span>
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" aria-hidden />
-          <input
-            ref={searchRef}
-            value={query}
-            onChange={(e) => setFilter({ query: e.target.value })}
-            placeholder="Filter by URL or type   ( / )"
-            className="w-full h-9 pl-9 pr-8 bg-panel border border-border rounded-md font-mono text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-500"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setFilter({ query: "" })}
-              aria-label="Clear filter"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-zinc-500 hover:text-zinc-200"
-            >
-              <X size={13} />
-            </button>
-          )}
-        </label>
-
-        <label className="shrink-0 inline-flex items-center gap-2 h-9 px-3 rounded-md border border-border text-xs text-zinc-400 cursor-pointer select-none hover:text-zinc-200">
-          <input type="checkbox" checked={thirdOnly} onChange={(e) => setFilter({ thirdOnly: e.target.checked })} className="accent-amber-300" />
-          3rd party
-        </label>
-
-        <label className="shrink-0">
-          <span className="sr-only">Sort</span>
-          <select
-            value={sort}
-            onChange={(e) => setFilter({ sort: e.target.value })}
-            className="h-9 px-2 rounded-md border border-border bg-panel text-xs text-zinc-300 focus:outline-none focus:border-zinc-500"
-          >
-            {Object.entries(SORTS).map(([key, { label }]) => (
-              <option key={key} value={key}>
+    <div ref={barRef} className="md:sticky top-[var(--bar-h,4.5rem)] z-10 border-b border-border bg-desk/95 backdrop-blur px-4 py-2 space-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex gap-px overflow-x-auto max-w-full rounded-md border border-border bg-border" role="group" aria-label="Request type">
+          {GROUPS.map(({ key, label }) => {
+            const n = counts[key] ?? 0;
+            if (key !== "all" && n === 0) return null;
+            const active = group === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={active}
+                title={GROUP_HELP[key]}
+                onClick={() => setFilter({ group: key })}
+                className={`shrink-0 inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 text-xs transition-colors duration-150
+                  ${active ? "bg-accent-soft text-ink font-medium" : "bg-surface text-muted hover:text-ink hover:bg-raised"}`}
+              >
                 {label}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="shrink-0 flex rounded-md border border-border overflow-hidden" role="group" aria-label="View">
-          <ViewButton active={view === "list"} onClick={() => setFilter({ view: "list" })} icon={List} label="List view" />
-          <ViewButton active={view === "grid"} onClick={() => setFilter({ view: "grid" })} icon={LayoutGrid} label="Gallery view (g)" />
+                <span className={`font-mono text-[11px] tabular-nums ${active ? "text-muted" : "text-faint"}`}>{n}</span>
+              </button>
+            );
+          })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => copy(visible.map((e) => e.url).join("\n"), "all")}
-          disabled={!visible.length}
-          title="Copy every URL in the current view, one per line"
-          className="shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-md border border-border text-xs text-zinc-400 hover:text-zinc-100 disabled:opacity-40"
-        >
-          {copied === "all" ? <Check size={13} /> : <ClipboardList size={13} />}
-          {copied === "all" ? "Copied" : `Copy ${visible.length} URLs`}
-        </button>
-
-        <ShortcutsHelp />
+        <div className="flex flex-1 basis-64 min-w-0 items-center gap-2">
+          <label className="relative flex-1 min-w-0">
+            <span className="sr-only">Filter requests</span>
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
+            <input
+              ref={searchRef}
+              value={query}
+              onChange={(e) => setFilter({ query: e.target.value })}
+              placeholder="Filter requests"
+              className="w-full h-10 sm:h-9 pl-9 pr-9 bg-surface border border-strong rounded-lg font-mono text-xs text-ink placeholder:text-faint focus:border-accent"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setFilter({ query: "" })}
+                aria-label="Clear filter"
+                className="absolute right-0 top-1/2 -translate-y-1/2 size-10 sm:size-9 flex items-center justify-center text-muted hover:text-ink"
+              >
+                <X size={13} aria-hidden />
+              </button>
+            )}
+          </label>
+          <ViewMenu filters={filters} setFilter={setFilter} />
+          <CopyMenu visible={visible} redactable={redactable} />
+        </div>
       </div>
+
+      {GROUP_HELP[group] && group !== "all" && <p className="hidden md:block text-xs text-muted">{GROUP_HELP[group]}</p>}
 
       {(domain || problemsOnly) && (
         <div className="flex flex-wrap gap-2">
@@ -232,12 +226,203 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
   );
 }
 
+// One "View" button: 3rd party, group segments, sort, list/gallery and the
+// shortcut list. A disclosure like Copy: items are real checkboxes/radios
+// reachable by Tab or the arrow keys.
+const ITEM = "w-full flex items-center gap-2.5 h-10 sm:h-8 px-2.5 rounded-sm text-left text-xs text-ink cursor-pointer select-none hover:bg-wash/5";
+const MENU_LABEL = "px-2.5 pt-2 pb-1 font-mono text-[11px] uppercase tracking-wider text-faint";
+const INPUT = "size-4 accent-[rgb(var(--c-accent))]";
+
+function ViewMenu({ filters, setFilter }) {
+  const { thirdOnly, view, sort, groupSegments } = filters;
+  const [open, setOpen] = useState(false);
+  const [keys, setKeys] = useState(false);
+  const wrap = useRef(null);
+  const trigger = useRef(null);
+  const changed = (thirdOnly ? 1 : 0) + (groupSegments === false ? 1 : 0) + (view !== "list" ? 1 : 0) + (sort !== "order" ? 1 : 0);
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "?" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+        setOpen((o) => !o);
+        setKeys(true);
+      }
+    };
+    const onDown = (e) => wrap.current && !wrap.current.contains(e.target) && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, []);
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape" && open) {
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    } else if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const items = [...wrap.current.querySelectorAll("[data-menu-item]")];
+      const i = items.indexOf(document.activeElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    } else if (!open && e.key === "ArrowDown" && e.target === trigger.current) {
+      e.preventDefault();
+      setOpen(true);
+    }
+  };
+
+  const radio = (name, value, current, label, patch) => (
+    <label key={value} className={ITEM}>
+      <input type="radio" name={name} data-menu-item checked={current === value} onChange={() => setFilter(patch)} className={INPUT} />
+      {label}
+    </label>
+  );
+
+  return (
+    <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
+      <button ref={trigger} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true" className={COPY_BTN}>
+        <SlidersHorizontal size={13} aria-hidden />
+        View
+        {changed > 0 && (
+          <span className="font-mono text-[11px] tabular-nums text-accent">
+            <span aria-hidden>· </span>
+            {changed}
+            <span className="sr-only"> changed</span>
+          </span>
+        )}
+        <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-20 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 float-layer">
+          <label className={ITEM}>
+            <input type="checkbox" data-menu-item checked={thirdOnly} onChange={(e) => setFilter({ thirdOnly: e.target.checked })} className={INPUT} />
+            3rd party only
+          </label>
+          {groupSegments !== undefined && (
+            <label className={ITEM}>
+              <input type="checkbox" data-menu-item checked={groupSegments} onChange={(e) => setFilter({ groupSegments: e.target.checked })} className={INPUT} />
+              Group segments
+            </label>
+          )}
+          <div role="group" aria-label="Sort">
+            <div className={MENU_LABEL} aria-hidden>Sort</div>
+            {Object.entries(SORTS).map(([key, { label }]) => radio("sluice-sort", key, sort, label, { sort: key }))}
+          </div>
+          <div role="group" aria-label="Layout">
+            <div className={MENU_LABEL} aria-hidden>Layout</div>
+            {radio("sluice-view", "list", view, "List", { view: "list" })}
+            {radio("sluice-view", "grid", view, <>Gallery <kbd className="key-cap">g</kbd></>, { view: "grid" })}
+          </div>
+          <div className="mt-1 pt-1 border-t border-border hidden sm:block">
+            <button type="button" data-menu-item aria-expanded={keys} onClick={() => setKeys((k) => !k)} className={ITEM}>
+              <Keyboard size={13} aria-hidden className="shrink-0" />
+              Keyboard shortcuts
+            </button>
+            {keys && (
+              <dl className="space-y-1.5 px-2.5 pb-2 pt-1">
+                {SHORTCUTS.map(([k, what]) => (
+                  <div key={k} className="flex justify-between gap-3 text-xs">
+                    <dt className="font-mono text-accent whitespace-pre">{k}</dt>
+                    <dd className="text-muted text-right">{what}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// One "Copy" button that opens a short menu: every URL in the view, or the
+// redacted version. A disclosure, not a role=menu: items are plain buttons
+// reachable by Tab or the arrow keys.
+function CopyMenu({ visible, redactable }) {
+  const { copied, copy } = useCopy();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef(null);
+  const trigger = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => wrap.current && !wrap.current.contains(e.target) && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const onKeyDown = (e) => {
+    if (e.key === "Escape" && open) {
+      e.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus();
+    } else if (open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+      e.preventDefault();
+      const items = [...wrap.current.querySelectorAll("[data-copy-item]")];
+      const i = items.indexOf(document.activeElement);
+      items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    } else if (!open && e.key === "ArrowDown" && e.target === trigger.current) {
+      e.preventDefault();
+      setOpen(true);
+    }
+  };
+
+  const item = (key, icon, label, hint, text) => {
+    const Icon = copied === key ? Check : icon;
+    return (
+      <button
+        key={key}
+        type="button"
+        data-copy-item
+        title={hint}
+        onClick={() => copy(text(), key)}
+        className="w-full flex items-center gap-2 h-10 sm:h-8 px-2.5 rounded-sm text-left text-xs text-ink hover:bg-wash/5"
+      >
+        <Icon size={13} aria-hidden className="shrink-0" />
+        {copied === key ? "Copied" : label}
+      </button>
+    );
+  };
+
+  return (
+    <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
+      <button
+        ref={trigger}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="true"
+        disabled={!visible.length}
+        className={COPY_BTN}
+      >
+        <ClipboardList size={13} aria-hidden />
+        Copy
+        <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full mt-1 z-20 w-60 rounded-xl border border-border bg-surface p-1 float-layer">
+          {item("all", ClipboardList, `Copy ${visible.length} URLs`, "Copy every URL in the current view, one per line", () => visible.map((e) => e.url).join("\n"))}
+          {redactable &&
+            item("all-redacted", ShieldAlert, "Copy redacted", "Copy every URL without queries or key-like parts. Full addresses may carry identifiers.", () =>
+              visible.map((e) => shareableUrl(e.url) ?? e.url).join("\n"),
+            )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const COPY_BTN =
+  "shrink-0 inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5 disabled:opacity-40";
+
 function Chip({ icon: Icon, onClear, children }) {
   return (
-    <span className="inline-flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-md bg-cyan-300/10 text-cyan-100 text-xs">
-      <Icon size={12} aria-hidden /> {children}
-      <button type="button" onClick={onClear} aria-label="Remove filter" className="p-1 rounded hover:bg-white/10">
-        <X size={12} />
+    <span className="inline-flex items-center gap-1.5 h-8 pl-2.5 pr-1 rounded-md bg-accent-soft text-ink text-xs">
+      <Icon size={12} aria-hidden className="text-accent" /> {children}
+      <button type="button" onClick={onClear} aria-label="Remove filter" className="size-7 flex items-center justify-center rounded-sm hover:bg-wash/10">
+        <X size={12} aria-hidden />
       </button>
     </span>
   );
@@ -253,75 +438,13 @@ const SHORTCUTS = [
   ["?", "Show this help"],
 ];
 
-function ShortcutsHelp() {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "?" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setOpen((o) => !o);
-      if (e.key === "Escape") setOpen(false);
-    };
-    const onClick = (e) => ref.current && !ref.current.contains(e.target) && setOpen(false);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("mousedown", onClick);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("mousedown", onClick);
-    };
-  }, []);
-
-  return (
-    <div ref={ref} className="relative shrink-0 hidden sm:block">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-label="Keyboard shortcuts (?)"
-        title="Keyboard shortcuts (?)"
-        className="h-9 w-9 flex items-center justify-center rounded-md border border-border text-zinc-500 hover:text-zinc-200"
-      >
-        <Keyboard size={15} />
-      </button>
-      {open && (
-        <div className="absolute right-0 top-11 z-20 w-64 rounded-md border border-border bg-panel p-3 shadow-xl">
-          <div className="text-xs text-zinc-300 mb-2">Keyboard shortcuts</div>
-          <dl className="space-y-1.5">
-            {SHORTCUTS.map(([keys, what]) => (
-              <div key={keys} className="flex justify-between gap-3 text-[11px]">
-                <dt className="font-mono text-cyan-200/90 whitespace-pre">{keys}</dt>
-                <dd className="text-zinc-400 text-right">{what}</dd>
-              </div>
-            ))}
-          </dl>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function ViewButton({ active, onClick, icon: Icon, label }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={active}
-      title={label}
-      className={`h-9 w-9 flex items-center justify-center ${active ? "bg-white/10 text-zinc-100" : "text-zinc-500 hover:text-zinc-200"}`}
-    >
-      <Icon size={15} />
-    </button>
-  );
-}
-
 function IconButton({ onClick, icon: Icon, label, className = "" }) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={label}
-      className={`inline-flex items-center justify-center size-8 rounded-md border border-edge text-zinc-300 hover:bg-white/5 hover:text-zinc-100 ${className}`}
+      className={`inline-flex items-center justify-center size-10 sm:size-8 rounded-md border border-strong text-ink transition-colors duration-150 hover:bg-wash/5 ${className}`}
     >
       <Icon size={14} aria-hidden />
       <span className="sr-only">{label}</span>

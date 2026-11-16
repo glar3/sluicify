@@ -1,84 +1,206 @@
-import { useEffect, useRef, useState } from "react";
-import { AudioLines, Film, ImageOff, Play, Radio } from "lucide-react";
-import { GROUP_BY_KEY, formatBytes, isProblem, previewKind, statusTone } from "../lib.js";
+import { memo, useEffect, useRef, useState } from "react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, AudioLines, Ban, Check, ChevronDown, ChevronRight, CircleSlash, Film, ImageOff, Play, Radio } from "lucide-react";
+import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, plural, previewKind, rowsFor } from "../lib.js";
 import { explainStatus } from "../glossary.js";
 
-function splitUrl(url) {
-  try {
-    const u = new URL(url);
-    return { host: u.host, rest: u.pathname + u.search };
-  } catch {
-    return { host: "", rest: url };
+// Status as words, a glyph and a semantic colour (never colour alone).
+function statusParts(entry) {
+  if (entry.blocked) return { label: "blocked", Icon: Ban, tone: "text-danger" };
+  if (entry.status == null) {
+    if (!entry.error) return { label: "no response", Icon: CircleSlash, tone: "text-muted" };
+    return isProblem(entry)
+      ? { label: "failed", Icon: AlertTriangle, tone: "text-danger" }
+      : { label: "cancelled", Icon: CircleSlash, tone: "text-muted" };
   }
+  if (entry.status >= 400) return { label: String(entry.status), Icon: AlertTriangle, tone: "text-danger" };
+  if (entry.status >= 300) return { label: String(entry.status), Icon: ArrowRight, tone: "text-muted" };
+  return { label: String(entry.status), Icon: Check, tone: "text-success" };
 }
 
-export function RequestList({ entries, activeId, onSelect }) {
+export function StatusLabel({ entry }) {
+  const { label, Icon, tone } = statusParts(entry);
   return (
-    <ul className="divide-y divide-border/60">
-      {entries.map((entry) => (
-        <Row key={entry.id} entry={entry} active={entry.id === activeId} onSelect={onSelect} />
-      ))}
-    </ul>
+    <span title={explainStatus(entry)} className={`inline-flex items-center gap-1.5 font-mono text-[13px] tabular-nums ${tone}`}>
+      <Icon size={13} aria-hidden className="shrink-0" />
+      {label}
+    </span>
   );
 }
 
-function Row({ entry, active, onSelect }) {
+const sizeText = (entry) => (entry.size == null ? "unavailable" : formatBytes(entry.size));
+
+// Same column geometry for the table and its skeleton.
+function Cols() {
+  return (
+    <colgroup>
+      <col />
+      <col className="hidden md:table-column w-[24%]" />
+      <col className="hidden md:table-column w-28" />
+      <col className="w-28 md:w-32" />
+      <col className="hidden md:table-column w-24" />
+    </colgroup>
+  );
+}
+
+const TH = "h-9 px-3 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-faint bg-raised border-b border-border";
+
+function Head() {
+  return (
+    <thead>
+      <tr>
+        <th scope="col" className={`${TH} pl-4`}>Name</th>
+        <th scope="col" className={`${TH} hidden md:table-cell`}>Domain</th>
+        <th scope="col" className={`${TH} hidden md:table-cell`}>Type</th>
+        <th scope="col" className={TH}>Status</th>
+        <th scope="col" className={`${TH} hidden md:table-cell text-right pr-4`}>Size</th>
+      </tr>
+    </thead>
+  );
+}
+
+export function RequestList({ entries, activeId, onSelect, groupSegments = false, group }) {
+  const [expanded, setExpanded] = useState(() => new Set());
+  const rows = rowsFor(entries, { groupSegments, expanded, group });
+  const toggle = (key) =>
+    setExpanded((s) => {
+      const next = new Set(s);
+      if (!next.delete(key)) next.add(key);
+      return next;
+    });
+
+  return (
+    <table className="w-full table-fixed border-collapse bg-surface">
+      <caption className="sr-only">Requests the page made</caption>
+      <Cols />
+      <Head />
+      <tbody>
+        {rows.map((r) =>
+          r.kind === "group" ? (
+            <GroupRow key={`g:${r.key}`} row={r} onToggle={() => toggle(r.key)} />
+          ) : (
+            <Row key={r.entry.id} entry={r.entry} indent={r.indent} active={r.entry.id === activeId} onSelect={onSelect} />
+          ),
+        )}
+      </tbody>
+    </table>
+  );
+}
+
+const CELL = "px-3 border-b border-border/60 align-middle";
+const ROW = "h-11 cursor-pointer transition-colors duration-150 hover:bg-wash/5";
+
+const Row = memo(function Row({ entry, active, indent, onSelect }) {
   const ref = useRef(null);
   useEffect(() => {
     if (active) ref.current?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const Icon = GROUP_BY_KEY[entry.group]?.icon;
-  const { host, rest } = splitUrl(entry.url);
+  const group = GROUP_BY_KEY[entry.group];
+  const Icon = group?.icon;
+  const host = hostOf(entry.url);
+  const select = () => onSelect(entry.id);
 
   return (
-    <li ref={ref}>
-      <button
-        type="button"
-        onClick={() => onSelect(entry.id)}
-        aria-current={active || undefined}
-        className={`w-full text-left flex items-center gap-3 px-4 py-2 border-l-2 transition-colors
-          ${active ? "bg-white/[0.04] border-cyan-300" : "border-transparent hover:bg-white/[0.02]"}`}
-      >
-        {Icon && <Icon size={14} className="shrink-0 text-zinc-500" aria-hidden />}
-        <span
-          title={explainStatus(entry)}
-          className={`shrink-0 w-14 text-center font-mono text-[10px] py-0.5 rounded ${
-            entry.blocked || (entry.status == null && isProblem(entry)) ? "text-rose-300 bg-rose-400/10" : statusTone(entry.status)
-          }`}
+    <tr ref={ref} onClick={select} className={`${ROW} ${active ? "bg-accent-soft hover:bg-accent-soft" : ""}`}>
+      <td className={`${CELL} pl-4 ${indent ? "pl-9" : ""} ${active ? "shadow-[inset_2px_0_0_rgb(var(--c-accent))]" : ""}`}>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            select();
+          }}
+          aria-current={active || undefined}
+          className="block w-full min-w-0 text-left rounded-sm"
         >
-          {entry.blocked ? "blocked" : entry.status ?? (entry.error ? (isProblem(entry) ? "failed" : "cancel") : "—")}
-        </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-xs">
-          <span className={active ? "text-zinc-100" : "text-zinc-300"}>{host}</span>
-          <span className="text-zinc-500">{rest}</span>
-        </span>
-        {entry.tracker && (
-          <span
-            title={entry.trackerCategory ? `${entry.tracker} · ${entry.trackerCategory}` : entry.tracker}
-            className="shrink-0 hidden md:inline text-[10px] text-amber-200/80 bg-amber-400/10 rounded px-1.5 py-0.5 max-w-36 truncate"
-          >
-            {entry.tracker}
+          <span className="block truncate font-mono text-sm font-medium text-ink">{nameOf(entry.url)}</span>
+          <span className="block truncate font-mono text-xs text-muted md:hidden">
+            {host}
+            {entry.thirdParty && <span className="sr-only"> (third party)</span>}
+            {" · "}
+            {sizeText(entry)}
           </span>
+        </button>
+      </td>
+      <td className={`${CELL} hidden md:table-cell`}>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="truncate font-mono text-xs text-muted" title={host}>
+            {host || "unavailable"}
+          </span>
+          {entry.thirdParty && (
+            <span title="Third party: a different domain from the page you scanned" className="shrink-0 inline-flex items-center gap-0.5 text-[11px] text-muted">
+              <ArrowUpRight size={11} aria-hidden />
+              <span className="sr-only">third party</span>
+              <span aria-hidden className="hidden xl:inline">3rd party</span>
+            </span>
+          )}
+        </div>
+        {entry.tracker && (
+          <div className="truncate text-xs text-muted" title={entry.trackerCategory ? `${entry.tracker} · ${entry.trackerCategory}` : entry.tracker}>
+            {entry.tracker}
+          </div>
         )}
-        {previewKind(entry) && previewKind(entry) !== "dash" && (
-          <Play size={11} className="shrink-0 text-cyan-300/80" aria-label="Can preview" />
-        )}
-        {entry.thirdParty && (
-          <span className="shrink-0 size-1.5 rounded-full bg-amber-300/70" title="Third party: a different domain from the page you scanned" />
-        )}
-        <span className="shrink-0 w-14 text-right font-mono text-[10px] text-zinc-600 tabular-nums hidden sm:block">
-          {entry.size == null ? "" : formatBytes(entry.size)}
+      </td>
+      <td className={`${CELL} hidden md:table-cell`}>
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+          {Icon && <Icon size={13} aria-hidden className="shrink-0" />}
+          {group?.label ?? entry.group}
+          {previewKind(entry) && previewKind(entry) !== "dash" && <Play size={10} className="text-accent" aria-label="Can preview" />}
         </span>
-      </button>
-    </li>
+      </td>
+      <td className={CELL}>
+        <StatusLabel entry={entry} />
+      </td>
+      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-xs tabular-nums ${"text-muted"}`}>
+        {sizeText(entry)}
+      </td>
+    </tr>
+  );
+});
+
+function GroupRow({ row, onToggle }) {
+  const { Icon: StatusIcon, tone } = row.failed ? statusParts({ status: 500 }) : statusParts({ status: 200 });
+  const Chevron = row.open ? ChevronDown : ChevronRight;
+  const count = plural(row.members.length, "segment");
+  const SegIcon = GROUP_BY_KEY.segment.icon;
+  return (
+    <tr onClick={onToggle} className={ROW}>
+      <td className={`${CELL} pl-4`}>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-expanded={row.open} className="flex w-full min-w-0 items-center gap-2 text-left rounded-sm">
+          <Chevron size={14} aria-hidden className="shrink-0 text-muted" />
+          <span className="min-w-0">
+            <span className="block truncate font-mono text-sm font-medium text-ink">{row.name}</span>
+            <span className="block truncate font-mono text-xs text-muted">
+              {count}
+              <span className="md:hidden"> · {row.host}</span>
+            </span>
+          </span>
+        </button>
+      </td>
+      <td className={`${CELL} hidden md:table-cell`}>
+        <span className="block truncate font-mono text-xs text-muted">{row.host}</span>
+      </td>
+      <td className={`${CELL} hidden md:table-cell`}>
+        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+          <SegIcon size={13} aria-hidden /> Segments
+        </span>
+      </td>
+      <td className={CELL}>
+        <span className={`inline-flex items-center gap-1.5 font-mono text-[13px] ${tone}`}>
+          <StatusIcon size={13} aria-hidden />
+          {row.failed ? `${row.failed} failed` : "ok"}
+        </span>
+      </td>
+      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-xs tabular-nums ${"text-muted"}`}>
+        {row.size == null ? "unavailable" : formatBytes(row.size)}
+      </td>
+    </tr>
   );
 }
 
 export function Gallery({ entries, activeId, onSelect }) {
   const items = entries.filter((e) => previewKind(e));
   if (items.length === 0) {
-    return <div className="p-10 text-center text-sm text-zinc-600">Nothing previewable in this view.</div>;
+    return <div className="p-10 text-center text-sm text-faint">Nothing previewable in this view.</div>;
   }
   return (
     <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3 p-4">
@@ -95,14 +217,14 @@ function Tile({ entry, active, onSelect }) {
   const [broken, setBroken] = useState(false);
   const kind = previewKind(entry);
   const Icon = MEDIA_ICONS[kind];
-  const name = splitUrl(entry.url).rest.split("/").pop()?.split("?")[0] || splitUrl(entry.url).host;
 
   return (
     <button
       type="button"
       onClick={() => onSelect(entry.id)}
-      className={`group text-left rounded-md border overflow-hidden bg-panel transition-colors
-        ${active ? "border-cyan-300" : "border-border hover:border-zinc-600"}`}
+      aria-current={active || undefined}
+      className={`group text-left rounded-md border overflow-hidden bg-surface transition-colors duration-150
+        ${active ? "border-accent bg-accent-soft" : "border-border hover:bg-wash/5"}`}
     >
       <div className="checker aspect-square flex items-center justify-center overflow-hidden">
         {kind === "image" && !broken ? (
@@ -115,15 +237,15 @@ function Tile({ entry, active, onSelect }) {
             className="max-w-full max-h-full object-contain"
           />
         ) : kind === "image" ? (
-          <ImageOff size={22} className="text-zinc-600" />
+          <ImageOff size={22} className="text-faint" aria-label="Image did not load" />
         ) : (
-          <div className="flex flex-col items-center gap-1 text-cyan-200/80">
-            <Icon size={26} />
-            <span className="font-mono text-[10px] uppercase">{kind}</span>
+          <div className="flex flex-col items-center gap-1 text-muted">
+            <Icon size={26} aria-hidden />
+            <span className="font-mono text-[11px] uppercase">{kind}</span>
           </div>
         )}
       </div>
-      <div className="px-2 py-1.5 font-mono text-[10px] text-zinc-400 truncate">{name}</div>
+      <div className="px-2 py-1.5 font-mono text-xs font-medium text-ink truncate">{nameOf(entry.url)}</div>
     </button>
   );
 }
