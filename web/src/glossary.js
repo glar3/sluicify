@@ -132,7 +132,7 @@ export const HEADER_HELP = {
 
 const PARAM_HELP = {
   utm_source: "Marketing tag: where the visitor came from",
-  utm_medium: "Marketing tag: the channel (email, ads…)",
+  utm_medium: "Marketing tag: the channel, like email or ads",
   utm_campaign: "Marketing tag: the campaign name",
   utm_term: "Marketing tag: the search keyword",
   utm_content: "Marketing tag: which ad or link",

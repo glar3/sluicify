@@ -191,7 +191,7 @@ function SharesPage() {
                     )}
                     <button
                       type="button"
-                      onClick={act(() => (window.confirm("Delete this link? Anyone opening it will see “not found”.") ? api.deleteShare(s.id) : Promise.resolve()))}
+                      onClick={act(() => (window.confirm("Delete this link? Anyone opening it will see \"not found\".") ? api.deleteShare(s.id) : Promise.resolve()))}
                       className={danger}
                       aria-label="Delete link"
                     >
