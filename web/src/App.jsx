@@ -15,6 +15,9 @@ import { Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import { AccountMenu } from "./components/AccountMenu.jsx";
+import { ThemeToggle } from "./components/ThemeToggle.jsx";
+import * as Dialog from "@radix-ui/react-dialog";
+import { useMediaQuery } from "./hooks/useMediaQuery.js";
 import { ACCOUNT_PAGES, AccountShell } from "./components/AccountPages.jsx";
 import { ShareDialog } from "./components/ShareDialog.jsx";
 import { SharedView } from "./components/SharedView.jsx";
@@ -58,7 +61,7 @@ export default function App() {
     document.documentElement.dataset.motion = reduceMotion;
     document.documentElement.dataset.density = density;
   }, [reduceMotion, density]);
-  if (PATH === "/s") return <Shell me={me}>{() => <SharedView />}</Shell>;
+  if (PATH === "/s") return <Shell me={me} shared>{() => <SharedView />}</Shell>;
   if (PATH === "/settings" || PATH.startsWith("/settings/")) {
     return <Shell me={me}>{() => <SettingsPage me={me} tab={PATH.split("/")[2]} reload={reload} />}</Shell>;
   }
@@ -67,10 +70,10 @@ export default function App() {
 }
 
 // Header and page frame shared by every view.
-function Shell({ me, busy = false, form, children }) {
+function Shell({ me, busy = false, form, shared = false, children }) {
   return (
-    <div className="min-h-dvh flex flex-col text-zinc-100 font-body">
-      <header className="relative z-30 shrink-0 h-16 flex items-center gap-3 sm:gap-4 px-4 sm:px-8 border-b border-edge bg-desk/80 backdrop-blur">
+    <div className="min-h-dvh flex flex-col text-ink font-body">
+      <header className="relative z-30 shrink-0 h-16 flex items-center gap-3 sm:gap-4 px-4 sm:px-8 border-b border-border bg-desk/80 backdrop-blur">
         <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
           <Logo busy={busy} className="size-8" />
           <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
@@ -80,15 +83,16 @@ function Shell({ me, busy = false, form, children }) {
             {form}
           </div>
         )}
-        <nav className={`gap-4 text-sm text-zinc-500 shrink-0 ${form ? "hidden lg:flex" : "flex ml-auto"}`} aria-label="About Sluicify">
-          <a href="/about" className="hover:text-zinc-200">
+        <nav className={`gap-4 text-sm text-muted shrink-0 ${form ? "hidden lg:flex" : "flex ml-auto"}`} aria-label="About Sluicify">
+          <a href="/about" className="hover:text-ink">
             About
           </a>
-          <a href="/privacy" className="hover:text-zinc-200">
+          <a href="/privacy" className="hover:text-ink">
             Privacy
           </a>
         </nav>
-        <AccountMenu me={me} />
+        <ThemeToggle />
+        {!shared && <AccountMenu me={me} />}
       </header>
       <main className="flex-1 flex flex-col overflow-x-clip">{children()}</main>
     </div>
@@ -123,6 +127,14 @@ function Scanner({ me, reload }) {
     return !infoPath && (q.has("url") || q.has("scan"));
   });
 
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  // The phone dialog has no trigger, so remember the row that opened it and hand focus back on close.
+  const returnFocusRef = useRef(null);
+  const sheetRef = useRef(null);
+  function selectRequest(id) {
+    if (activeId == null) returnFocusRef.current = document.activeElement;
+    setActiveId(id);
+  }
   const urlRef = useRef(null);
   const searchRef = useRef(null);
 
@@ -248,9 +260,13 @@ function Scanner({ me, reload }) {
     if (step.id === "detail" || step.id === "requests") window.scrollTo({ top: 0 });
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   }
+  // The tour ends where it stands: the sample stays open so nothing is lost.
   function endTour() {
     setTouring(false);
-    window.location.assign("/"); // leave the sample behind
+    setTab("verdict");
+    setActiveId(null);
+    window.scrollTo({ top: 0 });
+    if (window.location.search) window.history.replaceState(null, "", "/");
   }
 
   // The account's recent scans for the start page.
@@ -319,6 +335,8 @@ function Scanner({ me, reload }) {
     function onKey(e) {
       if (prefs.shortcuts === false && e.key !== "Escape") return; // turned off in settings
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
+      // Dialogs and menus own their keys (Esc, arrows, letters).
+      if (e.target.closest?.('[role="dialog"],[role="menu"],[role="listbox"]')) return;
       if (e.key === "Escape") {
         if (typing) e.target.blur();
         else setActiveId(null);
@@ -336,6 +354,8 @@ function Scanner({ me, reload }) {
       } else if (e.key === "o" && active && safeHref(active.url)) {
         window.open(active.url, "_blank", "noopener,noreferrer");
       } else if (["ArrowDown", "ArrowUp", "j", "k"].includes(e.key) && (tab === "requests" || tab === "media") && listed.length) {
+        // Arrows only drive the list when focus is in it (or nowhere); otherwise the page scrolls as usual.
+        if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !(e.target === document.body || e.target.closest?.('[aria-label="Requests"],[aria-label="Media"],[data-tour="detail-panel"]'))) return;
         e.preventDefault();
         const i = listed.findIndex((v) => v.id === activeId);
         const step = e.key === "ArrowDown" || e.key === "j" ? 1 : -1;
@@ -403,14 +423,14 @@ function Scanner({ me, reload }) {
           <div className="flex-1 grid place-items-center p-6">
             <Window title={`curious → ${host || "?"}`} className="w-full max-w-md" bodyClassName="p-6 text-center">
               <div className="font-display text-xl">That didn&apos;t work.</div>
-              <div role="alert" className="mt-2 text-sm text-zinc-400">
+              <div role="alert" className="mt-2 text-sm text-muted">
                 {error}
               </div>
               {target && (
                 <button
                   type="button"
                   onClick={() => scan(target)}
-                  className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-edge text-sm text-zinc-200 hover:bg-white/5"
+                  className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-border text-sm text-ink hover:bg-wash/5"
                 >
                   <RotateCw size={14} /> Try again
                 </button>
@@ -434,9 +454,14 @@ function Scanner({ me, reload }) {
         {!infoPath && status === "success" && data && (
           <>
             {data.sample && (
-              <h2 data-tour="sample-badge" className="px-4 sm:px-8 pt-4 font-display text-base font-semibold text-amber-100">
-                Sample scan of a made-up site
-              </h2>
+              <div className="px-4 sm:px-8 pt-2 sm:pt-4 flex items-center justify-between sm:justify-start gap-x-4 gap-y-2">
+                <p data-tour="sample-badge" className="min-w-0 truncate font-display text-sm sm:text-base font-semibold text-ink">
+                  Sample scan of a made-up site
+                </p>
+                <a href="/" onClick={() => saveUi(null)} className="btn-secondary h-8 shrink-0 text-xs">
+                  Scan your own
+                </a>
+              </div>
             )}
             <ResultBar
               data={data}
@@ -449,6 +474,7 @@ function Scanner({ me, reload }) {
               tabCounts={tabCounts}
               source={source}
               signedIn={Boolean(user)}
+              sample={Boolean(data.sample)}
               onRescan={data.sample ? () => {} : () => scan(data.url ?? target, { rescan: true })}
               onShare={data.sample ? () => {} : user && data.saved && source !== "offline" ? () => setSharing(true) : null}
               onExport={() =>
@@ -485,40 +511,89 @@ function Scanner({ me, reload }) {
                 <div className="flex-1 flex lg:items-start">
                   <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
                     {listed.length === 0 ? (
-                      <div className="p-10 text-center text-sm text-zinc-500 space-y-3">
+                      <div className="p-10 text-center text-sm text-muted space-y-3">
                         <div>{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
                         {tab === "requests" && (
                           <button
                             type="button"
                             onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
-                            className="h-8 px-3 rounded-md border border-edge text-xs text-zinc-300 hover:bg-white/5"
+                            className="h-8 px-3 rounded-md border border-border text-xs text-muted hover:bg-wash/5"
                           >
                             Clear filters
                           </button>
                         )}
                       </div>
                     ) : tab === "media" || filters.view === "grid" ? (
-                      <Gallery entries={listed} activeId={activeId} onSelect={setActiveId} />
+                      <Gallery entries={listed} activeId={activeId} onSelect={selectRequest} />
                     ) : (
-                      <RequestList entries={listed} activeId={activeId} onSelect={setActiveId} />
+                      <RequestList entries={listed} activeId={activeId} onSelect={selectRequest} groupSegments={filters.groupSegments ?? true} group={filters.group} />
                     )}
                   </section>
 
                   <aside
                     data-tour="detail-panel"
                     aria-label="Request details"
-                    className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
-                      lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-edge lg:bg-win/60`}
+                    className={`hidden bg-desk overflow-y-auto p-5
+                      lg:sticky lg:top-[calc(var(--bar-h,4.5rem)+var(--filter-h,0px))] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem)-var(--filter-h,0px))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface`}
                   >
-                    {active ? (
+                    {active && desktop ? (
                       <RequestDetail entry={active} onClose={() => setActiveId(null)} />
                     ) : (
-                      <div className="h-full flex flex-col items-center justify-center gap-2 text-zinc-500 text-sm">
+                      <div className="h-full flex flex-col items-center justify-center gap-2 text-muted text-sm">
                         <MousePointerClick size={18} />
                         Pick one to look closer
                       </div>
                     )}
                   </aside>
+                  {/* Below lg the details open as a bottom sheet (a real dialog): focus moves in, is trapped, and returns to the row. */}
+                  {active && !desktop && (
+                    <Dialog.Root open modal={!touring} onOpenChange={(o) => !o && setActiveId(null)}>
+                      <Dialog.Portal>
+                        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/60" />
+                        <Dialog.Content
+                          ref={sheetRef}
+                          aria-labelledby="request-detail-title"
+                          aria-describedby={undefined}
+                          data-tour="detail-panel"
+                          onCloseAutoFocus={(e) => {
+                            e.preventDefault();
+                            returnFocusRef.current?.focus?.();
+                          }}
+                          className={`float-layer fixed inset-x-0 z-50 flex flex-col border border-border bg-surface focus:outline-none
+                            ${touring ? "top-0 max-h-[52dvh] rounded-b-xl" : "bottom-0 max-h-[88dvh] rounded-t-xl border-b-0"}`}
+                        >
+                          {/* Drag handle: pull down 90px or more to close (Esc and the close button work too). */}
+                          <div
+                            aria-hidden="true"
+                            onPointerDown={(e) => {
+                              const start = e.clientY;
+                              const el = sheetRef.current;
+                              e.currentTarget.setPointerCapture(e.pointerId);
+                              const move = (ev) => {
+                                if (el) el.style.transform = `translateY(${Math.max(0, ev.clientY - start)}px)`;
+                              };
+                              const up = (ev) => {
+                                e.currentTarget.removeEventListener("pointermove", move);
+                                e.currentTarget.removeEventListener("pointerup", up);
+                                e.currentTarget.removeEventListener("pointercancel", up);
+                                if (el) el.style.transform = "";
+                                if (ev.type === "pointerup" && ev.clientY - start > 90) setActiveId(null);
+                              };
+                              e.currentTarget.addEventListener("pointermove", move);
+                              e.currentTarget.addEventListener("pointerup", up);
+                              e.currentTarget.addEventListener("pointercancel", up);
+                            }}
+                            className={`${touring ? "hidden" : "flex"} h-6 shrink-0 cursor-grab touch-none items-center justify-center`}
+                          >
+                            <span className="h-1 w-9 rounded-sm bg-strong" />
+                          </div>
+                          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
+                            <RequestDetail entry={active} onClose={() => setActiveId(null)} titleId="request-detail-title" />
+                          </div>
+                        </Dialog.Content>
+                      </Dialog.Portal>
+                    </Dialog.Root>
+                  )}
                 </div>
               </>
             )}
