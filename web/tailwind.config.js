@@ -1,25 +1,57 @@
 /** @type {import('tailwindcss').Config} */
+// Every colour points at a CSS variable in src/theme.css, so the whole UI follows
+// the light/dark theme. Semantic names (ink, muted, faint, surface, raised, border,
+// strong, accent, success, warning, danger) are for new work. The legacy Tailwind
+// palettes (zinc, cyan, rose, amber, emerald, sky) are remapped onto the same
+// tokens so existing components theme correctly until each is migrated.
+const v = (name) => `rgb(var(--c-${name}) / <alpha-value>)`;
+const same = (name, shades) => Object.fromEntries(shades.map((s) => [s, v(name)]));
+
 export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
       colors: {
-        canvas: "#08080a",
-        border: "#1c1c22",
-        panel: "#0c0c0e",
-        // UI v2 desk and windows
-        desk: "#0a0a0d",
-        win: "#121217",
-        bar: "#17171d",
-        edge: "#2a2a33",
-        // Verdict report: quiet charcoal surfaces and one coral accent
-        // (#ff8066 is 7.6:1 on charcoal, so it works as text too).
-        charcoal: "#101013",
-        surface: "#17171c",
-        coral: "#ff8066",
-        // Lighter than Tailwind's default zinc-500/600 so small grey text
-        // passes WCAG AA (>= 4.5:1) on the dark canvas.
-        zinc: { 500: "#a3a3ae", 600: "#8b8b96" },
+        // semantic (new work)
+        ink: v("ink"),
+        muted: v("muted"),
+        faint: v("faint"),
+        surface: v("surface"),
+        raised: v("raised"),
+        strong: v("strong"),
+        accent: { DEFAULT: v("accent"), hover: v("accent-hover"), soft: v("accent-soft"), fg: v("accent-fg") },
+        focus: v("focus"),
+        success: v("success"),
+        warning: v("warning"),
+        danger: v("danger"),
+        wash: v("wash"), // hover wash: white in dark, ink in light
+        // legacy names, remapped
+        canvas: v("desk"),
+        desk: v("desk"),
+        border: v("border"),
+        edge: v("border"),
+        panel: v("desk"),
+        win: v("surface"),
+        bar: v("raised"),
+        charcoal: v("surface"),
+        coral: v("danger"), // retired as an accent; means "problem" now
+        zinc: {
+          50: v("ink"),
+          100: v("ink"),
+          200: v("z200"),
+          300: v("z300"),
+          400: v("z400"),
+          500: v("muted"),
+          600: v("faint"),
+          700: v("strong"),
+          800: v("border"),
+          900: v("raised"),
+        },
+        cyan: { 100: v("accent-hover"), 200: v("accent"), 300: v("focus"), 400: v("focus") },
+        sky: same("accent", [300, 400]),
+        emerald: same("success", [200, 300, 400]),
+        amber: same("warning", [100, 200, 300, 400]),
+        rose: same("danger", [100, 200, 300, 400]),
       },
       fontFamily: {
         display: ['"Space Grotesk"', "sans-serif"],
@@ -27,7 +59,11 @@ export default {
         mono: ['"JetBrains Mono"', "monospace"],
       },
       borderRadius: {
-        md: "5px",
+        sm: "4px",
+        md: "6px",
+      },
+      transitionTimingFunction: {
+        sluice: "cubic-bezier(0.2, 0, 0, 1)",
       },
     },
   },

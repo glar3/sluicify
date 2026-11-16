@@ -1,5 +1,5 @@
-// A desk window: a title bar (tiny Curious, title, optional right side) and a body.
-export function MiniFace({ className = "size-4 text-cyan-200" }) {
+// A panel: a title bar (tiny Curious, title, optional right side) and a body.
+export function MiniFace({ className = "size-4 text-accent" }) {
   return (
     <svg viewBox="12 12 24 24" fill="none" className={`shrink-0 ${className}`} aria-hidden="true">
       <circle cx="19.5" cy="17.5" r="3" fill="currentColor" />
@@ -9,13 +9,13 @@ export function MiniFace({ className = "size-4 text-cyan-200" }) {
   );
 }
 
-export function Window({ title, right, children, className = "", bodyClassName = "", tilt = 0, ...rest }) {
+export function Window({ title, right, children, className = "", bodyClassName = "", tilt: _retiredTilt, ...rest }) {
   return (
-    <section className={`win ${className}`} style={tilt ? { transform: `rotate(${tilt}deg)` } : undefined} {...rest}>
+    <section className={`win ${className}`} {...rest}>
       <div className="win-bar">
         <MiniFace />
         <span className="truncate">{title}</span>
-        {right && <span className="ml-auto shrink-0 text-zinc-500">{right}</span>}
+        {right && <span className="ml-auto shrink-0 text-muted">{right}</span>}
       </div>
       <div className={bodyClassName}>{children}</div>
     </section>
