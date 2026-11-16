@@ -1,132 +1,180 @@
+import { GradeTile } from "./GradeSticker.jsx";
 import { Logo } from "./Logo.jsx";
 import { UrlForm } from "./UrlForm.jsx";
-import { Window } from "./Window.jsx";
-import { GradeSticker } from "./GradeSticker.jsx";
 import { hostOf, timeAgo } from "../lib.js";
 
 const EXAMPLES = ["cnn.com", "bbc.com", "wikipedia.org"];
 
-// Where recent scans sit around the scan window on wide screens.
-const SPOTS = [
-  "lg:left-[3%] lg:top-[56%] lg:rotate-[-3deg]",
-  "lg:right-[3%] lg:top-[52%] lg:rotate-[2.5deg]",
-  "lg:right-[6%] lg:top-[6%] lg:rotate-[3deg]",
-  "lg:left-[5%] lg:top-[8%] lg:rotate-[-2deg]",
+// What a scan records and what it doesn't. Facts from the About and Privacy pages.
+const TRUST = [
+  ["What we capture", "The address, type, size and status of every request the page makes. Cookie values, tokens and passwords are hidden."],
+  ["What we never do", "Click cookie banners, store signed-out scans, download media files or ask for logins."],
+  ["What we can't tell", "It is one visit from our server. Ads and trackers change by visit and country, and the grade is not a security audit."],
 ];
+
+// Sample rows for the fragment panel. Decorative, and captioned as a sample.
+const SAMPLE = [
+  ["example.com/", "document", "200", false],
+  ["cdn.example.net/app.js", "script", "200", true],
+  ["ads.example.org/pixel.gif", "image", "200", true],
+];
+
+const link = "text-accent underline underline-offset-2 hover:text-accent-hover";
 
 // history: recent cards ({ key, url, at, total, grade, trackers, thumb }); key is a
 // scan id when signed in, else the URL. onClearHistory is null when signed in
 // (manage saved scans on /history). deviceOnly: signed-out scans still kept on
 // this device, which are never uploaded into the account.
 export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, onClearHistory, deviceOnly = [], onForgetDevice }) {
-  const recent = history.slice(0, SPOTS.length);
+  const recent = history.slice(0, 4);
   return (
-    <div className="relative flex-1 px-4 py-10 lg:py-0 lg:min-h-[640px]">
-      <Window
-        title="new scan"
-        className="relative z-10 mx-auto max-w-3xl lg:absolute lg:left-1/2 lg:top-[18%] lg:-translate-x-1/2 lg:w-[760px]"
-        bodyClassName="p-6 sm:p-9 flex flex-col sm:flex-row items-center gap-6 sm:gap-8"
-      >
-        <Logo className="size-24 sm:size-28 shrink-0" />
-        <div className="w-full">
-          <h1 className="font-display text-3xl sm:text-[34px] leading-tight font-bold tracking-tight text-center sm:text-left">
+    <div className="flex-1">
+      <style>{`@keyframes start-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes start-fade{from{opacity:0}to{opacity:1}}
+.start-rise{animation:start-rise 250ms cubic-bezier(.2,0,0,1) both}
+@media (prefers-reduced-motion:reduce){.start-rise{animation-name:start-fade}}`}</style>
+
+      <div className="start-rise mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-16 lg:py-20">
+        <div>
+          <Logo className="mb-6 size-12" />
+          <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink sm:text-[56px] sm:tracking-[-0.05em]">
             Give me a link.
             <br />
-            I&apos;ll find who&apos;s watching.
+            <span className="text-faint">I&apos;ll find who&apos;s watching.</span>
           </h1>
-          <div className="mt-6">
+          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted">
+            Sluicify opens the page in a real browser, records every request it makes and grades the tracking.
+          </p>
+
+          <div className="mt-8">
             <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Go look" />
           </div>
-          <div className="mt-3 flex flex-wrap gap-2 justify-center sm:justify-start">
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => onScan(ex)}
-                className="h-7 px-2.5 rounded-md border border-edge font-mono text-xs text-zinc-400 hover:text-zinc-100 hover:border-zinc-600"
-              >
-                {ex}
-              </button>
-            ))}
-          </div>
-        </div>
-      </Window>
-
-      {recent.length > 0 && (
-        <div className="mt-10 lg:mt-0">
-          <div className="flex items-center justify-between mb-3 lg:hidden">
-            <h2 className="font-mono text-xs text-zinc-500">recent</h2>
-            {onClearHistory ? (
-              <button type="button" onClick={onClearHistory} className="text-xs text-zinc-500 hover:text-zinc-200">
-                clear
-              </button>
-            ) : (
-              <a href="/history" className="text-xs text-zinc-500 hover:text-zinc-200">
-                all scans
-              </a>
-            )}
-          </div>
-          <ul className="flex gap-5 overflow-x-auto pb-6 -mx-4 px-4 lg:block lg:overflow-visible lg:m-0 lg:p-0">
-            {recent.map((h, i) => (
-              <li key={h.key ?? h.url} className={`relative shrink-0 w-64 lg:absolute lg:w-[300px] xl:w-[340px] ${SPOTS[i]}`}>
-                <button type="button" onClick={() => onOpen(h.key ?? h.url)} className="block w-full text-left group" title={`Open ${h.url}`}>
-                  <Window title={hostOf(h.url) || h.url} right={timeAgo(new Date(h.at).toISOString())} className="group-hover:border-zinc-600 transition-colors">
-                    {h.thumb ? (
-                      <img src={h.thumb} alt="" className="block w-full aspect-video object-cover object-top opacity-90" />
-                    ) : (
-                      <div className="aspect-video grid place-items-center font-mono text-xs text-zinc-500">{h.total} requests</div>
-                    )}
-                  </Window>
+          <p className="mt-3 flex flex-wrap items-center gap-x-1 font-mono text-xs text-faint">
+            Try
+            {EXAMPLES.map((ex, i) => (
+              <span key={ex}>
+                <button type="button" onClick={() => onScan(ex)} className="rounded-sm px-1 py-1 text-muted underline underline-offset-2 hover:text-ink">
+                  {ex}
                 </button>
-                {h.grade && (
-                  <GradeSticker
-                    grade={h.grade}
-                    trackers={h.trackers}
-                    tilt={i % 2 ? 7 : -8}
-                    animate={false}
-                    className="absolute -top-8 -right-5 w-24 h-24 lg:w-32 lg:h-32 pointer-events-none"
-                  />
-                )}
-              </li>
+                {i < EXAMPLES.length - 1 && ","}
+              </span>
             ))}
-          </ul>
-          {onClearHistory ? (
-            <button
-              type="button"
-              onClick={onClearHistory}
-              className="hidden lg:block absolute bottom-4 left-1/2 -translate-x-1/2 font-mono text-xs text-zinc-600 hover:text-zinc-300"
-            >
-              clear recent scans
-            </button>
-          ) : (
-            <a href="/history" className="hidden lg:block absolute bottom-4 left-1/2 -translate-x-1/2 font-mono text-xs text-zinc-600 hover:text-zinc-300">
-              all saved scans
-            </a>
+          </p>
+
+          {recent.length > 0 && (
+            <section className="mt-12" aria-labelledby="recent-scans">
+              <div className="flex items-center justify-between border-b border-border pb-2">
+                <h2 id="recent-scans" className="font-mono text-xs uppercase tracking-wider text-faint">
+                  Recent scans
+                </h2>
+                {onClearHistory ? (
+                  <button type="button" onClick={onClearHistory} className="text-xs text-muted hover:text-ink">
+                    Clear recent scans
+                  </button>
+                ) : (
+                  <a href="/history" className="text-xs text-muted hover:text-ink">
+                    All saved scans
+                  </a>
+                )}
+              </div>
+              <ul>
+                {recent.map((h) => (
+                  <li key={h.key ?? h.url} className="border-b border-border">
+                    <button
+                      type="button"
+                      onClick={() => onOpen(h.key ?? h.url)}
+                      title={`Open ${h.url}`}
+                      className="flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left transition-colors duration-150 hover:bg-wash/5"
+                    >
+                      <GradeTile grade={h.grade} size="size-8 text-sm font-medium" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-mono text-[13px] text-ink">{hostOf(h.url) || h.url}</span>
+                        <span className="block font-mono text-xs tabular-nums text-faint">
+                          {h.total} requests
+                          {typeof h.trackers === "number" && ` · ${h.trackers} trackers`}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-xs text-faint">{timeAgo(new Date(h.at).toISOString())}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          {deviceOnly.length > 0 && (
+            <p className="mt-6 text-xs text-muted">
+              On this device:{" "}
+              {deviceOnly.slice(0, 4).map((h) => (
+                <button
+                  key={h.url}
+                  type="button"
+                  onClick={() => onScan(h.url)}
+                  title={`Scan ${h.url} into your account`}
+                  className="mx-1 font-mono text-ink underline underline-offset-2 hover:text-accent"
+                >
+                  {hostOf(h.url) || h.url}
+                </button>
+              ))}
+              <button type="button" onClick={onForgetDevice} className="ml-2 hover:text-ink">
+                Forget these
+              </button>
+            </p>
           )}
         </div>
-      )}
 
-      {deviceOnly.length > 0 && (
-        <div className="relative z-10 mt-8 lg:mt-0 lg:absolute lg:bottom-12 lg:left-1/2 lg:-translate-x-1/2 max-w-3xl mx-auto text-xs text-zinc-500">
-          <p>
-            On this device:{" "}
-            {deviceOnly.slice(0, 4).map((h) => (
-              <button
-                key={h.url}
-                type="button"
-                onClick={() => onScan(h.url)}
-                title={`Scan ${h.url} into your account`}
-                className="mx-1 font-mono text-zinc-300 underline underline-offset-2 hover:text-zinc-100"
-              >
-                {hostOf(h.url) || h.url}
-              </button>
-            ))}
-            <button type="button" onClick={onForgetDevice} className="ml-2 hover:text-zinc-200">
-              forget these
-            </button>
-          </p>
+        {/* Real UI fragment: request rows and a grade tile. Decorative, cropped by the container edge. */}
+        <div aria-hidden="true" className="hidden lg:block lg:-mr-6 lg:pt-24 xl:-mr-16">
+          <figure>
+            <div className="win rounded-r-none border-r-0 shadow-[0_8px_24px_-4px_rgb(16_23_25/0.14),0_1px_2px_rgb(16_23_25/0.1)] [:root:not([data-theme=light])_&]:shadow-none">
+              <div className="win-bar">
+                <span className="truncate">example.com</span>
+                <GradeTile grade="C" size="size-6 text-xs font-medium" className="ml-auto" />
+              </div>
+              <ul>
+                {SAMPLE.map(([name, type, status, third]) => (
+                  <li key={name} className="flex h-11 items-center gap-4 border-b border-border px-3 font-mono text-[13px] last:border-b-0">
+                    <span className="min-w-0 flex-1 truncate text-ink">{name}</span>
+                    <span className="w-16 text-faint">{type}</span>
+                    <span className="w-10 text-success">{status}</span>
+                    <span className="w-20 text-right text-xs text-faint">{third ? "other site" : "same site"}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <figcaption className="mt-3 text-xs text-faint">Sample report, not a real scan.</figcaption>
+          </figure>
         </div>
-      )}
+      </div>
+
+      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6" aria-labelledby="trust">
+        <h2 id="trust" className="border-b border-border pb-2 font-mono text-xs uppercase tracking-wider text-faint">
+          What a scan does
+        </h2>
+        <dl>
+          {TRUST.map(([label, text]) => (
+            <div key={label} className="grid gap-1 border-b border-border py-4 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
+              <dt className="font-display text-base font-medium text-ink">{label}</dt>
+              <dd className="max-w-2xl text-[15px] leading-relaxed text-muted">{text}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-4 text-sm text-muted">
+          Using Sluicify means agreeing to the{" "}
+          <a href="/acceptable-use" className={link}>
+            acceptable use
+          </a>{" "}
+          terms. See also{" "}
+          <a href="/privacy" className={link}>
+            privacy
+          </a>{" "}
+          and{" "}
+          <a href="/about" className={link}>
+            about
+          </a>
+          .
+        </p>
+      </section>
     </div>
   );
 }

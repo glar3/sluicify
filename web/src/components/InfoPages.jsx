@@ -40,8 +40,8 @@ export function InfoPage({ path }) {
   const { contactEmail } = useSiteConfig();
   return (
     <div className="flex-1">
-      <article className="max-w-2xl mx-auto px-4 py-10 sm:py-14 text-sm leading-relaxed text-zinc-300 [&_h2]:font-display [&_h2]:text-base [&_h2]:text-zinc-100 [&_h2]:mt-8 [&_h2]:mb-2 [&_p]:mb-3 [&_ul]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-1 [&_a]:text-cyan-200 [&_a]:underline [&_a]:underline-offset-2 [&_strong]:text-zinc-100">
-        <h1 className="font-display text-2xl sm:text-3xl font-semibold text-zinc-100 mb-4">{title}</h1>
+      <article className="max-w-[720px] mx-auto px-4 py-12 sm:py-16 text-[15px] leading-[1.6] text-muted [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:pt-6 [&_h2]:border-t [&_h2]:border-border [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-2 [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-accent-hover [&_strong]:text-ink [&_strong]:font-semibold">
+        <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink mb-8">{title}</h1>
         <Body contactEmail={contactEmail} />
       </article>
     </div>

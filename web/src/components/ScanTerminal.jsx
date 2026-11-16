@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { Logo } from "./Logo.jsx";
-import { Window } from "./Window.jsx";
 
 // While a scan runs. The server doesn't stream progress yet, so steps are
 // revealed on a timer; the elapsed counter is real.
+// A code block: dark in both themes (fixed black plus white alphas, no theme tokens).
 const STEPS = [
-  [0, "checking the address"],
-  [800, "opening a browser"],
-  [2000, "loading the page"],
-  [5000, "waiting for late requests"],
-  [10000, "naming the trackers"],
+  [0, "Checking the address"],
+  [800, "Opening a browser"],
+  [2000, "Loading the page"],
+  [5000, "Waiting for late requests"],
+  [10000, "Naming the trackers"],
 ];
 
 export function ScanTerminal({ url }) {
@@ -24,24 +24,25 @@ export function ScanTerminal({ url }) {
   const shown = STEPS.filter(([at]) => elapsed >= at);
 
   return (
-    <Window
-      title={`curious → ${url}`}
-      right={<span className="tabular-nums">{(elapsed / 1000).toFixed(1)}s</span>}
-      className="w-full max-w-md"
-      bodyClassName="p-6 flex items-center gap-6"
-    >
-      <Logo busy className="size-16 shrink-0" />
-      <ol className="font-mono text-[13px] space-y-1.5" role="status" aria-live="polite">
-        {shown.map(([, line], i) => {
-          const current = i === shown.length - 1;
-          return (
-            <li key={line} className={current ? "text-cyan-200" : "text-zinc-500"}>
-              {current ? "›" : "✓"} {line}
-              {current && <span className="animate-pulse">…</span>}
-            </li>
-          );
-        })}
-      </ol>
-    </Window>
+    <section className="w-full max-w-md overflow-hidden rounded-xl border border-white/10 bg-black">
+      <div className="flex h-9 items-center gap-2 border-b border-white/10 px-3 font-mono text-[12.5px] text-white/60">
+        <span className="truncate">{url}</span>
+        <span className="ml-auto shrink-0 tabular-nums">{(elapsed / 1000).toFixed(1)}s</span>
+      </div>
+      <div className="flex items-center gap-6 p-6">
+        <Logo busy className="size-14 shrink-0 !text-white" />
+        <ol className="space-y-1.5 font-mono text-[13px]" role="status" aria-live="polite">
+          {shown.map(([, line], i) => {
+            const current = i === shown.length - 1;
+            return (
+              <li key={line} className={current ? "text-white" : "text-white/60"}>
+                {current ? "›" : "✓"} {line}
+                {current && <span className="animate-pulse motion-reduce:animate-none">…</span>}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </section>
   );
 }
