@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>Sluicify</title><g transform="translate(5.12 5.12) scale(5.12)" fill="none">
-  
-  <!-- App icon / favicon: the small-size cut in cyan on a canvas-dark tile, so it shows on any tab bar. -->
-  <rect width="48" height="48" rx="11" fill="#08080a"/>
-  <g transform="translate(5 4.6) scale(0.8)">
-    <circle cx="18" cy="15" r="4.6" fill="#a5f3fc"/>
-    <circle cx="33" cy="15" r="4.6" fill="#a5f3fc"/>
-    <path d="M8.5 28C14.5 36 26 36.4 32.5 30.4C34.6 28.5 37.4 28.5 39 30.8" stroke="#a5f3fc" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-</g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="256" height="256"><title>Sluicify</title><style>.t{fill:#08080a}.m{fill:#a5f3fc;stroke:none}.s{fill:none;stroke:#a5f3fc}@media (prefers-color-scheme:light){.t{fill:#f5f7f8}.m{fill:#101719}.s{stroke:#101719}}</style><rect class="t" width="48" height="48" rx="11"/><g transform="translate(5 4.6) scale(.8)"><circle class="m" cx="18" cy="15" r="4.6"/><circle class="m" cx="33" cy="15" r="4.6"/><path class="s" d="M8.5 28C14.5 36 26 36.4 32.5 30.4C34.6 28.5 37.4 28.5 39 30.8" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
