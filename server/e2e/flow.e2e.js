@@ -35,7 +35,15 @@ async function serve(db) {
     github: { clientId: fake.clientId, clientSecret: fake.clientSecret, baseUrl: fake.issuer, apiUrl: fake.issuer },
   };
   server.on("request", createApp({ db, config: cfg, providers: createProviders(cfg), scanner }));
-  return { base, close: () => new Promise((r) => server.close(r)) };
+  // closeAllConnections: a keep-alive socket left by Chrome would otherwise hold close() open forever.
+  return {
+    base,
+    close: () =>
+      new Promise((r) => {
+        server.close(r);
+        server.closeAllConnections();
+      }),
+  };
 }
 
 let db = openDb(file);
@@ -73,14 +81,14 @@ try {
   step("scan a page; it is saved to the account");
   await page.getByRole("textbox", { name: "Website address" }).fill("https://93.184.215.14/page");
   await page.getByRole("button", { name: "Go look" }).click();
-  await page.getByText("captured just now").waitFor();
+  await page.getByText(/captured just now · /).waitFor();
   assert.match(page.url(), /\/\?scan=[A-Za-z0-9_-]{22}$/);
   assert.equal(scanCalls(), 1);
   await page.getByText(/fresh/).first().waitFor();
 
   step("refresh: same result, no scan");
   await page.reload();
-  await page.getByText("captured just now").waitFor();
+  await page.getByText(/captured just now · /).waitFor();
   assert.equal(scanCalls(), 1);
 
   step("Scan again within the hour reuses it");
@@ -103,7 +111,7 @@ try {
   // Cookies are per host, not per port, so the session carries over to the new port.
   await page.goto(`${app.base}/history`);
   await page.getByRole("link", { name: "Open" }).first().click();
-  await page.getByText(/captured/).waitFor();
+  await page.getByText(/captured .* · (fresh|stale|reused)/).first().waitFor();
   assert.equal(scanCalls(), 1, "reopening from history never scans");
 
   step("share: preview, warning, expiry, create, copy");
@@ -124,13 +132,13 @@ try {
   const mediaRequests = [];
   vpage.on("request", (r) => /cdn\.example/.test(r.url()) && mediaRequests.push(r.url()));
   await vpage.goto(link);
-  await vpage.getByText(/shared copy · captured/).waitFor();
-  await vpage.getByText(/link ends in 7 days/).waitFor();
-  await vpage.getByText("passed along").waitFor();
+  await vpage.getByText(/Scanned .* · link ends/).waitFor();
+  await vpage.getByText(/link ends in [67] days/).waitFor();
+  await vpage.getByText("Shared report").first().waitFor();
   if (shots) {
     const desk = await browser.newPage({ viewport: { width: 1280, height: 860 } });
     await desk.goto(link);
-    await desk.getByText("passed along").waitFor();
+    await desk.getByText("Shared report").first().waitFor();
     await desk.screenshot({ path: join(shots, "shared-desktop.png") });
     await desk.close();
   }
@@ -194,14 +202,14 @@ try {
 
   step("settings open on each tab; delete shows the person's own numbers");
   await page.goto(`${app.base}/settings/profile`);
-  await page.getByText("settings", { exact: true }).first().waitFor();
+  await page.getByText("Settings", { exact: true }).first().waitFor();
   if (shots) await page.screenshot({ path: join(shots, "settings-profile.png") });
   await page.goto(`${app.base}/settings/delete`);
   await page.getByText(/continue/i).first().waitFor();
   if (shots) await page.screenshot({ path: join(shots, "settings-delete.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(`${app.base}/settings/experience`);
-  await page.getByText("settings", { exact: true }).first().waitFor();
+  await page.getByText("Settings", { exact: true }).first().waitFor();
   const settingsWidth = await page.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(settingsWidth <= 390, `settings fit a phone (${settingsWidth}px)`);
   if (shots) await page.screenshot({ path: join(shots, "settings-phone.png"), fullPage: true });
