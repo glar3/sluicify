@@ -17,6 +17,7 @@ import {
 import { GROUPS, SORTS, formatDate, timeAgo, timeLeft } from "../lib.js";
 import { GROUP_HELP } from "../glossary.js";
 import { useCopy } from "../hooks/useCopy.js";
+import { useStickyBar } from "../hooks/useStickyBar.js";
 
 export const TABS = [
   ["verdict", "Verdict"],
@@ -49,6 +50,7 @@ function statusLine(data, source, signedIn, now) {
 
 export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport }) {
   const { copied, copy } = useCopy();
+  const barRef = useStickyBar();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000); // keep "x min ago" fresh
@@ -59,7 +61,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
   // Parts of the address were hidden for privacy, so it can't be scanned as-is.
   const redacted = /%5Bredacted%5D|\[redacted\]/.test(data.url ?? "");
   return (
-    <div className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
+    <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-edge bg-desk/90 backdrop-blur">
       <div className="min-w-0 pb-2.5">
         <div className="font-display text-base text-zinc-100 truncate">{host}</div>
         <div data-tour="result-status" className="font-mono text-[11px] text-zinc-500" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
