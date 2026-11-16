@@ -3,6 +3,7 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { ChevronDown, LogOut, X } from "lucide-react";
 import { api } from "../api.js";
 import { dropLocal, partitionOf } from "../lib.js";
+import { dialogClass, enter, overlayClass } from "./settings/ui.jsx";
 
 export const PROVIDERS = { google: "Google", github: "GitHub" };
 
@@ -16,38 +17,38 @@ export function SignInDialog({ available, open, onOpenChange, notice }) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <Dialog.Content className="win fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-sm focus:outline-none">
+        <Dialog.Overlay className={overlayClass} />
+        <Dialog.Content ref={enter} className={`${dialogClass} focus:outline-none`}>
           <div className="win-bar">
-            <Dialog.Title className="truncate">sign in</Dialog.Title>
-            <Dialog.Close aria-label="Close" className="ml-auto text-zinc-500 hover:text-zinc-100">
+            <Dialog.Title className="truncate">Sign in</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="ml-auto grid size-7 place-items-center rounded-md text-muted hover:bg-wash/5 hover:text-ink">
               <X size={14} />
             </Dialog.Close>
           </div>
           <div className="p-5 space-y-3">
             {NOTICES[notice] && (
-              <p role="alert" className="text-sm text-rose-200">
+              <p role="alert" className="text-sm text-danger">
                 {NOTICES[notice]}
               </p>
             )}
-            <Dialog.Description className="text-sm text-zinc-300">Keep your scans for 30 days and share them.</Dialog.Description>
+            <Dialog.Description className="text-sm text-ink">Keep your scans for 30 days and share them.</Dialog.Description>
             {available.length ? (
               available.map((p) => (
                 <a
                   key={p}
                   href={`/auth/${p}/start`}
-                  className="flex items-center justify-center h-11 rounded-lg border border-edge bg-desk font-display font-semibold text-zinc-100 hover:border-zinc-500"
+                  className="btn-secondary w-full h-11 font-display font-semibold"
                 >
                   Continue with {PROVIDERS[p] ?? p}
                 </a>
               ))
             ) : (
-              <p className="text-sm text-zinc-400">Sign-in isn&apos;t set up on this server.</p>
+              <p className="text-sm text-muted">Sign-in isn&apos;t set up on this server.</p>
             )}
-            <p className="text-xs leading-relaxed text-zinc-500">
+            <p className="text-xs leading-relaxed text-muted">
               We only learn your account ID and {available.includes("google") ? "email or " : ""}username. No access to your
-              mail, files or repositories. Signing in means agreeing to the <a href="/acceptable-use" className="underline">terms</a>{" "}
-              and <a href="/privacy" className="underline">privacy policy</a>.
+              mail, files or repositories. Signing in means agreeing to the <a href="/acceptable-use" className="text-accent underline underline-offset-2">terms</a>{" "}
+              and <a href="/privacy" className="text-accent underline underline-offset-2">privacy policy</a>.
             </p>
           </div>
         </Dialog.Content>
@@ -92,7 +93,7 @@ export function AccountMenu({ me }) {
           type="button"
           data-tour="account-menu"
           onClick={() => setSignInOpen(true)}
-          className="h-9 px-3 rounded-lg border border-edge text-sm font-semibold text-zinc-200 hover:border-zinc-500 shrink-0"
+          className="inline-flex h-9 shrink-0 items-center rounded-md border border-strong px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-raised"
         >
           Sign in
         </button>
@@ -102,7 +103,7 @@ export function AccountMenu({ me }) {
   }
 
   const label = me.user.displayName ?? "account";
-  const item = "block w-full text-left px-3 py-2 text-sm text-zinc-200 hover:bg-white/5 rounded-md";
+  const item = "block w-full border-t border-border px-3 py-2.5 text-left text-sm text-ink first:border-t-0 hover:bg-wash/5";
   return (
     <div ref={ref} data-tour="account-menu" className="relative shrink-0">
       <button
@@ -110,13 +111,13 @@ export function AccountMenu({ me }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="h-9 max-w-[11rem] px-3 rounded-lg border border-edge text-sm text-zinc-200 hover:border-zinc-500 inline-flex items-center gap-1.5"
+        className="inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-strong px-3 text-sm text-ink transition-colors duration-150 hover:bg-raised"
       >
         <span className="truncate">{label}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0" />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 top-11 z-40 w-48 rounded-lg border border-edge bg-win p-1 shadow-xl">
+        <div role="menu" className="float-layer absolute right-0 top-11 z-40 w-48 overflow-hidden rounded-lg border border-strong bg-surface">
           <a role="menuitem" href="/history" className={item}>
             My scans
           </a>
@@ -127,7 +128,7 @@ export function AccountMenu({ me }) {
             Settings
           </a>
           <button role="menuitem" type="button" onClick={() => signOut(me.user)} className={`${item} inline-flex items-center gap-2`}>
-            <LogOut size={14} aria-hidden /> Sign out
+            <LogOut size={14} aria-hidden className="text-muted" /> Sign out
           </button>
         </div>
       )}

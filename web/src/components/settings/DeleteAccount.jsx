@@ -46,7 +46,7 @@ export function DeleteAccount({ me, save }) {
   if (preview.error)
     return (
       <div className="space-y-3">
-        <p role="alert" className="text-sm text-rose-200">
+        <p role="alert" className="text-sm text-danger">
           {preview.error}
         </p>
         <button
@@ -57,12 +57,12 @@ export function DeleteAccount({ me, save }) {
           }}
           className={btn}
         >
-          try again
+          Try again
         </button>
       </div>
     );
 
-  const h2 = "font-display text-xl font-semibold text-zinc-100 rounded-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-200";
+  const h2 = "font-display text-xl font-semibold tracking-tight text-ink rounded-sm focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus";
   if (step === 3) return <Done recoverable={recoverable} days={preview.recoveryDays} heading={heading} h2={h2} />;
   if (step === 2)
     return (
@@ -114,14 +114,14 @@ function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
         </h2>
         <ul className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           {tiles.map(([n, what]) => (
-            <li key={what} className="rounded-lg border border-edge bg-panel p-3">
-              <div className="font-display text-2xl font-semibold text-zinc-100">{n}</div>
-              <div className="text-sm text-zinc-300">{what}</div>
+            <li key={what} className="rounded-lg border border-border bg-raised p-3">
+              <div className="font-display text-2xl font-semibold text-ink tabular-nums">{n}</div>
+              <div className="text-sm text-muted">{what}</div>
             </li>
           ))}
         </ul>
         {/* The one honest caveat: the privacy policy promises it. */}
-        <p className="mt-3 text-sm text-zinc-400">Backups keep a copy for up to 8 days.</p>
+        <p className="mt-3 text-sm text-muted">Backups keep a copy for up to 8 days.</p>
       </section>
 
       <section aria-labelledby="del-instead">
@@ -130,23 +130,23 @@ function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
         </h3>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           <a href="/api/me/export" download className={choice}>
-            download my data
+            Download my data
           </a>
           <button type="button" onClick={clearScans} className={choice}>
-            delete only my scans
+            Delete only my scans
           </button>
           <a href="/settings/scans" className={choice}>
-            shorten how long things are kept
+            Shorten how long things are kept
           </a>
           <button type="button" onClick={signOutEverywhere} className={choice}>
-            sign out everywhere
+            Sign out everywhere
           </button>
         </div>
       </section>
 
-      <div className="border-t-2 border-dotted border-edge pt-6">
+      <div className="border-t border-border pt-6">
         <button type="button" onClick={onContinue} className={`${btn} w-full sm:w-auto`}>
-          continue to delete
+          Continue to delete
         </button>
       </div>
     </div>
@@ -190,10 +190,10 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
   }
 
   const options = [
-    ["now", "delete now", "Nothing to restore."],
+    ["now", "Delete now", "Nothing to restore."],
     [
       "recoverable",
-      `keep it recoverable for ${preview.recoveryDays} days`,
+      `Keep it recoverable for ${preview.recoveryDays} days`,
       `Sign in within ${preview.recoveryDays} days to undo. Links stay off.`,
     ],
   ];
@@ -206,13 +206,13 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
 
       {reauth ? (
         <div className="space-y-3">
-          <p className="max-w-prose text-sm text-zinc-300">Sign in again with {PROVIDERS[provider] ?? provider} to confirm.</p>
+          <p className="max-w-prose text-sm text-ink">Sign in again with {PROVIDERS[provider] ?? provider} to confirm.</p>
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={signInAgain} className={primary}>
-              sign in again
+              Sign in again
             </button>
             <button type="button" onClick={onBack} className={btn}>
-              back
+              Back
             </button>
           </div>
         </div>
@@ -234,12 +234,12 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
                     className="peer sr-only"
                   />
                   <span
-                    className="flex h-full flex-col gap-1 rounded-lg border border-zinc-600 bg-panel p-4 transition-colors
-                      peer-checked:border-cyan-200 peer-checked:bg-cyan-200/10
-                      peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-cyan-200"
+                    className="flex h-full flex-col gap-1 rounded-lg border border-strong bg-surface p-4 transition-colors duration-150
+                      peer-checked:border-accent peer-checked:bg-accent-soft
+                      peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus"
                   >
-                    <span className="text-sm font-medium text-zinc-100">{label}</span>
-                    <span id={`${id}-${value}`} className="text-sm text-zinc-400">
+                    <span className="text-sm font-medium text-ink">{label}</span>
+                    <span id={`${id}-${value}`} className="text-sm text-muted">
                       {help}
                     </span>
                   </span>
@@ -249,7 +249,7 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
           </div>
 
           <div className="space-y-2">
-            <label htmlFor={`${id}-type`} className="block text-sm font-medium text-zinc-100">
+            <label htmlFor={`${id}-type`} className="block text-sm font-medium text-ink">
               Type <span className="font-mono">delete</span> to confirm
             </label>
             <input
@@ -264,17 +264,17 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
           </div>
 
           {error && (
-            <p role="alert" className="text-sm text-rose-200">
+            <p role="alert" className="text-sm text-danger">
               {error}
             </p>
           )}
 
           <div className="flex flex-wrap gap-3">
             <button type="button" onClick={onBack} className={btn}>
-              back
+              Back
             </button>
             <button type="submit" disabled={!ready} className={danger}>
-              {busy ? "deleting…" : mode === "recoverable" ? `delete my account (restorable for ${preview.recoveryDays} days)` : "delete my account"}
+              {busy ? "Deleting…" : mode === "recoverable" ? `Delete my account (restorable for ${preview.recoveryDays} days)` : "Delete my account"}
             </button>
           </div>
         </form>
@@ -290,12 +290,12 @@ function Done({ recoverable, days, heading, h2 }) {
         Your account is deleted
       </h2>
       {recoverable && (
-        <p className="max-w-prose text-sm text-zinc-300">
+        <p className="max-w-prose text-sm text-ink">
           Changed your mind? Sign in within {days} days and we&apos;ll restore it. Share links stay off.
         </p>
       )}
       <a href="/" className={primary}>
-        go to the start
+        Go to the start
       </a>
     </div>
   );

@@ -4,6 +4,7 @@ import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
 import { api } from "../api.js";
 import { formatDate, plural } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
+import { dialogClass, enter, overlayClass, field } from "./settings/ui.jsx";
 
 const DURATIONS = [
   [1, "1 hour"],
@@ -69,19 +70,19 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
   return (
     <Dialog.Root open={open} onOpenChange={close}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/70" />
-        <Dialog.Content className="win fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto focus:outline-none">
-          <div className="win-bar sticky top-0 bg-win">
-            <Dialog.Title className="truncate">share a read-only copy</Dialog.Title>
-            <Dialog.Close aria-label="Close" className="ml-auto text-zinc-500 hover:text-zinc-100">
+        <Dialog.Overlay className={overlayClass} />
+        <Dialog.Content ref={enter} className={`${dialogClass} focus:outline-none`}>
+          <div className="win-bar sticky top-0">
+            <Dialog.Title className="truncate">Share a read-only copy</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="ml-auto grid size-7 place-items-center rounded-md text-muted hover:bg-wash/5 hover:text-ink">
               <X size={14} />
             </Dialog.Close>
           </div>
 
           {link ? (
             <div className="p-5 space-y-4">
-              <Dialog.Description className="text-sm text-zinc-300">
-                Link ready. It works until <strong className="text-zinc-100">{formatDate(link.expiresAt)}</strong>.
+              <Dialog.Description className="text-sm text-ink">
+                Link ready. It works until <strong className="font-semibold">{formatDate(link.expiresAt)}</strong>.
               </Dialog.Description>
               <div className="flex gap-2">
                 <label className="flex-1 min-w-0">
@@ -90,19 +91,19 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                     readOnly
                     value={link.url}
                     onFocus={(e) => e.target.select()}
-                    className="w-full h-10 px-3 rounded-lg border border-edge bg-desk font-mono text-xs text-zinc-100"
+                    className={`${field} w-full text-xs`}
                   />
                 </label>
                 <button
                   type="button"
                   onClick={() => copy(link.url, "share")}
-                  className="h-10 px-3 rounded-lg border border-cyan-200/40 text-sm font-semibold text-cyan-100 hover:bg-cyan-200/10 inline-flex items-center gap-1.5"
+                  className="btn-secondary shrink-0"
                 >
                   {copied === "share" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
                   {copied === "share" ? "Copied" : "Copy"}
                 </button>
               </div>
-              <a href="/shares" className="inline-block text-sm text-cyan-200 underline underline-offset-2">
+              <a href="/shares" className="inline-block text-sm text-accent underline underline-offset-2 hover:text-accent-hover">
                 Manage or revoke your links
               </a>
             </div>
@@ -110,67 +111,67 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
             <div className="p-5 space-y-5">
               <Dialog.Description className="sr-only">Choose how long the link lasts and check what it shows.</Dialog.Description>
               <fieldset className="flex flex-wrap items-center gap-2">
-                <legend className="w-full mb-2 text-sm text-zinc-300">Link lasts</legend>
+                <legend className="w-full mb-2 text-sm font-medium text-ink">Link lasts</legend>
                 {durations.map(([h, label]) => (
                   <label key={h} className="cursor-pointer">
                     <input type="radio" name="hours" value={h} checked={hours === h} onChange={() => setHours(h)} className="peer sr-only" />
-                    <span className="inline-flex h-8 px-3 items-center rounded-md border border-edge text-sm text-zinc-300 peer-checked:border-cyan-200 peer-checked:text-cyan-100 peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-300">
+                    <span className="inline-flex h-9 px-3 items-center rounded-md border border-strong bg-surface text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-ink peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:font-medium peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
                       {label}
                     </span>
                   </label>
                 ))}
               </fieldset>
-              <label className="flex items-center gap-2 text-sm text-zinc-300">
-                <input type="checkbox" checked={screenshot} onChange={(e) => setScreenshot(e.target.checked)} className="size-4 accent-cyan-300" />
+              <label className="flex items-center gap-2 text-sm text-ink">
+                <input type="checkbox" checked={screenshot} onChange={(e) => setScreenshot(e.target.checked)} className="size-4 accent-[rgb(var(--c-accent))]" />
                 Include the screenshot
               </label>
-              <label className={`flex items-center gap-2 text-sm ${name ? "text-zinc-300" : "text-zinc-500"}`}>
+              <label className={`flex items-center gap-2 text-sm ${name ? "text-ink" : "text-muted"}`}>
                 <input
                   type="checkbox"
                   checked={showName}
                   disabled={!name}
                   onChange={(e) => setShowName(e.target.checked)}
-                  className="size-4 accent-cyan-300"
+                  className="size-4 accent-[rgb(var(--c-accent))]"
                 />
                 {name ? (
                   <>Show my name ({name})</>
                 ) : (
                   <>
-                    Show my name <a href="/settings/profile" className="underline underline-offset-2">(set one first)</a>
+                    Show my name <a href="/settings/profile" className="text-accent underline underline-offset-2">(set one first)</a>
                   </>
                 )}
               </label>
 
               {preview.state === "loading" && (
-                <div className="py-6 grid place-items-center text-zinc-500">
-                  <Loader2 className="animate-spin" size={18} aria-label="Loading preview" />
+                <div className="py-6 grid place-items-center text-muted">
+                  <Loader2 className="motion-safe:animate-spin" size={18} aria-label="Loading preview" />
                 </div>
               )}
               {preview.state === "error" && (
-                <p role="alert" className="text-sm text-rose-200">
+                <p role="alert" className="text-sm text-danger">
                   {preview.error}
                 </p>
               )}
               {preview.state === "ready" && (
                 <>
-                  <div className="rounded-lg border border-edge bg-desk p-4 space-y-2 text-sm">
-                    <h3 className="font-display text-base font-semibold text-zinc-100">What the link shows</h3>
-                    <div className="font-mono text-[13px] text-zinc-100 break-all">
+                  <div className="rounded-lg border border-border bg-raised p-4 space-y-2 text-sm">
+                    <h3 className="font-display text-base font-semibold tracking-tight text-ink">What the link shows</h3>
+                    <div className="font-mono text-[13px] text-ink break-all">
                       {p.snapshot.url?.url}
                       {p.snapshot.url?.query ? "?…" : ""}
                     </div>
-                    <ul className="text-zinc-300 space-y-1">
+                    <ul className="text-muted space-y-1">
                       <li>
-                        Grade {p.snapshot.report?.grade ?? "—"}, {plural(p.snapshot.report?.counts?.trackers ?? 0, "tracker")},{" "}
+                        Grade {p.snapshot.report?.grade ?? "not reported"}, {plural(p.snapshot.report?.counts?.trackers ?? 0, "tracker")},{" "}
                         {plural(p.snapshot.total, "request")}
                       </li>
                       <li>{plural(p.snapshot.cookies.total, "cookie")}, no names or values</li>
                       <li>{p.snapshot.sharedBy ? `From ${p.snapshot.sharedBy}` : "Doesn't say who you are"}</li>
                     </ul>
-                    {p.screenshot && <img src={p.screenshot} alt="The screenshot that will be shared" className="mt-2 w-full max-h-40 object-cover object-top rounded border border-edge" />}
+                    {p.screenshot && <img src={p.screenshot} alt="The screenshot that will be shared" className="mt-2 w-full max-h-40 object-cover object-top rounded border border-border" />}
                   </div>
-                  <div className="flex gap-2.5 text-sm text-amber-100">
-                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-amber-300" aria-hidden />
+                  <div className="flex gap-2.5 text-sm text-ink">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-warning" aria-hidden />
                     <p>
                       Anyone with the link can see this until <strong>{formatDate(p.expiresAt)}</strong>
                       {p.clamped ? " (when the scan is deleted)" : ""}. Copies can&apos;t be taken back.
@@ -180,12 +181,12 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
               )}
 
               <div className="flex justify-end gap-2">
-                <Dialog.Close className="h-9 px-4 rounded-lg border border-edge text-sm text-zinc-300 hover:bg-white/5">Cancel</Dialog.Close>
+                <Dialog.Close className="btn-secondary">Cancel</Dialog.Close>
                 <button
                   type="button"
                   onClick={create}
                   disabled={preview.state !== "ready" || creating}
-                  className="h-9 px-4 rounded-lg bg-cyan-200 text-desk text-sm font-semibold hover:bg-cyan-100 disabled:opacity-50"
+                  className="btn-primary"
                 >
                   {creating ? "Creating…" : "Create link"}
                 </button>

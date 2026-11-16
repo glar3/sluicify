@@ -11,19 +11,19 @@ export const ACCOUNT_PAGES = {
   "/shares": { title: "Share links", Body: SharesPage },
 };
 
-const button = "h-8 px-3 rounded-md border border-edge text-xs text-zinc-200 hover:bg-white/5 disabled:opacity-50";
-const danger = "h-8 px-3 rounded-md border border-rose-400/40 text-xs text-rose-200 hover:bg-rose-400/10 disabled:opacity-50";
+const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
+const danger = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-danger/50 bg-surface px-3 text-xs font-medium text-danger transition-colors duration-150 hover:bg-danger/10 disabled:pointer-events-none disabled:opacity-45";
 
 export function AccountShell({ path, me }) {
   const { title, Body } = ACCOUNT_PAGES[path];
   const [signIn, setSignIn] = useState(false);
   return (
     <div className="flex-1 px-4 sm:px-8 py-8 sm:py-10 max-w-4xl w-full mx-auto">
-      <h1 className="font-display text-2xl sm:text-3xl font-semibold">{title}</h1>
+      <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink">{title}</h1>
       {me === undefined ? (
         <Spinner />
       ) : !me.user ? (
-        <div className="mt-6 text-sm text-zinc-300">
+        <div className="mt-6 text-sm text-ink">
           <p>Sign in to keep your scans and share them.</p>
           {me.signIn?.available?.length > 0 && (
             <button type="button" onClick={() => setSignIn(true)} className={`${button} mt-4`}>
@@ -43,8 +43,8 @@ export function AccountShell({ path, me }) {
 
 function Spinner() {
   return (
-    <div className="py-10 grid place-items-center text-zinc-500">
-      <Loader2 className="animate-spin" aria-label="Loading" />
+    <div className="py-10 grid place-items-center text-muted">
+      <Loader2 className="motion-safe:animate-spin" aria-label="Loading" />
     </div>
   );
 }
@@ -65,11 +65,11 @@ function ListState({ state, empty, children }) {
   if (state.status === "loading") return <Spinner />;
   if (state.status === "error")
     return (
-      <p role="alert" className="text-sm text-rose-200">
+      <p role="alert" className="text-sm text-danger">
         {state.error}
       </p>
     );
-  if (!state.items.length) return <p className="text-sm text-zinc-400">{empty}</p>;
+  if (!state.items.length) return <p className="text-sm text-muted">{empty}</p>;
   return children;
 }
 
@@ -103,22 +103,22 @@ function HistoryPage({ me }) {
             const fresh = now < s.freshUntil;
             return (
               <li key={s.id}>
-                <Window title={hostOf(s.url) || s.url} right={s.grade ? `grade ${s.grade}` : undefined} bodyClassName="p-4 flex flex-wrap items-center gap-x-6 gap-y-2">
+                <Window title={hostOf(s.url) || s.url} right={s.grade ? `Grade ${s.grade}` : undefined} bodyClassName="p-4 flex flex-wrap items-center gap-x-6 gap-y-2">
                   <div className="min-w-0 flex-1 text-sm">
-                    <div className="font-mono text-xs text-zinc-400 truncate" title={s.url}>
+                    <div className="font-mono text-xs text-muted truncate" title={s.url}>
                       {s.url}
                     </div>
-                    <div className="mt-1 text-zinc-300">
+                    <div className="mt-1 text-ink tabular-nums">
                       {plural(s.trackers, "tracker")} · {plural(s.total, "request")}{s.shares ? ` · ${s.shares} live ${s.shares === 1 ? "link" : "links"}` : ""}
                     </div>
-                    <div className="mt-1 font-mono text-[11px] text-zinc-500">
-                      <span title={formatDate(s.capturedAt)}>captured {timeAgo(new Date(s.capturedAt).toISOString())}</span> ·{" "}
-                      <span className={fresh ? "text-emerald-300" : "text-amber-200"}>{fresh ? "fresh" : "stale"}</span> ·{" "}
-                      <span title={formatDate(s.expiresAt)}>deleted {timeLeft(s.expiresAt)}</span>
+                    <div className="mt-1 font-mono text-xs text-faint">
+                      <span title={formatDate(s.capturedAt)}>Captured {timeAgo(new Date(s.capturedAt).toISOString())}</span> ·{" "}
+                      <span className={fresh ? "text-success" : "text-warning"}>{fresh ? "Fresh" : "Stale"}</span> ·{" "}
+                      <span title={formatDate(s.expiresAt)}>Deleted {timeLeft(s.expiresAt)}</span>
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <a href={`/?scan=${encodeURIComponent(s.id)}`} className={`${button} inline-flex items-center`}>
+                    <a href={`/?scan=${encodeURIComponent(s.id)}`} className={button}>
                       Open
                     </a>
                     <button type="button" onClick={() => remove(s.id)} disabled={busy === s.id} className={danger} aria-label={`Delete scan of ${hostOf(s.url)}`}>
@@ -138,7 +138,7 @@ function HistoryPage({ me }) {
   );
 }
 
-const STATUS_TONE = { active: "text-emerald-300", expired: "text-zinc-500", revoked: "text-rose-300" };
+const STATUS_TONE = { active: "text-success", expired: "text-muted", revoked: "text-danger" };
 
 function SharesPage() {
   const [state, reload] = useList(api.shares);
@@ -163,17 +163,17 @@ function SharesPage() {
             return (
               <li key={s.id}>
                 <Window title={hostOf(s.scanUrl) || "scan"} right={<span className={STATUS_TONE[s.status]}>{s.status}</span>} bodyClassName="p-4 space-y-3">
-                  <div className="font-mono text-[11px] text-zinc-500">
-                    made {timeAgo(new Date(s.createdAt).toISOString())} ·{" "}
+                  <div className="font-mono text-xs text-faint">
+                    Made {timeAgo(new Date(s.createdAt).toISOString())} ·{" "}
                     {s.revokedAt
-                      ? `revoked ${formatDate(s.revokedAt)}`
+                      ? `Revoked ${formatDate(s.revokedAt)}`
                       : live
-                        ? `expires ${timeLeft(s.expiresAt)} (${formatDate(s.expiresAt)})`
-                        : `expired ${formatDate(s.expiresAt)}`}
+                        ? `Expires ${timeLeft(s.expiresAt)} (${formatDate(s.expiresAt)})`
+                        : `Expired ${formatDate(s.expiresAt)}`}
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {live && s.url && (
-                      <button type="button" onClick={() => copy(s.url, s.id)} className={`${button} inline-flex items-center gap-1.5`}>
+                      <button type="button" onClick={() => copy(s.url, s.id)} className={button}>
                         {copied === s.id ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
                         {copied === s.id ? "Copied" : "Copy link"}
                       </button>

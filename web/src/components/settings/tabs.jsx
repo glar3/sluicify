@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { api } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, formatDate, partitionOf, plural } from "../../lib.js";
+import { useTheme } from "../../hooks/useTheme.js";
 import { Choice, NumberRow, Row, Toggle, btn, danger, field, heading, link, primary } from "./ui.jsx";
 
 // Each tab gets { me, save }. save(fn, { done, reload }) runs fn, reports
@@ -32,9 +33,9 @@ export function ProfileTab({ me, save }) {
   }
 
   const stats = [
-    ["member since", formatDate(u.createdAt)],
-    ["sign-ins", u.identities.length],
-    ["signed in on", plural(u.sessions, "browser")],
+    ["Member since", formatDate(u.createdAt)],
+    ["Sign-ins", u.identities.length],
+    ["Signed in on", plural(u.sessions, "browser")],
   ];
   return (
     <>
@@ -44,28 +45,28 @@ export function ProfileTab({ me, save }) {
           submit(name.trim() || null);
         }}
       >
-        <Row id={id} label="display name">
+        <Row id={id} label="Display name" help="Only you see it, unless you choose to show it on a shared report.">
           <input
             id={id}
             value={name}
             onChange={(e) => setName(e.target.value)}
             maxLength={40}
             autoComplete="nickname"
-            placeholder="your name"
+            placeholder="Your name"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-err` : undefined}
-            className={`${field} w-full sm:w-56 font-body placeholder:text-zinc-600`}
+            className={`${field} w-full sm:w-56 font-body`}
           />
           <button type="submit" className={primary}>
-            save name
+            Save name
           </button>
           {u.displayName && (
             <button type="button" onClick={() => submit(null)} className={btn}>
-              remove name
+              Remove name
             </button>
           )}
           {error && (
-            <p id={`${id}-err`} className="w-full text-sm text-rose-200">
+            <p id={`${id}-err`} className="w-full text-sm text-danger">
               {error}
             </p>
           )}
@@ -73,9 +74,9 @@ export function ProfileTab({ me, save }) {
       </form>
       <dl className="mt-6 grid gap-3 sm:grid-cols-3">
         {stats.map(([k, v]) => (
-          <div key={k} className="rounded-lg border border-edge bg-panel p-3">
-            <dt className="font-mono text-[11px] uppercase tracking-[0.08em] text-zinc-500">{k}</dt>
-            <dd className="mt-1 text-zinc-100">{v}</dd>
+          <div key={k} className="rounded-lg border border-border bg-raised p-3">
+            <dt className="font-mono text-xs text-faint">{k}</dt>
+            <dd className="mt-1 text-ink tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
@@ -86,30 +87,44 @@ export function ProfileTab({ me, save }) {
 export function ExperienceTab({ me, save }) {
   const [prefs, change] = usePrefs(me, save);
   const id = useId();
+  const { pref: themePref, setTheme } = useTheme();
   return (
     <>
-      <Row id={id} label="tutorial">
+      <Choice
+        label="Theme"
+        help="Saved on this device only."
+        value={themePref}
+        options={[
+          ["system", "System"],
+          ["light", "Light"],
+          ["dark", "Dark"],
+        ]}
+        onChange={setTheme}
+      />
+      <Row id={id} label="Tutorial" help="Replay the guided tour or the welcome questions.">
         <a id={id} href="/?tour=1" className={primary}>
-          replay the tour
+          Replay the tour
         </a>
         <a href="/?welcome=1" className={btn}>
-          replay the welcome
+          Replay the welcome
         </a>
       </Row>
       {/* Volume and speed live in the tour's speaking bar. */}
-      <Toggle label="narrator voice" checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
+      <Toggle label="Narrator voice" help="Reads each tour tip aloud. Volume and speed are in the tour." checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
       <Choice
-        label="reduce motion"
+        label="Reduce motion"
+        help="Cuts animation down to short fades."
         value={prefs.reduceMotion}
         options={[
-          ["system", "follow device"],
-          ["on", "on"],
-          ["off", "off"],
+          ["system", "Follow device"],
+          ["on", "On"],
+          ["off", "Off"],
         ]}
         onChange={(v) => change("reduceMotion", v)}
       />
       <Choice
-        label="density"
+        label="Density"
+        help="Compact tightens text and spacing a little."
         value={prefs.density}
         options={[
           ["comfortable", "comfortable"],
@@ -118,13 +133,15 @@ export function ExperienceTab({ me, save }) {
         onChange={(v) => change("density", v)}
       />
       <Choice
-        label="after a scan, open"
+        label="After a scan, open"
+        help="The tab you land on when a scan finishes."
         value={prefs.defaultTab}
         options={["verdict", "requests", "media", "cookies"].map((t) => [t, t])}
         onChange={(v) => change("defaultTab", v)}
       />
       <Choice
-        label="requests view"
+        label="Requests view"
+        help="How the request list is laid out."
         value={prefs.requestsView}
         options={[
           ["list", "list"],
@@ -132,7 +149,7 @@ export function ExperienceTab({ me, save }) {
         ]}
         onChange={(v) => change("requestsView", v)}
       />
-      <Toggle label="keyboard shortcuts" checked={prefs.shortcuts} onChange={(v) => change("shortcuts", v)} />
+      <Toggle label="Keyboard shortcuts" help="Single-key shortcuts in the results." checked={prefs.shortcuts} onChange={(v) => change("shortcuts", v)} />
     </>
   );
 }
@@ -159,7 +176,8 @@ export function ScansTab({ me, save }) {
   return (
     <form onSubmit={submit}>
       <NumberRow
-        label="reuse a scan for"
+        label="Reuse a scan for"
+        help="Scanning the same address again within this time shows the saved scan."
         value={fresh}
         onChange={setFresh}
         min={b.freshSeconds.min / 60}
@@ -167,7 +185,8 @@ export function ScansTab({ me, save }) {
         unit="min"
       />
       <NumberRow
-        label="keep scans for"
+        label="Keep scans for"
+        help="Older scans and their share links are deleted."
         value={days}
         onChange={setDays}
         min={b.historyDays.min}
@@ -175,7 +194,7 @@ export function ScansTab({ me, save }) {
         unit="days"
       />
       <button type="submit" className={`${primary} mt-6`}>
-        save
+        Save
       </button>
     </form>
   );
@@ -196,7 +215,8 @@ export function SharingTab({ me, save }) {
         }}
       >
         <NumberRow
-          label="new links last"
+          label="New links last"
+          help="How long a share link works before it ends."
           value={hours}
           onChange={setHours}
           min={b.min}
@@ -204,17 +224,18 @@ export function SharingTab({ me, save }) {
           unit="hours"
         />
         <button type="submit" className={`${primary} mb-6`}>
-          save
+          Save
         </button>
       </form>
-      <div className="border-t-2 border-dotted border-edge pt-4">
+      <div className="border-t border-border pt-4">
         <Toggle
-          label="include the screenshot"
+          label="Include the screenshot"
+          help="Adds the page screenshot to new share links."
           checked={prefs.shareScreenshot}
           onChange={(v) => change("shareScreenshot", v)}
         />
         <Toggle
-          label="show my name"
+          label="Show my name"
           help={
             named ? null : (
               <>
@@ -230,9 +251,9 @@ export function SharingTab({ me, save }) {
           disabled={!named}
           onChange={(v) => change("shareShowName", v)}
         />
-        <div className="border-t-2 border-dotted border-edge pt-4">
+        <div className="border-t border-border pt-4">
           <a href="/shares" className={btn}>
-            your live links
+            Your live links
           </a>
         </div>
       </div>
@@ -264,18 +285,18 @@ export function SecurityTab({ me, save }) {
   return (
     <>
       {notice && (
-        <p role="status" className="mb-4 rounded-lg border border-edge bg-panel p-3 text-sm text-zinc-100">
+        <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
           {notice}
         </p>
       )}
       <h2 className={heading}>Sign-ins</h2>
       <ul className="mt-3">
         {u.identities.map((i) => (
-          <li key={i.provider} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 border-t-2 border-dotted border-edge first:border-t-0">
+          <li key={i.provider} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3 border-t border-border first:border-t-0">
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-zinc-100">{PROVIDERS[i.provider] ?? i.provider}</div>
-              <div className="truncate font-mono text-xs text-zinc-400">{i.label}</div>
-              {i.linkedAt && <div className="font-mono text-[11px] text-zinc-500">linked {formatDate(i.linkedAt)}</div>}
+              <div className="text-sm font-medium text-ink">{PROVIDERS[i.provider] ?? i.provider}</div>
+              <div className="truncate font-mono text-xs text-muted">{i.label}</div>
+              {i.linkedAt && <div className="font-mono text-xs text-faint">Linked {formatDate(i.linkedAt)}</div>}
             </div>
             <button
               type="button"
@@ -285,13 +306,13 @@ export function SecurityTab({ me, save }) {
               className={btn}
               aria-label={`remove ${PROVIDERS[i.provider] ?? i.provider}`}
             >
-              remove
+              Remove
             </button>
           </li>
         ))}
       </ul>
       {last && (
-        <p id={onlyId} className="text-sm text-zinc-400">
+        <p id={onlyId} className="text-sm text-muted">
           Your only sign-in. Add another to remove it.
         </p>
       )}
@@ -300,16 +321,16 @@ export function SecurityTab({ me, save }) {
           .filter((p) => !linked.has(p))
           .map((p) => (
             <a key={p} href={`/auth/${p}/start?purpose=link`} className={btn}>
-              add {PROVIDERS[p] ?? p}
+              Add {PROVIDERS[p] ?? p}
             </a>
           ))}
       </div>
 
       <h2 className={`${heading} mt-8`}>Sessions</h2>
       <div className="mt-3">
-        <Row id={`${onlyId}-out`} label={`signed in on ${plural(u.sessions, "browser")}`}>
+        <Row id={`${onlyId}-out`} label={`Signed in on ${plural(u.sessions, "browser")}`} help="Signing out everywhere ends every session, including this one.">
           <button id={`${onlyId}-out`} type="button" onClick={signOutEverywhere} className={btn}>
-            sign out everywhere
+            Sign out everywhere
           </button>
         </Row>
       </div>
@@ -331,19 +352,20 @@ export function DataTab({ me, save }) {
   }
   return (
     <>
-      <Row id={`${id}-dl`} label="everything we hold, as JSON">
+      <Row id={`${id}-dl`} label="Everything we hold, as JSON"
+        help="One file with your profile, sign-ins and saved scans.">
         <a id={`${id}-dl`} href="/api/me/export" download className={primary}>
-          download my data
+          Download my data
         </a>
       </Row>
-      <Row id={`${id}-list`} label="saved scans">
+      <Row id={`${id}-list`} label="Saved scans" help="See, open or delete scans one by one.">
         <a id={`${id}-list`} href="/history" className={btn}>
-          open my scans
+          Open my scans
         </a>
       </Row>
-      <Row id={`${id}-clear`} label="clear all scans">
+      <Row id={`${id}-clear`} label="Clear all scans" help="Deletes every saved scan. Share links stop working right away.">
         <button id={`${id}-clear`} type="button" onClick={clearAll} className={danger}>
-          delete all scans
+          Delete all scans
         </button>
       </Row>
     </>

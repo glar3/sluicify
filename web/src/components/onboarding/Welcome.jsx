@@ -11,36 +11,36 @@ import { Logo } from "../Logo.jsx";
 // each screen is saved as you go so it resumes where it left off.
 
 const SCREENS = [
-  { clip: "welcome", tint: "from-cyan-200/10", why: "Shown only to you, and on a share if you choose." },
-  { clip: "found-us", tint: "from-amber-200/10", why: "It helps us see where people come from." },
-  { clip: "purpose", tint: "from-rose-200/10", why: "It helps us explain the parts you'll use most." },
-  { clip: "tour-offer", tint: "from-cyan-200/10", why: "It runs on a sample scan, so nothing real is loaded." },
+  { clip: "welcome", why: "Shown only to you, and on a share if you choose." },
+  { clip: "found-us", why: "It helps us see where people come from." },
+  { clip: "purpose", why: "It helps us explain the parts you'll use most." },
+  { clip: "tour-offer", why: "It runs on a sample scan, so nothing real is loaded." },
 ];
 
 const FOUND = [
-  ["friend", "a friend or coworker"],
-  ["search", "search"],
-  ["social", "social media"],
-  ["news", "news, a blog or newsletter"],
-  ["other", "somewhere else"],
-  ["none", "prefer not to say"],
+  ["friend", "A friend or coworker"],
+  ["search", "Search"],
+  ["social", "Social media"],
+  ["news", "News, a blog or newsletter"],
+  ["other", "Somewhere else"],
+  ["none", "Prefer not to say"],
 ];
 
 const PURPOSE = [
-  ["check", "see what a site tracks"],
-  ["debug", "debug my own site"],
-  ["research", "research or journalism"],
-  ["media", "find media and streams"],
-  ["curious", "just curious"],
-  ["other", "something else"],
+  ["check", "See what a site tracks"],
+  ["debug", "Debug my own site"],
+  ["research", "Research or journalism"],
+  ["media", "Find media and streams"],
+  ["curious", "Just curious"],
+  ["other", "Something else"],
 ];
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-const textBtn = "h-10 px-3 rounded-lg text-sm text-zinc-400 hover:text-zinc-100 active:scale-[.97] transition-[color,transform] duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2 disabled:opacity-50";
-const primaryBtn = "h-10 px-5 rounded-xl bg-cyan-200 text-[#062a30] font-display font-bold hover:bg-cyan-100 active:scale-[.97] transition-[background-color,transform] duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2 disabled:opacity-60";
-const choiceBtn = "min-h-14 px-4 py-3 rounded-xl border border-zinc-600 text-left text-zinc-100 hover:border-zinc-400 hover:bg-bar active:scale-[.97] transition-[border-color,background-color,transform] duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2 disabled:opacity-60";
-const field = "w-full h-11 px-3 rounded-lg bg-panel border border-zinc-600 text-zinc-100 placeholder:text-zinc-600 focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2";
+const textBtn = "btn-ghost";
+const primaryBtn = "btn-primary";
+const choiceBtn = "min-h-14 px-4 py-3 rounded-lg border border-strong bg-surface text-left text-ink hover:bg-raised transition-colors duration-150 disabled:opacity-60";
+const field = "w-full h-11 px-3 rounded-lg bg-raised border border-strong text-ink placeholder:text-faint";
 
 // One multiple-choice question as plain rows, with a short "other" line.
 function Choices({ legend, options, value, onChange, other, onOther, otherLabel }) {
@@ -51,7 +51,7 @@ function Choices({ legend, options, value, onChange, other, onOther, otherLabel 
         {options.map(([key, label]) => (
           <label key={key} className="cursor-pointer">
             <input type="radio" name={legend} value={key} checked={value === key} onChange={() => onChange(key)} className="peer sr-only" />
-            <span className="flex items-center h-11 px-3 rounded-lg border border-zinc-600 text-sm text-zinc-300 hover:border-zinc-400 hover:text-zinc-100 transition-colors duration-150 peer-checked:border-cyan-200 peer-checked:bg-cyan-200/10 peer-checked:text-zinc-100 peer-focus-visible:outline-2 peer-focus-visible:outline-cyan-200 peer-focus-visible:outline-offset-2">
+            <span className="flex items-center h-11 px-3 rounded-lg border border-strong bg-surface text-sm text-muted hover:bg-raised hover:text-ink transition-colors duration-150 peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:font-medium peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
               {label}
             </span>
           </label>
@@ -96,8 +96,8 @@ export function Welcome({ me, narrator, onDone, reload }) {
     windowRef.current?.animate(
       reducedMotion()
         ? [{ opacity: 0 }, { opacity: 1 }]
-        : [{ opacity: 0, transform: "scale(.96)" }, { opacity: 1, transform: "none" }],
-      { duration: 360, easing: "cubic-bezier(.2,.7,.25,1)" },
+        : [{ opacity: 0, scale: 0.98 }, { opacity: 1, scale: 1 }],
+      { duration: 200, easing: "cubic-bezier(.2,0,0,1)" },
     );
   }, []);
 
@@ -156,36 +156,36 @@ export function Welcome({ me, narrator, onDone, reload }) {
   return (
     <Dialog.Root open onOpenChange={(open) => !open && !busy && skip()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-desk/90 backdrop-blur-[2px]" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/60" />
         <Dialog.Content
           onPointerDownOutside={(e) => e.preventDefault()}
-          className="fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl focus:outline-none"
+          className="float-layer fixed z-50 left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[calc(100%-2rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl focus:outline-none"
         >
           <div ref={windowRef}>
             <Window
               title={
                 <Dialog.Title asChild>
-                  <span>welcome</span>
+                  <span>Welcome</span>
                 </Dialog.Title>
               }
-              right={`${step + 1} of ${SCREENS.length}`}
+              right={<span className="tabular-nums">{step + 1} of {SCREENS.length}</span>}
             >
               <form onSubmit={next} className="p-4 sm:p-6">
                 {/* One box: Curious says the line (the question), and the answer goes right in it. */}
-                <div className={`rounded-2xl bg-gradient-to-b ${screen.tint} to-transparent border border-edge p-4 sm:p-5`}>
+                <div className="rounded-lg border border-border bg-raised p-4 sm:p-5">
                   <div className="flex gap-3">
                     <Logo busy={hearing} className="size-9 shrink-0" />
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm text-zinc-200">{clipById[screen.clip].text}</p>
+                      <p className="text-sm text-ink">{clipById[screen.clip].text}</p>
                       {narrator?.enabled && (
                         <button
                           type="button"
                           onClick={hear}
                           aria-pressed={hearing}
-                          className="mt-2 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-zinc-600 font-mono text-xs text-zinc-200 hover:border-zinc-400 active:scale-[.97] transition-transform duration-[120ms] focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2"
+                          className="mt-2 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised transition-colors duration-150"
                         >
                           {hearing ? <Square className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
-                          {hearing ? "stop" : "hear this"}
+                          {hearing ? "Stop" : "Hear this"}
                         </button>
                       )}
                     </div>
@@ -201,7 +201,7 @@ export function Welcome({ me, narrator, onDone, reload }) {
                           onChange={(e) => setName(e.target.value)}
                           maxLength={40}
                           autoComplete="nickname"
-                          placeholder="your name, only you see it"
+                          placeholder="Your name, only you see it"
                           aria-invalid={Boolean(error) || undefined}
                           aria-describedby={error ? "welcome-error" : undefined}
                         />
@@ -209,39 +209,39 @@ export function Welcome({ me, narrator, onDone, reload }) {
                     )}
                     {step === 1 && (
                       <Choices
-                        legend="how did you find us?"
+                        legend="How did you find us?"
                         options={FOUND}
                         value={foundVia}
                         onChange={setFoundVia}
                         other={foundOther}
                         onOther={setFoundOther}
-                        otherLabel="where"
+                        otherLabel="Where"
                       />
                     )}
                     {step === 2 && (
                       <Choices
-                        legend="what brings you here?"
+                        legend="What brings you here?"
                         options={PURPOSE}
                         value={purpose}
                         onChange={setPurpose}
                         other={purposeOther}
                         onOther={setPurposeOther}
-                        otherLabel="what for"
+                        otherLabel="What for"
                       />
                     )}
                     {step === 3 && (
                       <div className="grid sm:grid-cols-2 gap-3">
                         <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("tour", { done: "completed" })}>
-                          <span className="block font-display font-semibold">show me around</span>
-                          <span className="block font-mono text-xs text-zinc-500">about 2 min</span>
+                          <span className="block font-display font-semibold">Show me around</span>
+                          <span className="block font-mono text-xs text-muted">About 2 min</span>
                         </button>
                         <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("explore", { done: "completed" })}>
-                          <span className="block font-display font-semibold">i&apos;ll explore on my own</span>
+                          <span className="block font-display font-semibold">I&apos;ll explore on my own</span>
                         </button>
                       </div>
                     )}
                     {error && (
-                      <p id="welcome-error" role="alert" className="mt-2 text-sm text-rose-300">
+                      <p id="welcome-error" role="alert" className="mt-2 text-sm text-danger">
                         {error}
                       </p>
                     )}
@@ -249,18 +249,18 @@ export function Welcome({ me, narrator, onDone, reload }) {
                   <Dialog.Description className="sr-only">{screen.why}</Dialog.Description>
                 </div>
 
-                <div className="mt-6 pt-4 border-t-2 border-dotted border-edge flex items-center gap-1">
+                <div className="mt-6 pt-4 border-t border-border flex items-center gap-1">
                   {step > 0 && (
                     <button type="button" className={textBtn} disabled={busy} onClick={() => go(step - 1)}>
-                      back
+                      Back
                     </button>
                   )}
                   <button type="button" className={textBtn} disabled={busy} onClick={skip}>
-                    skip for now
+                    Skip for now
                   </button>
                   {step < 3 && (
                     <button type="submit" className={`${primaryBtn} ml-auto`} disabled={busy}>
-                      next
+                      Next
                     </button>
                   )}
                 </div>

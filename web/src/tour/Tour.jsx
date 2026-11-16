@@ -12,19 +12,19 @@ export const TOUR_STEPS = NARRATION.filter((c) => c.part === "tour");
 
 // Short names for the chapter menu.
 const LABELS = {
-  "tour-intro": "the sample",
-  address: "the address box",
-  verdict: "the verdict",
-  consent: "quick facts",
-  companies: "companies",
-  requests: "requests",
-  detail: "one request up close",
-  media: "media",
-  cookies: "cookies",
-  freshness: "fresh or stale",
-  sharing: "sharing",
-  history: "your scans",
-  settings: "settings",
+  "tour-intro": "The sample",
+  address: "The address box",
+  verdict: "The verdict",
+  consent: "Quick facts",
+  companies: "Companies",
+  requests: "Requests",
+  detail: "One request up close",
+  media: "Media",
+  cookies: "Cookies",
+  freshness: "Fresh or stale",
+  sharing: "Sharing",
+  history: "Your scans",
+  settings: "Settings",
 };
 
 const PAD = 6; // spotlight around the target
@@ -256,14 +256,14 @@ export function Tour({ narrator, startAt, onStep, onClose, reduceMotion = "syste
       {spot ? (
         <div
           aria-hidden="true"
-          className="fixed z-[60] pointer-events-none rounded-xl"
+          className="fixed z-[60] pointer-events-none rounded-lg"
           style={{
             top: spot.top - PAD,
             left: spot.left - PAD,
             width: spot.width + PAD * 2,
             height: spot.height + PAD * 2,
-            boxShadow: "0 0 0 2px #0a0a0d, 0 0 0 4px #a5f3fc, 0 0 0 9999px rgba(10, 10, 13, 0.62)",
-            transition: motion ? "top 200ms ease-out, left 200ms ease-out, width 200ms ease-out, height 200ms ease-out" : undefined,
+            boxShadow: "0 0 0 2px rgb(var(--c-focus)), 0 0 0 9999px rgba(0, 0, 0, 0.6)",
+            transition: motion ? "top 200ms cubic-bezier(.2,0,0,1), left 200ms cubic-bezier(.2,0,0,1), width 200ms cubic-bezier(.2,0,0,1), height 200ms cubic-bezier(.2,0,0,1)" : undefined,
           }}
         />
       ) : (

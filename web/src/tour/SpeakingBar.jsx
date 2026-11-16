@@ -3,7 +3,7 @@ import { ChevronLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-rea
 import { Window } from "../components/Window.jsx";
 import { estimateStarts, loadStarts, splitWords, wordAt } from "./wordTiming.js";
 
-// The tour's speaking bar: a small desk window at the bottom centre with
+// The tour's speaking bar: a small floating panel at the bottom centre with
 // Curious's waveform, the line streaming word by word, and the controls.
 // Tour.jsx owns the stepping and the spotlight; this only draws.
 
@@ -12,10 +12,10 @@ const BARS = 20;
 const SHAPE = Array.from({ length: BARS }, (_, i) => 0.3 + 0.6 * Math.abs(Math.sin(i * 1.3 + 0.5)));
 const SPEEDS = [0.9, 1, 1.1];
 
-const focusRing = "focus-visible:outline-2 focus-visible:outline-cyan-200 focus-visible:outline-offset-2";
-const press = "active:scale-[.97] transition-[color,background-color,border-color,transform] duration-[120ms]";
-const iconBtn = `grid place-items-center size-11 sm:size-10 rounded-md border border-zinc-600 text-zinc-200 hover:border-zinc-400 hover:text-zinc-100 disabled:opacity-40 disabled:pointer-events-none ${press} ${focusRing}`;
-const menuRow = `w-full h-11 sm:h-9 px-2 flex items-center gap-2 rounded-md text-left hover:bg-bar ${focusRing}`;
+const focusRing = ""; // the global :focus-visible ring (2px, offset 2px) applies
+const press = "active:scale-[.98] transition-[color,background-color,border-color,transform] duration-150 ease-sluice";
+const iconBtn = `grid place-items-center size-11 sm:size-10 rounded-md border border-strong bg-surface text-ink hover:bg-raised disabled:opacity-40 disabled:pointer-events-none ${press} ${focusRing}`;
+const menuRow = `w-full h-11 sm:h-9 px-2 flex items-center gap-2 rounded-md text-left hover:bg-wash/5 ${focusRing}`;
 
 // Is the shared element loaded with this step's clip (not still the last one)?
 const holds = (audio, clipId) => decodeURIComponent(audio.src).endsWith(`/${clipId}.mp3`);
@@ -72,7 +72,7 @@ function Waveform({ narrator, clipId, still }) {
   return (
     <div ref={ref} aria-hidden="true" className="h-10 w-[78px] shrink-0 flex items-center gap-[2px]">
       {SHAPE.map((_, i) => (
-        <span key={i} className="h-full w-[2px] rounded-sm bg-cyan-200 will-change-transform" style={{ transform: "scaleY(.08)" }} />
+        <span key={i} className="h-full w-[2px] rounded-sm bg-accent will-change-transform" style={{ transform: "scaleY(.08)" }} />
       ))}
     </div>
   );
@@ -131,7 +131,7 @@ function StreamingCaption({ narrator, clipId, text, motion }) {
       {words.map((w, i) => (
         <span
           key={i}
-          className={`transition-colors duration-150 ${i === at ? "text-zinc-100" : i < at ? "text-zinc-400" : "text-zinc-600"}`}
+          className={`transition-colors duration-150 ${i === at ? "text-ink" : i < at ? "text-muted" : "text-faint"}`}
         >
           {w}{" "}
         </span>
@@ -142,12 +142,12 @@ function StreamingCaption({ narrator, clipId, text, motion }) {
 
 function Switch({ checked, onChange, children }) {
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={`${menuRow} text-zinc-200`}>
+    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={`${menuRow} text-ink`}>
       <span className="flex-1">{children}</span>
-      <span aria-hidden="true" className={`relative h-5 w-9 rounded-md border ${checked ? "border-cyan-200 bg-cyan-200/20" : "border-zinc-600 bg-panel"}`}>
+      <span aria-hidden="true" className={`relative h-5 w-9 rounded-md border ${checked ? "border-accent bg-accent-soft" : "border-strong bg-raised"}`}>
         <span
           className={`absolute top-0.5 size-3.5 rounded-sm transition-[left] duration-150 motion-reduce:transition-none ${
-            checked ? "left-[18px] bg-cyan-200" : "left-0.5 bg-zinc-500"
+            checked ? "left-[18px] bg-accent" : "left-0.5 bg-muted"
           }`}
         />
       </span>
@@ -218,7 +218,8 @@ export function SpeakingBar({
     >
       <Window
         aria-labelledby={titleId}
-        title={<span id={titleId}>curious · tour</span>}
+        className="float-layer"
+        title={<span id={titleId}>Curious · tour</span>}
         right={
           <button
             ref={chaptersBtn}
@@ -226,7 +227,7 @@ export function SpeakingBar({
             onClick={() => toggleMenu("chapters")}
             aria-expanded={menu === "chapters"}
             aria-controls={chaptersId}
-            className={`relative -mr-1.5 h-7 px-2 rounded-md text-zinc-400 hover:text-zinc-100 before:absolute before:inset-x-0 before:-top-1 before:-bottom-3 before:content-[''] ${focusRing}`}
+            className={`relative -mr-1.5 h-7 px-2 rounded-md text-muted hover:text-ink before:absolute before:inset-x-0 before:-top-1 before:-bottom-3 before:content-[''] ${focusRing}`}
           >
             tip {index + 1} of {steps.length}
           </button>
@@ -239,26 +240,26 @@ export function SpeakingBar({
             <button
               type="button"
               onClick={() => narrator.play(step.id)}
-              className={`shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-10 px-3 rounded-lg border border-zinc-600 font-mono text-xs text-zinc-200 hover:border-zinc-400 ${press} ${focusRing}`}
+              className={`shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-10 px-3 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised ${press} ${focusRing}`}
             >
               <Volume2 className="size-4" aria-hidden="true" />
-              tap to hear
+              Tap to hear
             </button>
           )}
           <div className="min-w-0 flex-1">
             {streaming ? (
               <StreamingCaption key={step.id} narrator={narrator} clipId={step.id} text={step.text} motion={motion} />
             ) : (
-              <p aria-hidden="true" className="text-sm leading-normal text-zinc-300">
+              <p aria-hidden="true" className="text-sm leading-normal text-ink">
                 {step.text}
               </p>
             )}
-            {index === 0 && <p className="mt-1 font-mono text-[11px] text-zinc-500">voice generated by A.I.</p>}
+            {index === 0 && <p className="mt-1 font-mono text-xs text-faint">Voice generated by A.I.</p>}
           </div>
         </div>
 
-        <div className="mt-3 pt-3 border-t-2 border-dotted border-edge flex items-center gap-1.5">
-          <button type="button" className={iconBtn} onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="previous tip">
+        <div className="mt-3 pt-3 border-t border-border flex items-center gap-1.5">
+          <button type="button" className={iconBtn} onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="Previous tip">
             <ChevronLeft className="size-4" aria-hidden="true" />
           </button>
           {sound && (
@@ -266,7 +267,7 @@ export function SpeakingBar({
               type="button"
               className={`${iconBtn} rounded-full`}
               onClick={togglePlay}
-              aria-label={hearing ? "pause the narrator" : "play the narrator"}
+              aria-label={hearing ? "Pause the narrator" : "Play the narrator"}
             >
               {hearing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
             </button>
@@ -275,11 +276,15 @@ export function SpeakingBar({
             ref={nextRef}
             type="button"
             onClick={() => (last ? onClose(true) : onGo(index + 1))}
-            className={`h-11 sm:h-10 px-4 rounded-xl bg-cyan-200 text-[#062a30] font-display font-bold hover:bg-cyan-100 ${press} ${focusRing}`}
+            className={`btn-primary ${press}`}
           >
-            {last ? "done" : "next"}
+            {last ? "Done" : "Next"}
           </button>
-          {sound && narrator.failed && mine && <span className="ml-1 hidden sm:inline font-mono text-xs text-zinc-500">captions only</span>}
+          <span className="ml-1 hidden sm:inline-flex items-center gap-1" aria-hidden="true">
+            <kbd className="key-cap">←</kbd>
+            <kbd className="key-cap">→</kbd>
+          </span>
+          {sound && narrator.failed && mine && <span className="ml-1 hidden sm:inline text-xs text-muted">Captions only</span>}
           <span className="ml-auto" />
           {sound && (
             <button
@@ -288,7 +293,7 @@ export function SpeakingBar({
               onClick={() => toggleMenu("sound")}
               aria-expanded={menu === "sound"}
               aria-controls={soundId}
-                aria-label="sound and pace"
+                aria-label="Sound and pace"
             >
               <SlidersHorizontal className="size-4" aria-hidden="true" />
             </button>
@@ -296,26 +301,26 @@ export function SpeakingBar({
           <button
             type="button"
             onClick={() => onClose(false)}
-            className={`h-11 sm:h-10 px-2.5 rounded-lg text-sm text-zinc-400 hover:text-zinc-100 ${press} ${focusRing}`}
+            className={`inline-flex items-center gap-2 h-11 sm:h-10 px-2.5 rounded-md text-sm text-muted hover:text-ink hover:bg-wash/5 ${press}`}
           >
-            skip tour
+            Skip tour <kbd className="key-cap hidden sm:inline-flex" aria-hidden="true">Esc</kbd>
           </button>
         </div>
       </Window>
 
       {menu === "chapters" && (
         <div ref={menuRef} id={chaptersId} className="absolute bottom-full right-0 mb-2 w-64 max-w-full">
-          <Window title="chapters" bodyClassName="p-1">
-            <ol className="max-h-72 overflow-y-auto font-mono text-xs">
+          <Window title="Chapters" className="float-layer" bodyClassName="p-1">
+            <ol className="max-h-72 overflow-y-auto text-sm">
               {steps.map((s, i) => (
                 <li key={s.id}>
                   <button
                     type="button"
                     onClick={() => pick(i)}
                     aria-current={i === index ? "step" : undefined}
-                    className={`${menuRow} ${i === index ? "bg-bar text-zinc-100" : "text-zinc-400 hover:text-zinc-100"}`}
+                    className={`${menuRow} ${i === index ? "bg-accent-soft text-ink font-medium" : "text-muted hover:text-ink"}`}
                   >
-                    <span className="w-5 text-right text-zinc-600">{i + 1}</span>
+                    <span className="w-5 text-right font-mono text-xs text-faint tabular-nums">{i + 1}</span>
                     {labels[s.id] ?? s.id}
                   </button>
                 </li>
@@ -327,13 +332,13 @@ export function SpeakingBar({
 
       {menu === "sound" && sound && (
         <div ref={menuRef} id={soundId} className="absolute bottom-full right-0 mb-2 w-64 max-w-full">
-          <Window title="sound" bodyClassName="p-1 text-sm">
+          <Window title="Sound" className="float-layer" bodyClassName="p-1 text-sm">
             <Switch checked={narrator.muted} onChange={(v) => narrator.setMuted(v)}>
-              mute
+              Mute
             </Switch>
-            <div role="group" aria-label="speed" className="px-2 py-1.5 flex items-center gap-1">
-              <span className="flex-1 text-zinc-200" aria-hidden="true">
-                speed
+            <div role="group" aria-label="Speed" className="px-2 py-1.5 flex items-center gap-1">
+              <span className="flex-1 text-ink" aria-hidden="true">
+                Speed
               </span>
               {SPEEDS.map((v) => (
                 <button
@@ -341,8 +346,8 @@ export function SpeakingBar({
                   type="button"
                   aria-pressed={narrator.speed === v}
                   onClick={() => narrator.setSpeed(v)}
-                  className={`h-11 sm:h-8 min-w-11 sm:min-w-10 px-2 rounded-md border font-mono text-xs ${
-                    narrator.speed === v ? "border-cyan-200 bg-cyan-200/15 text-zinc-100" : "border-zinc-600 text-zinc-400 hover:text-zinc-100"
+                  className={`h-11 sm:h-8 min-w-11 sm:min-w-10 px-2 rounded-md border font-mono text-xs tabular-nums ${
+                    narrator.speed === v ? "border-accent bg-accent-soft text-ink" : "border-strong text-muted hover:text-ink hover:bg-wash/5"
                   } ${press} ${focusRing}`}
                 >
                   {v}×
@@ -350,7 +355,7 @@ export function SpeakingBar({
               ))}
             </div>
             <Switch checked={autoAdvance} onChange={setAutoAdvance}>
-              auto-advance
+              Auto-advance
             </Switch>
           </Window>
         </div>
