@@ -2,31 +2,86 @@
   "welcome": {
     "hash": "2fa1fc9ac2fe89d0",
     "bytes": 235761,
-    "recordedAt": "2026-11-15T21:50:17.808Z"
+    "recordedAt": "2026-11-16T03:50:52.512Z"
   },
   "purpose": {
     "hash": "96b011891256c844",
     "bytes": 116643,
-    "recordedAt": "2026-11-15T21:52:57.150Z"
+    "recordedAt": "2026-11-16T03:50:52.514Z"
   },
   "tour-intro": {
-    "hash": "72b4bd6d479523e8",
-    "bytes": 180591,
-    "recordedAt": "2026-11-15T21:52:57.151Z"
+    "hash": "f474ef89f294b127",
+    "bytes": 108470,
+    "recordedAt": "2026-11-16T03:50:52.514Z"
   },
   "consent": {
     "hash": "5c4ee7d49f1d9eae",
     "bytes": 188532,
-    "recordedAt": "2026-11-15T21:52:57.152Z"
+    "recordedAt": "2026-11-16T03:50:52.515Z"
   },
   "found-us": {
     "hash": "aef19f2dd19c0ecb",
     "bytes": 105358,
-    "recordedAt": "2026-11-15T22:04:34.649Z"
+    "recordedAt": "2026-11-16T03:50:52.514Z"
   },
   "tour-offer": {
     "hash": "4aad29e63818a077",
     "bytes": 146318,
-    "recordedAt": "2026-11-15T22:59:25.712Z"
+    "recordedAt": "2026-11-16T03:50:52.514Z"
+  },
+  "address": {
+    "hash": "bc50af20004d37bb",
+    "bytes": 190390,
+    "recordedAt": "2026-11-16T03:50:52.514Z"
+  },
+  "verdict": {
+    "hash": "710f8755305c1f98",
+    "bytes": 246814,
+    "recordedAt": "2026-11-16T03:50:52.515Z"
+  },
+  "companies": {
+    "hash": "19feeb5d1e68c77f",
+    "bytes": 220901,
+    "recordedAt": "2026-11-16T03:50:52.515Z"
+  },
+  "requests": {
+    "hash": "c5d734be70db9058",
+    "bytes": 238873,
+    "recordedAt": "2026-11-16T03:50:52.515Z"
+  },
+  "detail": {
+    "hash": "bbda717628e85c37",
+    "bytes": 230096,
+    "recordedAt": "2026-11-16T03:50:52.516Z"
+  },
+  "media": {
+    "hash": "ef03c1a7851016de",
+    "bytes": 244306,
+    "recordedAt": "2026-11-16T03:50:52.516Z"
+  },
+  "cookies": {
+    "hash": "eaf8ef3dfd658d0b",
+    "bytes": 209616,
+    "recordedAt": "2026-11-16T03:50:52.516Z"
+  },
+  "freshness": {
+    "hash": "edb2cefc8ffc49cb",
+    "bytes": 213377,
+    "recordedAt": "2026-11-16T03:50:52.516Z"
+  },
+  "sharing": {
+    "hash": "a686606676c7795e",
+    "bytes": 258099,
+    "recordedAt": "2026-11-16T03:50:52.516Z"
+  },
+  "history": {
+    "hash": "a70137ab764d5fcc",
+    "bytes": 205854,
+    "recordedAt": "2026-11-16T03:50:52.517Z"
+  },
+  "settings": {
+    "hash": "501bf020cf80b4e8",
+    "bytes": 185374,
+    "recordedAt": "2026-11-16T03:50:52.517Z"
   }
 }
