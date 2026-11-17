@@ -162,7 +162,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           <Meta label="Format" missing={!entry.contentType} why="The server did not send a content type.">
             {entry.contentType?.split(";")[0]}
           </Meta>
-          <Meta label="Size" missing={entry.size == null} why="No size was reported for this request.">
+          <Meta label="Size" missing={entry.size == null}>
             {entry.size == null ? null : formatBytes(entry.size)}
           </Meta>
           {entry.error && <Meta label="Error"><span className="font-mono">{entry.error}</span></Meta>}
