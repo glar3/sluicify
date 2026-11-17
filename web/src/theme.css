@@ -89,3 +89,8 @@
     min-width: 44px;
   }
 }
+/* Glass buttons vanish on a white surface; give them, and the link-style buttons, the same hairline. */
+:root .lg-button:not([data-variant="filled"]),
+:root .btn-secondary {
+  border: 1px solid rgb(var(--c-strong) / 0.5);
+}
