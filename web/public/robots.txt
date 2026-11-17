@@ -1,0 +1,8 @@
+User-agent: *
+Disallow: /s
+Disallow: /api/
+Disallow: /auth/
+Disallow: /account
+Disallow: /history
+Disallow: /settings
+Disallow: /shares

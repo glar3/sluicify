@@ -11,11 +11,25 @@
   <meta name="description" content="Paste a URL and see every request the page makes: media, APIs, trackers and more." />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sluicify</title>
+  <!--social-->
+  <link rel="canonical" href="__PAGE_URL__" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Sluicify" />
+  <meta property="og:title" content="Sluicify" />
+  <meta property="og:description" content="Paste a URL and see every request the page makes: media, APIs, trackers and more." />
+  <meta property="og:url" content="__PAGE_URL__" />
+  <meta property="og:image" content="__ORIGIN__/og.png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Sluicify" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <!--/social-->
   <!-- Theme before first paint (no flash). A file, not inline, so the CSP (script-src self) allows it. -->
   <script src="/theme-init.js"></script>
 </head>
 
 <body class="bg-desk text-ink antialiased">
+  <noscript>Sluicify needs JavaScript to run. Turn it on and reload the page.</noscript>
   <div id="root"></div>
   <script type="module" src="/src/main.jsx"></script>
 </body>

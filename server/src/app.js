@@ -1,6 +1,8 @@
 import express from "express";
 import helmet from "helmet";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { renderIndex } from "./indexHtml.js";
 import { config as defaultConfig } from "./config.js";
 import { scanRoutes } from "./routes/scan.js";
 import { historyRoutes } from "./routes/history.js";
@@ -55,15 +57,34 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   app.use("/api", historyRoutes({ db, now }));
   app.use("/api", shareRoutes({ db, publicUrl: config.publicUrl, now }));
 
-  app.use(express.static(webDist));
+  // The web app's page shell. Read once; the social-sharing block is filled in from PUBLIC_URL.
+  let shell;
+  const page = (req, res, { social = true, status = 200 } = {}) => {
+    try {
+      shell ??= readFileSync(`${webDist}/index.html`, "utf8");
+    } catch {
+      return res.status(404).type("text").send("Not found");
+    }
+    res.status(status).type("html").send(renderIndex(shell, { origin: config.publicUrl, path: req.path, social }));
+  };
+  app.get("/", (req, res) => page(req, res));
+  // Hashed build files never change under the same name, so browsers may keep them.
+  app.use("/assets", express.static(`${webDist}/assets`, { immutable: true, maxAge: "1y" }));
+  app.use(express.static(webDist, { index: false }));
   // Pages rendered by the web app.
-  app.get(["/about", "/privacy", "/acceptable-use", "/account", "/history", "/shares", "/settings", "/settings/:tab"], (_req, res) =>
-    res.sendFile("index.html", { root: webDist }),
+  app.get(["/about", "/privacy", "/acceptable-use", "/account", "/history", "/shares", "/settings", "/settings/:tab"], (req, res) =>
+    page(req, res),
   );
   // Shared scans: never indexed, never cached by anything in between.
-  app.get("/s", (_req, res) => {
+  app.get("/s", (req, res) => {
     res.set({ "X-Robots-Tag": "noindex, nofollow", "Cache-Control": "no-store" });
-    res.sendFile("index.html", { root: webDist });
+    page(req, res, { social: false });
+  });
+  // Anything else: JSON for the API, the web app's own "page not found" for pages.
+  app.use((req, res) => {
+    if (req.path.startsWith("/api") || req.path.startsWith("/auth")) return res.status(404).json({ error: "Not found" });
+    if (req.method === "GET" || req.method === "HEAD") return page(req, res, { social: false, status: 404 });
+    res.status(404).end();
   });
 
   app.use((err, _req, res, _next) => {
