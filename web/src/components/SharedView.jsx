@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { api } from "../api.js";
 import { useStickyBar } from "../hooks/useStickyBar.js";
+import { useSiteConfig } from "../hooks/useSiteConfig.js";
 import { MiniFace, Window } from "./Window.jsx";
 import { Verdict } from "./Verdict.jsx";
 import { Toolbar, TABS } from "./Toolbar.jsx";
@@ -79,6 +80,15 @@ export function SharedView() {
 }
 
 function SharedScan({ share }) {
+  const { contactEmail } = useSiteConfig();
+  // The share link lives in the #fragment, so the report has to carry the whole address.
+  const reportHref = contactEmail
+    ? `mailto:${contactEmail}?subject=${encodeURIComponent("Report a shared Sluicify page")}&body=${encodeURIComponent(`I want to report this page:
+${window.location.href}
+
+Why:
+`)}`
+    : null;
   const host = share.url?.url ? hostOf(share.url.url) || "this page" : "this page";
   const [tab, setTab] = useState("verdict");
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -140,6 +150,14 @@ function SharedScan({ share }) {
           <div className="font-mono text-xs text-muted" title={`Scanned ${formatDate(share.capturedAt)}; link ends ${formatDate(share.expiresAt)}`}>
             Scanned {timeAgo(new Date(share.capturedAt).toISOString())} · link ends {timeLeft(share.expiresAt)}
             {share.sharedBy ? ` · shared by ${share.sharedBy} (name set by sender)` : ""}
+            {reportHref && (
+              <>
+                {" · "}
+                <a href={reportHref} className="underline underline-offset-2 hover:text-ink">
+                  Report this page
+                </a>
+              </>
+            )}
           </div>
         </div>
         <div className="order-last w-full pb-1 sm:order-none sm:w-auto sm:pb-0">

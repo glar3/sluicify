@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
 import { TRACKER_CREDIT_URL } from "../glossary.js";
+import { useSiteConfig } from "../hooks/useSiteConfig.js";
 
 // The trust pages: /about, /privacy, /acceptable-use. Plain content, no state.
 // The privacy page must match what the server really does; if logging or
@@ -10,18 +10,6 @@ export const PAGES = {
   "/privacy": { title: "Privacy", Body: Privacy },
   "/acceptable-use": { title: "Acceptable use", Body: AcceptableUse },
 };
-
-// Public settings from the server (contact email); empty until configured.
-function useSiteConfig() {
-  const [cfg, setCfg] = useState({});
-  useEffect(() => {
-    fetch("/api/config")
-      .then((r) => (r.ok ? r.json() : {}))
-      .then(setCfg)
-      .catch(() => {});
-  }, []);
-  return cfg;
-}
 
 function Contact({ email, children }) {
   if (!email) return null;
