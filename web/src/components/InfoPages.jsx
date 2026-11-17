@@ -117,6 +117,7 @@ function Privacy({ contactEmail }) {
   return (
     <>
       <p>Sluicify has no ads and no analytics, and it doesn&apos;t sell or share personal data.</p>
+      <p>Sluicify is run by Keegan Boshoff, an individual.</p>
       <p className="text-sm">Last updated 17 November 2026.</p>
 
       <h2>Without an account</h2>
