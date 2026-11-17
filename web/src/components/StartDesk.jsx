@@ -35,7 +35,7 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, s
 @media (prefers-reduced-motion:reduce){.start-rise{animation-name:start-fade}}`}</style>
 
       <div className="start-rise mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-12 lg:py-24">
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink sm:text-[56px] sm:tracking-[-0.05em]">
             Give me a link.
             <span className="block text-faint [text-wrap:balance]">I&apos;ll find who&apos;s watching.</span>

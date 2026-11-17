@@ -161,7 +161,7 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
   const redactable = visible.some((e) => riskyParts(e.url).length > 0);
 
   return (
-    <div ref={barRef} className="md:sticky top-[var(--bar-h,4.5rem)] z-10 border-b border-border bg-desk/95 backdrop-blur px-4 py-2 space-y-2">
+    <div ref={barRef} className="md:sticky top-[var(--bar-h,4.5rem)] z-20 border-b border-border bg-desk/95 backdrop-blur px-4 py-2 space-y-2">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex gap-px overflow-x-auto max-w-full rounded-md border border-border bg-border" role="group" aria-label="Request type">
           {GROUPS.map(({ key, label }) => {
@@ -185,7 +185,7 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
           })}
         </div>
 
-        <div className="flex flex-1 basis-64 min-w-0 items-center gap-2">
+        <div className="relative flex flex-1 basis-64 min-w-0 flex-wrap items-center gap-2 sm:static sm:flex-nowrap">
           <Input
             ref={searchRef}
             type="search"
@@ -194,7 +194,7 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
             value={query}
             onValueChange={(v) => setFilter({ query: v })}
             placeholder="Filter requests"
-            className="flex-1 min-w-0 font-mono text-xs"
+            className="basis-full min-w-0 font-mono text-xs sm:basis-0 sm:flex-1"
             style={{ maxWidth: "none" }}
           />
           <ViewMenu filters={filters} setFilter={setFilter} />
@@ -275,7 +275,7 @@ function ViewMenu({ filters, setFilter }) {
   );
 
   return (
-    <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
+    <div ref={wrap} onKeyDown={onKeyDown} className="shrink-0 sm:relative">
       <Button
         ref={trigger}
         onClick={() => setOpen((o) => !o)}
@@ -295,7 +295,7 @@ function ViewMenu({ filters, setFilter }) {
         <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-20 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 float-layer">
+        <div className="absolute inset-x-0 top-full mt-1 z-20 rounded-xl sm:inset-x-auto sm:right-0 sm:w-64 border border-border bg-surface p-1 float-layer">
           <label className={ITEM}>
             <input type="checkbox" data-menu-item checked={thirdOnly} onChange={(e) => setFilter({ thirdOnly: e.target.checked })} className={INPUT} />
             Other sites only
@@ -387,7 +387,7 @@ function CopyMenu({ visible, redactable }) {
   };
 
   return (
-    <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
+    <div ref={wrap} onKeyDown={onKeyDown} className="shrink-0 sm:relative">
       <Button
         ref={trigger}
         onClick={() => setOpen((o) => !o)}
@@ -401,7 +401,7 @@ function CopyMenu({ visible, redactable }) {
         <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
       </Button>
       {open && (
-        <div className="absolute right-0 top-full mt-1 z-20 w-60 rounded-xl border border-border bg-surface p-1 float-layer">
+        <div className="absolute inset-x-0 top-full mt-1 z-20 rounded-xl sm:inset-x-auto sm:right-0 sm:w-60 border border-border bg-surface p-1 float-layer">
           {item("all", ClipboardList, `Copy ${visible.length} URLs`, "Copy every URL in the current view, one per line", () => visible.map((e) => e.url).join("\n"))}
           {redactable &&
             item("all-redacted", ShieldAlert, "Copy redacted", "Copy every URL without queries or key-like parts. Full addresses may carry identifiers.", () =>
