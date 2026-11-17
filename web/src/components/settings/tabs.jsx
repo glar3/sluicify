@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Button, Input } from "glisse";
-import { api } from "../../api.js";
+import { api, reauthUrl } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, formatDate, partitionOf, plural } from "../../lib.js";
 import { useTheme } from "../../hooks/useTheme.js";
@@ -250,18 +250,23 @@ const LINK_NOTICES = {
   ok: "Linked.",
   taken: "That account is already linked to a different Sluicify account, so it can't be added here.",
   failed: "Linking didn't complete. Try again.",
+  recent: "For safety, sign in again first, then add the new sign-in method.",
 };
 
 export function SecurityTab({ me, save }) {
   const u = me.user;
   const onlyId = useId();
-  const [notice] = useState(() => LINK_NOTICES[new URLSearchParams(window.location.search).get("link")]);
+  const linkResult = new URLSearchParams(window.location.search).get("link");
+  const [notice] = useState(() => LINK_NOTICES[linkResult]);
+  // Removing or adding a sign-in method needs a sign-in from the last 10 minutes.
+  const [needReauth, setNeedReauth] = useState(linkResult === "recent");
   const linked = new Set(u.identities.map((i) => i.provider));
   const last = u.identities.length < 2;
 
-  function remove(provider) {
+  async function remove(provider) {
     if (!window.confirm(`Remove ${PROVIDERS[provider] ?? provider}? You can add it again later.`)) return;
-    save(() => api.unlink(provider), { done: "removed" });
+    const err = await save(() => api.unlink(provider), { done: "removed" });
+    if (err?.status === 403 && err.data?.reauth) setNeedReauth(true);
   }
   async function signOutEverywhere() {
     if (!(await save(() => api.logoutAll(), { done: "signing out", reload: false }))) signOut(u);
@@ -269,7 +274,15 @@ export function SecurityTab({ me, save }) {
 
   return (
     <>
-      {notice && (
+      {needReauth && u.identities[0] && (
+        <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
+          For safety, sign in again before changing your sign-in methods.{" "}
+          <a href={reauthUrl(u.identities[0].provider, "/settings/security")} className={link}>
+            Sign in again
+          </a>
+        </p>
+      )}
+      {notice && !needReauth && (
         <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
           {notice}
         </p>
