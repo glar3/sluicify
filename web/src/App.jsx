@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MousePointerClick } from "lucide-react";
 import { errorAction, useScan } from "./hooks/useScan.js";
 import { useMe } from "./hooks/useMe.js";
 import { api } from "./api.js";
@@ -518,7 +517,7 @@ function Scanner({ me, reload }) {
                           <button
                             type="button"
                             onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
-                            className="h-8 px-3 rounded-md border border-border text-xs text-muted hover:bg-wash/5"
+                            className="btn-secondary h-11"
                           >
                             Clear filters
                           </button>
@@ -534,16 +533,13 @@ function Scanner({ me, reload }) {
                   <aside
                     data-tour="detail-panel"
                     aria-label="Request details"
-                    className={`hidden bg-desk overflow-y-auto p-5
+                    className={`hidden bg-desk overflow-y-auto p-6
                       lg:sticky lg:top-[calc(var(--bar-h,4.5rem)+var(--filter-h,0px))] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem)-var(--filter-h,0px))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface`}
                   >
                     {active && desktop ? (
                       <RequestDetail entry={active} onClose={() => setActiveId(null)} />
                     ) : (
-                      <div className="h-full flex flex-col items-center justify-center gap-2 text-muted text-sm">
-                        <MousePointerClick size={18} />
-                        Pick one to look closer
-                      </div>
+                      <div className="h-full flex items-center justify-center text-muted text-sm">Pick one to look closer</div>
                     )}
                   </aside>
                   {/* Below lg the details open as a bottom sheet (a real dialog): focus moves in, is trapped, and returns to the row. */}
@@ -588,7 +584,7 @@ function Scanner({ me, reload }) {
                           >
                             <span className="h-1 w-9 rounded-sm bg-strong" />
                           </div>
-                          <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-1">
+                          <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1">
                             <RequestDetail entry={active} onClose={() => setActiveId(null)} titleId="request-detail-title" />
                           </div>
                         </Dialog.Content>

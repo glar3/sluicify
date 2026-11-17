@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, Radar, ShieldAlert, SquareTerminal, X } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, ShieldAlert, SquareTerminal, TriangleAlert, X } from "lucide-react";
 import { MediaPreview } from "./MediaPreview.jsx";
 import { StatusLabel } from "./ResultsList.jsx";
 import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, previewKind, safeHref, toCurl } from "../lib.js";
@@ -46,9 +46,9 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
   const canPreview = Boolean(previewKind(entry));
 
   return (
-    <div className="space-y-5 sm:space-y-6 text-sm">
+    <div className="space-y-4 sm:space-y-6 text-sm">
       <header className="flex items-start gap-2 -mt-1 sm:mt-0">
-        <div className="min-w-0 flex-1 space-y-1 sm:space-y-2">
+        <div className="min-w-0 flex-1 space-y-2">
           <h2 id={titleId} className="font-display text-lg font-semibold tracking-tight text-ink truncate sm:whitespace-normal sm:break-words" title={nameOf(entry.url)}>{nameOf(entry.url)}</h2>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
             <span>{group?.label ?? entry.group}</span>
@@ -58,32 +58,33 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
             <span className="font-mono">{host || "unavailable"}</span>
             {entry.thirdParty && <span className="inline-flex items-center gap-0.5"><ArrowUpRight size={12} aria-hidden />third party</span>}
           </p>
-          <p className={`text-xs ${isProblem(entry) ? "text-danger" : "text-muted hidden sm:block"}`}>{explainStatus(entry)}</p>
+          <p className={`text-xs ${isProblem(entry) ? "text-danger" : "text-muted"}`}>{isProblem(entry) ? explainStatus(entry) : GROUP_HELP[entry.group]}</p>
         </div>
         <button
           type="button"
           onClick={onClose}
           aria-label="Close details"
-          className="size-10 sm:size-9 shrink-0 flex items-center justify-center rounded-md text-muted transition-colors duration-150 hover:text-ink hover:bg-wash/5"
+          className="size-11 sm:size-9 shrink-0 flex items-center justify-center rounded-md text-muted transition-colors duration-150 hover:text-ink hover:bg-wash/5"
         >
           <X size={16} aria-hidden />
         </button>
       </header>
 
       {entry.tracker && (
-        <div className="flex gap-2.5 rounded-md bg-raised border border-border p-3 text-xs text-ink">
-          <Radar size={14} aria-hidden className="shrink-0 mt-0.5 text-muted" />
-          <div>
-            <div className="font-medium">
-              {entry.tracker}
-              {entry.trackerCategory && <span className="font-normal text-muted"> · {entry.trackerCategory}</span>}
-            </div>
-            {entry.trackerCloaked && <div className="text-muted mt-1">Disguised as part of the site.</div>}
-            <details className="mt-1 text-muted">
-              <summary className="cursor-pointer select-none hover:text-ink min-h-10 sm:min-h-0 flex items-center">What&apos;s this?</summary>
-              <p className="mt-1">{GROUP_HELP.tracker} {CONSENT_HELP}</p>
-            </details>
+        <div className="text-xs text-ink">
+          <div className="font-medium">
+            {entry.tracker}
+            {entry.trackerCategory && <span className="font-normal text-muted"> · {entry.trackerCategory}</span>}
           </div>
+          {entry.trackerCloaked && (
+            <div className="mt-2 inline-flex items-center gap-1 text-danger">
+              <TriangleAlert size={12} aria-hidden /> Disguised as the site
+            </div>
+          )}
+          <details className="mt-2 text-muted">
+            <summary className="cursor-pointer select-none hover:text-ink min-h-11 sm:min-h-0 flex items-center">What&apos;s this?</summary>
+            <p className="mt-2">{GROUP_HELP.tracker} {CONSENT_HELP}</p>
+          </details>
         </div>
       )}
 
@@ -92,7 +93,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           {previews ? (
             <MediaPreview key={entry.url} entry={entry} />
           ) : (
-            <div className="rounded-md border border-border bg-raised p-3 text-xs text-muted">
+            <div className="rounded-md border border-border bg-raised p-4 text-xs text-muted">
               Previews load from {host || "the site"}, which can see your IP address.{" "}
               <button type="button" onClick={onPreviews} className="text-accent underline underline-offset-2 hover:text-accent-hover">
                 Load previews
@@ -108,7 +109,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           type="button"
           onClick={() => setFull((f) => !f)}
           aria-expanded={full}
-          className="mt-1 inline-flex items-center gap-1 h-10 sm:h-8 text-xs text-accent hover:text-accent-hover"
+          className="mt-2 inline-flex items-center gap-1 h-11 sm:h-8 text-xs text-accent hover:text-accent-hover"
         >
           <ChevronDown size={13} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${full ? "rotate-180" : ""}`} />
           {full ? "Hide full address" : "Show full address"}
@@ -120,14 +121,14 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
         )}
         {shared && entry.query && <p className="mt-2 text-xs text-muted">The part after the question mark was removed for sharing.</p>}
         {risks.length > 0 && (
-          <div role="note" className="mt-3 flex gap-2 rounded-md bg-warning/10 border border-warning/30 p-3 text-xs text-ink">
+          <div role="note" className="mt-4 flex gap-2 rounded-md bg-warning/10 border border-warning/30 p-4 text-xs text-ink">
             <ShieldAlert size={14} aria-hidden className="shrink-0 mt-0.5 text-warning" />
             <span>
               Copying the full address may share identifiers: {risks.join("; ")}. Copy redacted drops the query and key-like parts.
             </span>
           </div>
         )}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-3">
+        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-4">
           <Action onClick={() => copy(entry.url, "url")} icon={copied === "url" ? Check : Copy} hint="c">
             {copied === "url" ? "Copied" : shared ? "Copy URL" : "Copy address"}
           </Action>
@@ -146,7 +147,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
               href={href}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
+              className="inline-flex items-center justify-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
             >
               <ExternalLink size={13} aria-hidden /> Open <kbd className="key-cap">o</kbd>
             </a>
@@ -155,11 +156,8 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
       </Section>
 
       <Section title="Request">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4">
           <Meta label="Method">{entry.method}</Meta>
-          <Meta label="Kind" note={GROUP_HELP[entry.group]} title={GROUP_HELP[entry.group]}>
-            {group?.label ?? entry.group}
-          </Meta>
           <Meta label="Loaded as">{TYPE_HELP[entry.type] ?? entry.type}</Meta>
           <Meta label="Format" missing={!entry.contentType} why="The server did not send a content type.">
             {entry.contentType?.split(";")[0]}
@@ -186,13 +184,13 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
   );
 }
 
-const SECTION = "border-t border-border pt-5";
+const SECTION = "border-t border-border pt-4";
 const H3 = "font-display text-sm font-semibold text-ink";
 
 function Section({ title, children }) {
   return (
     <section className={SECTION}>
-      <h3 className={`${H3} mb-3`}>{title}</h3>
+      <h3 className={`${H3} mb-2`}>{title}</h3>
       {children}
     </section>
   );
@@ -201,7 +199,7 @@ function Section({ title, children }) {
 function Fold({ title, help, open, children }) {
   return (
     <details open={open} className={SECTION}>
-      <summary className="cursor-pointer select-none mb-3 min-h-10 sm:min-h-0 flex items-center hover:text-accent">
+      <summary className="cursor-pointer select-none mb-2 min-h-11 sm:min-h-0 flex items-center hover:text-accent">
         <h3 className={H3}>{title}</h3>
         {help && <span className="text-xs font-normal text-muted">&nbsp;· {help}</span>}
       </summary>
@@ -215,7 +213,7 @@ function Action({ onClick, icon: Icon, hint, children }) {
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center justify-center gap-1.5 h-10 sm:h-8 px-2 sm:px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
+      className="inline-flex items-center justify-center gap-1.5 h-11 sm:h-8 px-2 sm:px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
     >
       <Icon size={13} aria-hidden /> {children}
       {hint && <kbd className="key-cap">{hint}</kbd>}
@@ -227,15 +225,15 @@ function Meta({ label, title, note, missing, why, children }) {
   return (
     <div title={missing ? why : title}>
       <dt className="text-xs text-muted mb-0.5">{label}</dt>
-      <dd className={`text-xs break-words ${missing ? "text-muted" : "text-ink"}`}>{missing ? "unavailable" : children}</dd>
-      {(missing ? why : note) && <dd className="mt-0.5 text-[11px] leading-snug text-muted">{missing ? why : note}</dd>}
+      <dd className={`text-xs break-words ${missing ? "text-muted" : "text-ink"}`}>{missing ? "not reported" : children}</dd>
+      {(missing ? why : note) && <dd className="mt-0.5 text-xs leading-snug text-muted">{missing ? why : note}</dd>}
     </div>
   );
 }
 
 function KeyValues({ rows, explain }) {
   return (
-    <div className="space-y-2 rounded-md bg-black border border-border p-3">
+    <div className="space-y-2 rounded-md bg-black border border-border p-4">
       {rows.map(([k, v], i) => {
         const help = explain(k);
         return (
@@ -244,9 +242,9 @@ function KeyValues({ rows, explain }) {
               <span className="text-white/60 shrink-0" title={help}>
                 {k}
               </span>
-              <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-white/70 italic" : "text-white/90"}`}>{String(v)}</span>
+              <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-white/70" : "text-white/90"}`}>{String(v)}</span>
             </div>
-            {help && <div className="mt-0.5 font-body text-[11px] leading-snug text-white/60">{help}</div>}
+            {help && <div className="mt-0.5 font-body text-xs leading-snug text-white/60">{help}</div>}
           </div>
         );
       })}
