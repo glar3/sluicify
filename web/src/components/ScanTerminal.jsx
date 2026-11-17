@@ -8,7 +8,7 @@ const STEPS = [
   [0, "Checking the address"],
   [800, "Opening a browser"],
   [2000, "Loading the page"],
-  [5000, "Waiting for late requests"],
+  [5000, "Giving slow scripts a moment"],
   [10000, "Naming the trackers"],
 ];
 

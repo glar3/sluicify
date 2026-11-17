@@ -118,7 +118,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
       </div>
       <div className={`${sample ? "hidden sm:flex" : "flex"} flex-wrap items-center gap-1.5 order-[-2] md:order-none md:ml-auto px-4 pb-2 md:p-0 md:pb-2`}>
         {sample ? (
-          <span className="text-xs text-muted">Sample report: scan a real page to use these.</span>
+          <span className="text-xs text-muted">Sample only. Scan a page of your own to copy, share or rescan.</span>
         ) : redacted ? (
           <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-11 sm:h-8 px-2 text-xs text-muted">
             Paste the full address to rescan

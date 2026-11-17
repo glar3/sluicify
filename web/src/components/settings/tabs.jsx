@@ -164,7 +164,7 @@ export function ScansTab({ me, save }) {
     <form onSubmit={submit}>
       <NumberRow
         label="Reuse a scan for"
-        help="Scanning the same address again within this time shows the saved scan."
+        help="Scan the same address again within this time and you get the saved result without using a scan."
         value={fresh}
         onChange={setFresh}
         min={b.freshSeconds.min / 60}

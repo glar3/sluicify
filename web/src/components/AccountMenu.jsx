@@ -34,7 +34,7 @@ export function SignInDialog({ available, open, onOpenChange, notice }) {
                 {NOTICES[notice]}
               </p>
             )}
-            <Dialog.Description className="text-sm text-ink">Keep your scans for 30 days and share them.</Dialog.Description>
+            <Dialog.Description className="text-sm text-ink">Sign in to keep scans for 30 days and share them by link.</Dialog.Description>
             {available.length ? (
               available.map((p) => (
                 <a
