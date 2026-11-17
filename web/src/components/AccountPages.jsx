@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { api } from "../api.js";
-import { Window, MiniFace } from "./Window.jsx";
+import { MiniFace } from "./Window.jsx";
 import { GradeTile } from "./GradeSticker.jsx";
 import { SignInDialog } from "./AccountMenu.jsx";
 import { dropLocal, formatDate, hostOf, partitionOf, plural, timeAgo, timeLeft } from "../lib.js";
@@ -191,23 +191,31 @@ function SharesPage() {
           </a>
         }
       >
-        <ul className="space-y-3">
-          {state.items?.map((s) => {
-            const live = s.status === "active";
-            const sooner = [
-              [60 * 60 * 1000, "1 hour"],
-              [24 * 60 * 60 * 1000, "1 day"],
-            ].filter(([ms]) => now + ms < s.expiresAt);
-            return (
-              <li key={s.id}>
-                <Window title={hostOf(s.scanUrl) || "scan"} right={<span className={STATUS_TONE[s.status]}>{s.status}</span>} bodyClassName="p-4 space-y-3">
-                  <div className="font-mono text-xs text-faint">
-                    Made {timeAgo(new Date(s.createdAt).toISOString())} ·{" "}
-                    {s.revokedAt
-                      ? `Revoked ${formatDate(s.revokedAt)}`
-                      : live
-                        ? `Expires ${timeLeft(s.expiresAt)} (${formatDate(s.expiresAt)})`
-                        : `Expired ${formatDate(s.expiresAt)}`}
+        <div className="win">
+          <ul className="divide-y divide-border/60">
+            {state.items?.map((s) => {
+              const live = s.status === "active";
+              const sooner = [
+                [60 * 60 * 1000, "1 hour"],
+                [24 * 60 * 60 * 1000, "1 day"],
+              ].filter(([ms]) => now + ms < s.expiresAt);
+              return (
+                <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <div className="min-w-0 flex-1 basis-56">
+                    <div className="flex items-baseline gap-3">
+                      <span className="truncate font-mono text-[13px] font-medium text-ink" title={s.scanUrl}>
+                        {s.scanUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") || "scan"}
+                      </span>
+                      <span className={`shrink-0 text-xs ${STATUS_TONE[s.status]}`}>{s.status}</span>
+                    </div>
+                    <div className="text-xs text-faint" title={formatDate(s.revokedAt ?? s.expiresAt)}>
+                      Made {timeAgo(new Date(s.createdAt).toISOString())} ·{" "}
+                      {s.revokedAt
+                        ? `revoked ${timeAgo(new Date(s.revokedAt).toISOString())}`
+                        : live
+                          ? `expires ${timeLeft(s.expiresAt)}`
+                          : `expired ${timeAgo(new Date(s.expiresAt).toISOString())}`}
+                    </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {live && s.url && (
@@ -236,11 +244,11 @@ function SharesPage() {
                       <Trash2 size={13} aria-hidden />
                     </button>
                   </div>
-                </Window>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       </ListState>
     </>
   );
