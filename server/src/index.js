@@ -1,9 +1,15 @@
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { config } from "./config.js";
+import { config, startupProblems } from "./config.js";
 import { openDb } from "./db/db.js";
 import { startMaintenance } from "./db/maintenance.js";
 import { createApp } from "./app.js";
+
+const problems = startupProblems(config);
+if (problems.length) {
+  for (const p of problems) console.error(p);
+  process.exit(1);
+}
 
 mkdirSync(config.dataDir, { recursive: true });
 const db = openDb(join(config.dataDir, "sluicify.db"));

@@ -36,3 +36,11 @@ test("PUBLIC_URL may be http only on localhost, and never carries a path", async
   assert.equal(local.config.publicUrl, "http://localhost:3000");
   assert.equal(local.userAgent, "Sluicify/0.1"); // the UA only names a real https site
 });
+
+test("a public https site refuses to start without a contact address", async () => {
+  const { startupProblems } = await import("../src/config.js");
+  assert.equal(startupProblems({ publicUrl: "https://sluicify.example", contactEmail: null }).length, 1);
+  assert.equal(startupProblems({ publicUrl: "https://sluicify.example", contactEmail: "hi@sluicify.example" }).length, 0);
+  assert.equal(startupProblems({ publicUrl: "http://localhost:3000", contactEmail: null }).length, 0, "local development is exempt");
+  assert.equal(startupProblems({ publicUrl: null, contactEmail: null }).length, 0);
+});

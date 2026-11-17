@@ -86,3 +86,13 @@ export const config = {
 export const userAgent = config.publicUrl?.startsWith("https:")
   ? `Sluicify/0.1 (+${config.publicUrl}/about)`
   : "Sluicify/0.1";
+
+// Problems that should stop a public site from starting. A public https site needs a contact
+// for privacy requests and abuse reports; local development and plain tests are unaffected.
+export function startupProblems(cfg) {
+  const problems = [];
+  if (cfg.publicUrl?.startsWith("https:") && !cfg.contactEmail) {
+    problems.push("CONTACT_EMAIL is not set. A public site needs a contact address for privacy requests and abuse reports.");
+  }
+  return problems;
+}
