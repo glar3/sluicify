@@ -73,13 +73,13 @@ export default function App() {
 function Shell({ me, busy = false, form, shared = false, children }) {
   return (
     <div className="min-h-dvh flex flex-col text-ink font-body">
-      <header className="relative z-30 shrink-0 h-16 flex items-center gap-3 sm:gap-4 px-4 sm:px-8 border-b border-border bg-desk/80 backdrop-blur">
-        <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0" aria-label="Sluicify home">
+      <header className="relative z-30 shrink-0 min-h-16 flex flex-wrap items-center gap-x-3 gap-y-1 py-2 sm:h-16 sm:flex-nowrap sm:gap-4 sm:py-0 px-4 sm:px-8 border-b border-border bg-desk/80 backdrop-blur">
+        <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0 max-sm:-ml-1.5 max-sm:size-11 max-sm:justify-center" aria-label="Sluicify home">
           <Logo busy={busy} className="size-8" />
           <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
         </a>
         {form && (
-          <div data-tour="url-form" className="flex-1 min-w-0 max-w-xl ml-auto">
+          <div data-tour="url-form" className="order-last basis-full min-w-0 sm:order-none sm:basis-auto sm:flex-1 sm:max-w-xl sm:ml-auto">
             {form}
           </div>
         )}
@@ -91,7 +91,7 @@ function Shell({ me, busy = false, form, shared = false, children }) {
             Privacy
           </a>
         </nav>
-        <ThemeToggle />
+        <ThemeToggle className={form ? "ml-auto sm:ml-0" : ""} />
         {!shared && <AccountMenu me={me} />}
       </header>
       <main className="relative flex-1 flex flex-col overflow-x-clip">{children()}</main>
