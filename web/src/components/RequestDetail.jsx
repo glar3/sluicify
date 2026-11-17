@@ -83,7 +83,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           )}
           <details className="mt-2 text-muted">
             <summary className="cursor-pointer select-none hover:text-ink min-h-11 sm:min-h-0 flex items-center">What&apos;s this?</summary>
-            <p className="mt-2">{GROUP_HELP.tracker} {CONSENT_HELP}</p>
+            <p className="mt-2">{CONSENT_HELP}</p>
           </details>
         </div>
       )}

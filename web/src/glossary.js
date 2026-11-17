@@ -2,7 +2,7 @@
 
 export const GROUP_HELP = {
   all: "Everything the page requested while it loaded.",
-  media: "Video and audio the page can play: streams (.m3u8, .mpd) and media files. Click one to watch it here.",
+  media: "Video and audio the page can play: streams (.m3u8, .mpd) and media files.",
   segment:
     "Small chunks of a video stream. A player downloads them one after another; play the playlist in Media instead.",
   image: "Pictures, icons and logos the page displayed.",
