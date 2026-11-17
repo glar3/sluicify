@@ -13,6 +13,7 @@ import { CookieList } from "./components/CookieList.jsx";
 import { MiniFace, Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
+import { NotFound } from "./components/NotFound.jsx";
 import { AccountMenu } from "./components/AccountMenu.jsx";
 import { ThemeToggle } from "./components/ThemeToggle.jsx";
 import * as Dialog from "@radix-ui/react-dialog";
@@ -68,6 +69,7 @@ export default function App() {
     return <Shell me={me}>{() => <SettingsPage me={me} tab={PATH.split("/")[2]} reload={reload} />}</Shell>;
   }
   if (ACCOUNT_PAGES[PATH]) return <Shell me={me}>{() => <AccountShell path={PATH} me={me} />}</Shell>;
+  if (PATH !== "/" && !PAGES[PATH]) return <Shell me={me}>{() => <NotFound />}</Shell>;
   return <Scanner me={me} reload={reload} />;
 }
 
