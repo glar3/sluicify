@@ -1,6 +1,6 @@
 import { GradeTile } from "./GradeSticker.jsx";
 import { UrlForm } from "./UrlForm.jsx";
-import { hostOf, timeAgo } from "../lib.js";
+import { hostOf, normalizeUrl, timeAgo } from "../lib.js";
 
 const EXAMPLES = ["cnn.com", "bbc.com", "wikipedia.org"];
 
@@ -24,8 +24,9 @@ const link = "text-accent underline underline-offset-2 hover:text-accent-hover";
 // scan id when signed in, else the URL. onClearHistory is null when signed in
 // (manage saved scans on /history). deviceOnly: signed-out scans still kept on
 // this device, which are never uploaded into the account.
-export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, onClearHistory, deviceOnly = [], onForgetDevice }) {
+export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, signedIn, history, onClearHistory, deviceOnly = [], onForgetDevice }) {
   const recent = history.slice(0, 4);
+  const willScan = normalizeUrl(input);
   return (
     <div className="flex-1">
       <style>{`@keyframes start-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -46,7 +47,17 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
           <div className="mt-6">
             <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Go look" />
           </div>
-          <p className="mt-2 flex flex-wrap items-center font-mono text-xs text-faint">
+          {/* One line, always reserved: what the field will scan while typing, else the no-account note. */}
+          <p className="mt-2 min-h-5 truncate text-xs text-faint">
+            {willScan ? (
+              <>
+                Will scan <span className="font-mono text-muted">{willScan}</span>
+              </>
+            ) : signedIn ? null : (
+              "No account needed. Signed-out scans stay on this device."
+            )}
+          </p>
+          <p className="flex flex-wrap items-center font-mono text-xs text-faint">
             Try
             {EXAMPLES.map((ex) => (
               <button
@@ -58,6 +69,20 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
                 {ex}
               </button>
             ))}
+          </p>
+          <p className="text-sm text-muted">
+            or{" "}
+            <a
+              href="/?sample=1"
+              onClick={(e) => {
+                e.preventDefault();
+                onSample();
+              }}
+              className={`inline-flex min-h-11 items-center ${link}`}
+            >
+              See a sample report
+            </a>
+            <span className="block text-xs text-faint">A made-up site, so it costs no scan.</span>
           </p>
 
           {recent.length > 0 && (

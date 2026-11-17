@@ -405,6 +405,8 @@ function Scanner({ me, reload }) {
             input={input}
             setInput={setInput}
             onScan={scan}
+            onSample={showSample}
+            signedIn={Boolean(user)}
             onOpen={(key) => (user ? openSaved(key) : openLocal(key))}
             history={recentCards}
             onClearHistory={user ? null : () => setHistory(clearHistory())}
