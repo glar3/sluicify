@@ -81,7 +81,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
           <div className="min-w-0 flex-1 font-display text-base font-semibold tracking-tight text-ink truncate">{host}</div>
           <div className="sm:hidden shrink-0 flex gap-1.5">{icons}</div>
         </div>
-        <div data-tour="result-status" className="font-mono text-[11px] text-muted truncate" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
+        <div data-tour="result-status" className="font-mono text-xs text-muted truncate" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
           {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
       </div>
@@ -97,7 +97,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
               ${tab === key ? "text-ink border-accent" : "text-muted border-transparent hover:text-ink"}`}
           >
             {label}
-            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-[11px] tabular-nums text-faint">{tabCounts[key]}</span>}
+            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs tabular-nums text-faint">{tabCounts[key]}</span>}
           </button>
         ))}
       </nav>
