@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ChevronDown, LogOut, X } from "lucide-react";
+import { Button, Menu } from "glisse";
+import { LogOut, User, X } from "lucide-react";
 import { api } from "../api.js";
 import { dropLocal, partitionOf } from "../lib.js";
 import { dialogClass, enter, overlayClass } from "./settings/ui.jsx";
 
 export const PROVIDERS = { google: "Google", github: "GitHub" };
+
+const go = (href) => () => window.location.assign(href);
 
 const NOTICES = {
   failed: "Sign-in didn't complete. Try again.",
@@ -68,70 +71,36 @@ export function AccountMenu({ me }) {
   // ?signin=… comes back from the provider; a failure reopens the dialog.
   const [notice] = useState(() => new URLSearchParams(window.location.search).get("signin"));
   const [signInOpen, setSignInOpen] = useState(() => Boolean(notice) && notice !== "ok");
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const close = (e) => {
-      if (e.type === "keydown" ? e.key === "Escape" : !ref.current?.contains(e.target)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    document.addEventListener("keydown", close);
-    return () => {
-      document.removeEventListener("mousedown", close);
-      document.removeEventListener("keydown", close);
-    };
-  }, [open]);
 
   if (me === undefined) return <div className="w-20" aria-hidden />;
   if (!me.user) {
     if (!me.signIn?.available?.length) return null;
     return (
       <>
-        <button
-          type="button"
-          data-tour="account-menu"
-          onClick={() => setSignInOpen(true)}
-          className="inline-flex h-11 sm:h-9 shrink-0 items-center rounded-md border border-strong px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-raised"
-        >
+        <Button data-tour="account-menu" className="shrink-0" onClick={() => setSignInOpen(true)}>
           Sign in
-        </button>
+        </Button>
         <SignInDialog available={me.signIn.available} open={signInOpen} onOpenChange={setSignInOpen} notice={notice} />
       </>
     );
   }
 
   const label = me.user.displayName ?? "account";
-  const item = "block w-full border-t border-border px-3 py-2.5 text-left text-sm text-ink first:border-t-0 hover:bg-wash/5";
   return (
-    <div ref={ref} data-tour="account-menu" className="relative shrink-0">
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        aria-haspopup="menu"
-        className="inline-flex h-11 sm:h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-strong px-3 text-sm text-ink transition-colors duration-150 hover:bg-raised"
-      >
-        <span className="truncate">{label}</span>
-        <ChevronDown size={14} aria-hidden className="shrink-0" />
-      </button>
-      {open && (
-        <div role="menu" className="float-layer absolute right-0 top-11 z-40 w-48 overflow-hidden rounded-lg border border-strong bg-surface">
-          <a role="menuitem" href="/history" className={item}>
-            My scans
-          </a>
-          <a role="menuitem" href="/shares" className={item}>
-            Share links
-          </a>
-          <a role="menuitem" href="/settings" className={item}>
-            Settings
-          </a>
-          <button role="menuitem" type="button" onClick={() => signOut(me.user)} className={`${item} inline-flex items-center gap-2`}>
-            <LogOut size={14} aria-hidden className="text-muted" /> Sign out
-          </button>
-        </div>
-      )}
+    <div data-tour="account-menu" className="shrink-0">
+      <Menu
+        aria-label={`Account menu, ${label}`}
+        icon={<User size={16} aria-hidden />}
+        items={[
+          { label, disabled: true },
+          "separator",
+          { label: "My scans", onSelect: go("/history") },
+          { label: "Share links", onSelect: go("/shares") },
+          { label: "Settings", onSelect: go("/settings") },
+          "separator",
+          { label: "Sign out", icon: <LogOut size={14} aria-hidden />, onSelect: () => signOut(me.user) },
+        ]}
+      />
     </div>
   );
 }
