@@ -31,13 +31,13 @@ export function ScanTerminal({ url }) {
       </div>
       <div className="flex items-center gap-6 p-6">
         <Logo busy className="size-14 shrink-0 !text-white" />
-        <ol className="space-y-1.5 font-mono text-[13px]" role="status" aria-live="polite">
+        <ol className="space-y-2 font-mono text-[13px]" role="status" aria-live="polite">
           {shown.map(([, line], i) => {
             const current = i === shown.length - 1;
             return (
               <li key={line} className={current ? "text-white" : "text-white/60"}>
                 {current ? "›" : "✓"} {line}
-                {current && <span className="animate-pulse motion-reduce:animate-none">…</span>}
+                {current && "…"}
               </li>
             );
           })}
