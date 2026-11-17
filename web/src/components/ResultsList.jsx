@@ -27,7 +27,7 @@ export function StatusLabel({ entry }) {
   );
 }
 
-const sizeText = (entry) => (entry.size == null ? "unavailable" : formatBytes(entry.size));
+const sizeText = (entry) => (entry.size == null ? "not reported" : formatBytes(entry.size));
 
 // Same column geometry for the table and its skeleton.
 function Cols() {
@@ -35,14 +35,16 @@ function Cols() {
     <colgroup>
       <col />
       <col className="hidden md:table-column w-[24%]" />
-      <col className="hidden md:table-column w-28" />
-      <col className="w-28 md:w-32" />
       <col className="hidden md:table-column w-24" />
+      <col className="w-28 md:w-32" />
+      <col className="hidden md:table-column w-32" />
     </colgroup>
   );
 }
 
-const TH = "h-9 px-3 text-left font-mono text-[11px] font-medium uppercase tracking-wider text-faint bg-raised border-b border-border";
+// Pinned under the filter bar from md, where the bar is pinned too.
+const TH =
+  "h-9 px-3 text-left font-mono text-xs font-medium uppercase tracking-wider text-faint bg-raised border-b border-border md:sticky md:top-[calc(var(--bar-h,4.5rem)+var(--filter-h,0px))] md:z-[5]";
 
 function Head() {
   return (
@@ -52,7 +54,7 @@ function Head() {
         <th scope="col" className={`${TH} hidden md:table-cell`}>Domain</th>
         <th scope="col" className={`${TH} hidden md:table-cell`}>Type</th>
         <th scope="col" className={TH}>Status</th>
-        <th scope="col" className={`${TH} hidden md:table-cell text-right pr-4`}>Size</th>
+        <th scope="col" className={`${TH} hidden md:table-cell pr-4 text-right`}>Size</th>
       </tr>
     </thead>
   );
@@ -69,7 +71,7 @@ export function RequestList({ entries, activeId, onSelect, groupSegments = false
     });
 
   return (
-    <table className="w-full table-fixed border-collapse bg-surface">
+    <table className="w-full table-fixed border-separate border-spacing-0 bg-surface">
       <caption className="sr-only">Requests the page made</caption>
       <Cols />
       <Head />
@@ -96,7 +98,6 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
   }, [active]);
 
   const group = GROUP_BY_KEY[entry.group];
-  const Icon = group?.icon;
   const host = hostOf(entry.url);
   const select = () => onSelect(entry.id);
 
@@ -112,8 +113,8 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
           aria-current={active || undefined}
           className="block w-full min-w-0 text-left rounded-sm"
         >
-          <span className="block truncate font-mono text-sm font-medium text-ink">{nameOf(entry.url)}</span>
-          <span className="block truncate font-mono text-xs text-muted md:hidden">
+          <span className="block truncate font-mono text-[13px] font-medium text-ink">{nameOf(entry.url)}</span>
+          <span className="relative block truncate font-mono text-xs text-muted md:hidden">
             {host}
             {entry.thirdParty && <span className="sr-only"> (third party)</span>}
             {" · "}
@@ -123,11 +124,11 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
       </td>
       <td className={`${CELL} hidden md:table-cell`}>
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="truncate font-mono text-xs text-muted" title={host}>
-            {host || "unavailable"}
+          <span className="truncate font-mono text-[13px] text-muted" title={host}>
+            {host || "not reported"}
           </span>
           {entry.thirdParty && (
-            <span title="Third party: a different domain from the page you scanned" className="shrink-0 inline-flex items-center gap-0.5 text-[11px] text-muted">
+            <span title="Third party: a different domain from the page you scanned" className="shrink-0 inline-flex items-center gap-0.5 text-xs text-muted">
               <ArrowUpRight size={11} aria-hidden />
               <span className="sr-only">third party</span>
               <span aria-hidden className="hidden xl:inline">3rd party</span>
@@ -141,18 +142,15 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
         )}
       </td>
       <td className={`${CELL} hidden md:table-cell`}>
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-          {Icon && <Icon size={13} aria-hidden className="shrink-0" />}
+        <span className="inline-flex items-center gap-1.5 font-mono text-[13px] text-muted">
           {group?.label ?? entry.group}
-          {previewKind(entry) && previewKind(entry) !== "dash" && <Play size={10} className="text-accent" aria-label="Can preview" />}
+          {previewKind(entry) && previewKind(entry) !== "dash" && <Play size={10} aria-label="Can preview" />}
         </span>
       </td>
       <td className={CELL}>
         <StatusLabel entry={entry} />
       </td>
-      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-xs tabular-nums ${"text-muted"}`}>
-        {sizeText(entry)}
-      </td>
+      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-[13px] tabular-nums text-muted`}>{sizeText(entry)}</td>
     </tr>
   );
 });
@@ -161,14 +159,13 @@ function GroupRow({ row, onToggle }) {
   const { Icon: StatusIcon, tone } = row.failed ? statusParts({ status: 500 }) : statusParts({ status: 200 });
   const Chevron = row.open ? ChevronDown : ChevronRight;
   const count = plural(row.members.length, "segment");
-  const SegIcon = GROUP_BY_KEY.segment.icon;
   return (
     <tr onClick={onToggle} className={ROW}>
       <td className={`${CELL} pl-4`}>
         <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-expanded={row.open} className="flex w-full min-w-0 items-center gap-2 text-left rounded-sm">
           <Chevron size={14} aria-hidden className="shrink-0 text-muted" />
           <span className="min-w-0">
-            <span className="block truncate font-mono text-sm font-medium text-ink">{row.name}</span>
+            <span className="block truncate font-mono text-[13px] font-medium text-ink">{row.name}</span>
             <span className="block truncate font-mono text-xs text-muted">
               {count}
               <span className="md:hidden"> · {row.host}</span>
@@ -177,21 +174,17 @@ function GroupRow({ row, onToggle }) {
         </button>
       </td>
       <td className={`${CELL} hidden md:table-cell`}>
-        <span className="block truncate font-mono text-xs text-muted">{row.host}</span>
+        <span className="block truncate font-mono text-[13px] text-muted">{row.host}</span>
       </td>
-      <td className={`${CELL} hidden md:table-cell`}>
-        <span className="inline-flex items-center gap-1.5 text-xs text-muted">
-          <SegIcon size={13} aria-hidden /> Segments
-        </span>
-      </td>
+      <td className={`${CELL} hidden md:table-cell font-mono text-[13px] text-muted`}>Segments</td>
       <td className={CELL}>
         <span className={`inline-flex items-center gap-1.5 font-mono text-[13px] ${tone}`}>
           <StatusIcon size={13} aria-hidden />
           {row.failed ? `${row.failed} failed` : "ok"}
         </span>
       </td>
-      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-xs tabular-nums ${"text-muted"}`}>
-        {row.size == null ? "unavailable" : formatBytes(row.size)}
+      <td className={`${CELL} hidden md:table-cell pr-4 text-right font-mono text-[13px] tabular-nums text-muted`}>
+        {row.size == null ? "not reported" : formatBytes(row.size)}
       </td>
     </tr>
   );
