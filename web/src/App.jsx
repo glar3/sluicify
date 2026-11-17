@@ -14,7 +14,7 @@ import { MiniFace, Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import { NotFound } from "./components/NotFound.jsx";
-import { AccountMenu } from "./components/AccountMenu.jsx";
+import { AccountMenu, SignInDialog } from "./components/AccountMenu.jsx";
 import { ThemeToggle } from "./components/ThemeToggle.jsx";
 import * as Dialog from "@radix-ui/react-dialog";
 import { useMediaQuery } from "./hooks/useMediaQuery.js";
@@ -104,7 +104,9 @@ function Shell({ me, busy = false, form, shared = false, children }) {
 }
 
 function Scanner({ me, reload }) {
-  const { status, data, error, action, run, restore, fail } = useScan();
+  const { status, data, error, action, run, cancel, restore, fail } = useScan();
+  const lastScan = useRef(null); // what "Try again" repeats, rescan flag included
+  const [signInOpen, setSignInOpen] = useState(false);
   // What a rescan changed: the summary taken just before it, and the one-line result for that scan.
   const before = useRef(null);
   const [delta, setDelta] = useState(null);
@@ -178,6 +180,7 @@ function Scanner({ me, reload }) {
     const url = normalizeUrl(raw);
     if (!url) return;
     before.current = options?.rescan && data && !data.sample ? summarizeScan(data) : null;
+    lastScan.current = { url, options };
     select(url);
     setSource("scan");
     run(url, options);
@@ -430,7 +433,7 @@ function Scanner({ me, reload }) {
 
         {!infoPath && status === "loading" && (
           <div className="flex-1 grid place-items-center p-6">
-            <ScanTerminal url={host} />
+            <ScanTerminal url={host} onCancel={cancel} />
           </div>
         )}
 
@@ -442,9 +445,21 @@ function Scanner({ me, reload }) {
                 {error}
               </p>
               {action === "retry" && target && (
-                <Button type="button" onClick={() => scan(target)}>
+                <Button type="button" onClick={() => scan(lastScan.current?.url ?? target, lastScan.current?.options)}>
                   Try again
                 </Button>
+              )}
+              {action === "limit" && (
+                <div className="flex flex-wrap justify-center gap-3">
+                  {!user && me?.signIn?.available?.length > 0 && (
+                    <Button type="button" variant="filled" onClick={() => setSignInOpen(true)}>
+                      Sign in for more
+                    </Button>
+                  )}
+                  <Button type="button" onClick={showSample}>
+                    See a sample report
+                  </Button>
+                </div>
               )}
               {action === "edit" && (
                 <Button type="button" onClick={() => urlRef.current?.select()}>
@@ -454,6 +469,8 @@ function Scanner({ me, reload }) {
             </section>
           </div>
         )}
+
+        <SignInDialog available={me?.signIn?.available ?? []} open={signInOpen} onOpenChange={setSignInOpen} />
 
         {welcoming && (
           <Welcome

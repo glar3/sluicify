@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Button } from "glisse";
 import { Logo } from "./Logo.jsx";
 
 // While a scan runs. The server doesn't stream progress yet, so steps are
@@ -12,7 +13,7 @@ const STEPS = [
   [10000, "Naming the trackers"],
 ];
 
-export function ScanTerminal({ url }) {
+export function ScanTerminal({ url, onCancel }) {
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
@@ -43,6 +44,11 @@ export function ScanTerminal({ url }) {
           })}
         </ol>
       </div>
+      {onCancel && (
+        <div className="border-t border-white/10 px-6 py-3">
+          <Button onClick={onCancel}>Cancel</Button>
+        </div>
+      )}
     </section>
   );
 }

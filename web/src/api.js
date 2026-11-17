@@ -1,7 +1,7 @@
 // Every call to our own server. Writes always send JSON: the server refuses
 // signed-in changes that aren't JSON from this origin (CSRF protection).
-async function call(method, path, body) {
-  const init = { method, credentials: "same-origin" };
+async function call(method, path, body, signal) {
+  const init = { method, credentials: "same-origin", signal };
   if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
@@ -9,7 +9,8 @@ async function call(method, path, body) {
   let res;
   try {
     res = await fetch(path, init);
-  } catch {
+  } catch (err) {
+    if (err.name === "AbortError") throw err; // we cancelled it ourselves
     throw Object.assign(new Error("Can't reach Sluicify. Check your connection."), { offline: true });
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
@@ -24,7 +25,7 @@ const id = (v) => encodeURIComponent(v);
 
 export const api = {
   me: () => call("GET", "/api/me"),
-  scan: (url, { rescan = false } = {}) => call("POST", "/api/scan", rescan ? { url, rescan } : { url }),
+  scan: (url, { rescan = false, signal } = {}) => call("POST", "/api/scan", rescan ? { url, rescan } : { url }, signal),
   scans: () => call("GET", "/api/scans"),
   getScan: (scanId) => call("GET", `/api/scans/${id(scanId)}`),
   deleteScan: (scanId) => call("DELETE", `/api/scans/${id(scanId)}`, {}),
