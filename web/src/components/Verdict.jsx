@@ -3,7 +3,7 @@ import { ArrowDown, ArrowRight, ChevronDown, TriangleAlert } from "lucide-react"
 import { GradeSticker } from "./GradeSticker.jsx";
 import { PageShot } from "./PageShot.jsx";
 import { MiniFace } from "./Window.jsx";
-import { formatBytes, hostOf, isProblem, plural, timeAgo } from "../lib.js";
+import { formatBytes, hostOf, isProblem, plural } from "../lib.js";
 
 // The scan report: verdict first, then summary stats, then the company
 // evidence, then the raw requests. Everything it says is counted from the
@@ -59,7 +59,7 @@ function Grade({ report }) {
   const id = useId();
   return (
     <details className="group mt-4 max-w-sm rounded-xl border border-border bg-surface">
-      <summary className={`flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-3 py-2.5 ${ring}`}>
+      <summary className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-4 ${ring}`}>
         <span className="text-sm font-medium text-ink">
           {report.label} · <span className="font-mono tabular-nums">{report.score}/100</span>
         </span>
@@ -88,14 +88,14 @@ function Grade({ report }) {
 function Stat({ value, label, detail, onClick, unavailable }) {
   return (
     <li>
-      <button type="button" onClick={onClick} className={`flex h-full w-full flex-col items-start rounded-xl border border-border bg-surface px-3 py-2.5 text-left hover:bg-raised ${press} ${ring}`}>
+      <button type="button" onClick={onClick} className={`flex h-full w-full flex-col items-start rounded-xl border border-border bg-surface p-4 text-left hover:bg-raised ${press} ${ring}`}>
         <span className="flex items-baseline gap-2">
           <span className="font-display text-2xl font-semibold leading-none tracking-[-0.04em] text-ink tabular-nums">
             {unavailable ? <span className="text-sm font-normal tracking-normal text-faint">not reported</span> : value}
           </span>
           <span className="font-mono text-xs text-muted">{label}</span>
         </span>
-        {detail && <span className="mt-1.5 block font-mono text-xs text-faint">{detail}</span>}
+        {detail && <span className="mt-2 block font-mono text-xs text-faint">{detail}</span>}
       </button>
     </li>
   );
@@ -108,9 +108,9 @@ function CompanyRows({ company, rank, share, onRequests }) {
   const cats = company.categories.length ? company.categories.join(", ") : null;
   return (
     <>
-      <tr className="hover:bg-wash/5">
-        <td className="w-10 border-t border-border py-2.5 pl-4 font-mono text-xs text-faint tabular-nums">{rank}</td>
-        <td className="min-w-0 border-t border-border py-2.5 pr-3">
+      <tr className="h-11 hover:bg-wash/5">
+        <td className="w-10 border-t border-border pl-4 font-mono text-xs text-faint tabular-nums">{rank}</td>
+        <td className="min-w-0 border-t border-border py-2 pr-4">
           <button
             type="button"
             aria-expanded={open}
@@ -123,15 +123,13 @@ function CompanyRows({ company, rank, share, onRequests }) {
           </button>
           <span className="mt-0.5 block pl-5 text-xs text-muted sm:hidden">{cats ?? "not reported"}</span>
         </td>
-        <td className="hidden border-t border-border py-2.5 pr-3 text-sm text-muted sm:table-cell">{cats ?? <span className="text-faint">not reported</span>}</td>
-        <td className="border-t border-border py-2.5 pr-4">
-          <span className="flex items-center justify-end gap-3">
+        <td className="hidden border-t border-border pr-4 text-sm text-muted sm:table-cell">{cats ?? <span className="text-faint">not reported</span>}</td>
+        <td className="border-t border-border pr-4">
+          <span className="flex items-center justify-end gap-4">
             <span aria-hidden className="hidden h-1.5 w-24 overflow-hidden rounded-sm bg-accent-soft sm:block">
               <span className="block h-full bg-accent" style={{ width: `${Math.max(2, share * 100)}%` }} />
             </span>
-            <span className="font-mono text-sm text-ink tabular-nums">
-              {n} <span className="text-faint">{n === 1 ? "req" : "reqs"}</span>
-            </span>
+            <span className="font-mono text-sm text-ink tabular-nums">{n}</span>
             <span className="hidden w-10 text-right font-mono text-xs text-muted tabular-nums sm:inline">{Math.round(share * 100)}%</span>
           </span>
         </td>
@@ -214,13 +212,12 @@ function shortUrl(url) {
   }
 }
 
-function Section({ id, title, sub, children, ...rest }) {
+function Section({ id, title, children, ...rest }) {
   return (
     <section id={id} aria-labelledby={`${id}-title`} className="scroll-mt-28" {...rest}>
       <h2 id={`${id}-title`} className="font-display text-xl font-semibold tracking-tight text-ink">
         {title}
       </h2>
-      {sub && <p className="mt-1 text-sm text-muted">{sub}</p>}
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -243,7 +240,6 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
   const otherCookies = Array.isArray(data.cookies) ? data.cookies.filter((c) => c.thirdParty).length : data.cookies?.thirdParty;
   const consentTool = report?.consent?.tool;
   const finalHost = hostOf(data.finalUrl ?? "");
-  const scannedAt = data.scannedAt;
   const media = entries.filter((e) => e.group === "media").length;
 
   const n = companies.length;
@@ -258,11 +254,11 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
 
   return (
     <div className="flex-1 bg-desk">
-      <div className="mx-auto w-full max-w-[960px] space-y-8 px-4 py-6 sm:space-y-12 sm:px-8 sm:py-10">
+      <div className="mx-auto w-full max-w-[960px] space-y-6 px-4 py-6 sm:space-y-12 sm:px-8 sm:py-12">
         {/* 1. The verdict */}
         <section aria-labelledby="verdict-title">
           {tag}
-          {title && <p className="mt-3 text-xs text-faint">{title}</p>}
+          {title && <p className="mt-4 text-xs text-faint">{title}</p>}
           {data.trimmed && (
             <p role="note" className="mb-4 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-ink">
               <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
@@ -289,10 +285,10 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                 )}
               </h1>
               {total === 0 ? (
-                <p className="mt-3 max-w-2xl text-muted">The page loaded nothing we could record. It may have blocked our browser or failed to load.</p>
+                <p className="mt-4 max-w-2xl text-muted">The page loaded nothing we could record. It may have blocked our browser or failed to load.</p>
               ) : (
                 <>
-                  {unclassified.length > 0 && <p className="mt-3 max-w-2xl text-muted">Including {plural(unclassified.length, "domain")} not on the tracker list.</p>}
+                  {unclassified.length > 0 && <p className="mt-4 max-w-2xl text-muted">Including {plural(unclassified.length, "domain")} not on the tracker list.</p>}
                   <p className="mt-2 max-w-2xl text-sm text-faint">
                     A request shows a connection was made, not what data was sent.
                     {consentTool ? ` These loaded before the ${consentTool} banner was answered.` : n > 0 ? " These loaded before any consent was given." : ""}
@@ -306,11 +302,11 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
 
         {/* 2. Summary: two compact panels that open the evidence */}
         {total > 0 && (
-          <ul data-tour="facts" aria-label="Summary" className="grid grid-cols-2 gap-3">
+          <ul data-tour="facts" aria-label="Summary" className="grid grid-cols-2 gap-4">
             <Stat
               value={total}
               label={total === 1 ? "request" : "requests"}
-              detail={`${otherSiteRequests ? `${otherSiteRequests} to other sites` : "none to other sites"} · ${sized === 0 ? "size not reported" : `${formatBytes(bytes)}${sized < total ? ` (${sized} of ${total} sized)` : ""}`}`}
+              detail={sized === 0 ? "size not reported" : `${formatBytes(bytes)}${sized < total ? ` (${sized} of ${total} sized)` : ""}`}
               onClick={() => onRequests({})}
             />
             <Stat value={cookieTotal} unavailable={cookieTotal == null} label={cookieTotal === 1 ? "cookie" : "cookies"} detail={otherCookies != null ? `${otherCookies} from other sites` : null} onClick={() => onTab("cookies")} />
@@ -318,13 +314,8 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
         )}
 
         {/* 3. Company evidence */}
-        {total > 0 && (
-          <Section
-            id="companies"
-            title="Companies detected"
-            sub={n ? "Ranked by requests. Some companies fit more than one category." : "None of the domains matched the tracker list."}
-            data-tour="companies"
-          >
+        {total > 0 && (n > 0 || unclassified.length > 0) && (
+          <Section id="companies" title={n > 0 ? "Companies detected" : "Unclassified domains"} data-tour="companies">
             {n > 0 && (
               <div className="rounded-xl border border-border bg-surface">
                 <table className="w-full border-separate border-spacing-0 text-left">
@@ -341,7 +332,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                         Category
                       </th>
                       <SortTh k="requests" sort={sort} setSort={setSort} className="rounded-tr-xl pr-4 text-right">
-                        Requests and share
+                        Requests
                       </SortTh>
                     </tr>
                   </thead>
@@ -355,7 +346,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                   <button
                     type="button"
                     onClick={() => setShowAllCompanies((v) => !v)}
-                    className={`w-full rounded-b-xl border-t border-border px-4 py-2.5 text-sm text-muted hover:bg-wash/5 hover:text-ink ${ring}`}
+                    className={`h-11 w-full rounded-b-xl border-t border-border px-4 text-sm text-muted hover:bg-wash/5 hover:text-ink ${ring}`}
                   >
                     {showAllCompanies ? "Show fewer" : `Show all ${n}`}
                   </button>
@@ -364,16 +355,15 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
             )}
 
             {unclassified.length > 0 && (
-              <div className="mt-6">
-                <h3 className="text-sm font-medium text-ink">Unclassified domains</h3>
-                <p className="mt-0.5 text-xs text-faint">Other sites contacted that aren&apos;t on the tracker list.</p>
-                <ul className="mt-2 flex flex-wrap gap-2">
+              <div className={n > 0 ? "mt-6" : ""}>
+                {n > 0 && <h3 className="text-sm font-medium text-ink">Unclassified domains</h3>}
+                <ul className={`${n > 0 ? "mt-2 " : ""}flex flex-wrap gap-2`}>
                   {unclassified.slice(0, 24).map(([d, count]) => (
                     <li key={d}>
                       <button
                         type="button"
                         onClick={() => onRequests({ domain: d })}
-                        className={`inline-flex items-center gap-2 rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-xs text-muted hover:bg-raised hover:text-ink ${press} ${ring}`}
+                        className={`inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-2 font-mono text-xs text-muted hover:bg-raised hover:text-ink ${press} ${ring}`}
                       >
                         {d} <span className="text-faint tabular-nums">{count}</span>
                       </button>
@@ -381,7 +371,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                   ))}
                   {unclassified.length > 24 && (
                     <li>
-                      <button type="button" onClick={() => onRequests({ thirdOnly: true })} className={`rounded-md px-2.5 py-1.5 text-xs text-muted hover:text-ink ${ring}`}>
+                      <button type="button" onClick={() => onRequests({ thirdOnly: true })} className={`h-8 rounded-md px-2 text-xs text-muted hover:text-ink ${ring}`}>
                         +{unclassified.length - 24} more
                       </button>
                     </li>
@@ -394,10 +384,9 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
 
         {/* 4. Deeper technical detail */}
         {total > 0 && (
-          <Section id="network" title="Network requests" sub={`${plural(total, "request")}${problems ? `, ${problems} failed or blocked` : ""}.`}>
+          <Section id="network" title="Network requests">
             <div className="flex flex-wrap gap-2">
               {[
-                [`All ${total}`, {}],
                 ["Other sites only", { thirdOnly: true }],
                 ["Largest first", { sort: "size" }],
                 ...(problems ? [[`Failed (${problems})`, { problemsOnly: true }]] : []),
@@ -407,13 +396,13 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                   key={label}
                   type="button"
                   onClick={() => onRequests(patch)}
-                  className={`h-9 rounded-md border border-strong bg-surface px-3 text-sm text-ink hover:bg-raised ${press} ${ring}`}
+                  className={`h-11 rounded-md border border-strong bg-surface px-4 text-sm text-ink hover:bg-raised ${press} ${ring}`}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <ul className="mt-3 rounded-xl border border-border bg-surface font-mono text-[13px]">
+            <ul className="mt-4 rounded-xl border border-border bg-surface font-mono text-[13px]">
               {[...entries.filter((e) => e.tracker), ...entries.filter((e) => !e.tracker)].slice(0, 6).map((e) => (
                 <li key={e.id} className="flex gap-3 border-t border-border px-4 py-2 first:border-t-0">
                   <span className="w-14 shrink-0">
@@ -425,7 +414,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
               ))}
             </ul>
             <div className="mt-4">
-              <button type="button" onClick={() => onRequests({})} className={`btn btn-primary ${ring}`}>
+              <button type="button" onClick={() => onRequests({})} className={`btn btn-primary h-11 ${ring}`}>
                 Open all {total} requests <ArrowRight size={14} aria-hidden />
               </button>
             </div>
@@ -435,15 +424,11 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
         {/* Page capture: small, collapsible, just to recognise the page. */}
         {total > 0 && (
           <details className="group rounded-xl border border-border bg-surface">
-            <summary className={`flex cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-3 ${ring}`}>
+            <summary className={`flex min-h-11 cursor-pointer list-none items-center gap-4 rounded-xl px-4 py-2 ${ring}`}>
               {data.screenshot && <img src={data.screenshot} alt="" className="h-9 w-16 rounded-md border border-border object-cover object-top" onError={(e) => (e.currentTarget.hidden = true)} />}
               <span className="min-w-0 flex-1 text-sm text-muted">
                 Page capture
-                <span className="text-faint">
-                  {" "}
-                  · {scannedAt ? `captured ${timeAgo(scannedAt)}` : "capture time unknown"}
-                  {finalHost && finalHost !== host ? ` · ended on ${finalHost}` : ""}
-                </span>
+                {finalHost && finalHost !== host && <span className="text-faint"> · ended on {finalHost}</span>}
               </span>
               <ChevronDown size={16} aria-hidden className="text-faint transition-transform group-open:rotate-180 motion-reduce:transition-none" />
             </summary>
