@@ -14,22 +14,28 @@ export function CookieList({ cookies, scannedAt }) {
       {cookies.length > 0 && (
         <ul className="divide-y divide-border/60">
           {shown.map((c, i) => (
-            <li key={`${c.domain}${c.path}${c.name}${i}`} className="px-4 py-2.5">
-              <div className="flex items-center gap-2">
-                {c.thirdParty && <span title="Set by a different domain from the page you scanned" className="shrink-0 inline-flex items-center gap-0.5 text-[11px] text-muted"><ArrowUpRight size={11} aria-hidden /><span className="sr-only">Third party</span><span aria-hidden>3rd party</span></span>}
-                <span className="font-mono text-sm font-medium text-ink truncate">{c.name}</span>
-                <span className="ml-auto shrink-0 text-xs text-muted">{cookieLifetime(c.expires, scannedAt)}</span>
+            <li key={`${c.domain}${c.path}${c.name}${i}`} className="flex min-h-11 items-center gap-4 px-4 py-2">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-mono text-[13px] font-medium text-ink" title={c.name}>{c.name}</div>
+                <div className="flex flex-wrap items-center gap-x-2 font-mono text-[13px] text-muted">
+                  <span className="min-w-0 break-all">{c.domain}</span>
+                  {c.thirdParty && (
+                    <span title="Set by a different domain from the page you scanned" className="inline-flex shrink-0 items-center gap-0.5 font-body text-xs">
+                      <ArrowUpRight size={12} aria-hidden />
+                      <span className="sr-only">Third party</span>
+                      <span aria-hidden className="hidden xl:inline">3rd party</span>
+                    </span>
+                  )}
+                  {c.httpOnly && <span className="shrink-0 font-body text-xs text-faint">· hidden from page scripts</span>}
+                </div>
               </div>
-              <div className="font-mono text-xs text-muted truncate">
-                {c.domain}
-                {c.httpOnly && <span className="font-body text-faint"> · hidden from page scripts</span>}
-              </div>
+              <span className="shrink-0 text-xs text-muted">{cookieLifetime(c.expires, scannedAt)}</span>
             </li>
           ))}
         </ul>
       )}
       {cookies.length > SHOW_FIRST && (
-        <button type="button" onClick={() => setAll((a) => !a)} className="mt-2 mx-4 h-10 sm:h-8 text-xs text-muted hover:text-ink">
+        <button type="button" onClick={() => setAll((a) => !a)} className="mx-4 my-2 h-11 px-2 text-xs text-muted hover:text-ink sm:h-8">
           {all ? "Show fewer" : `Show all ${cookies.length}`}
         </button>
       )}

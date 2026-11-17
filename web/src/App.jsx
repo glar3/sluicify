@@ -488,18 +488,23 @@ function Scanner({ me, reload }) {
             {tab === "verdict" && <Verdict data={data} entries={entries} host={host} onRequests={showRequests} onTab={setTab} />}
 
             {tab === "cookies" && (
-              <div className="flex-1 px-4 sm:px-8 py-8">
-                <Window
-                  title={`cookies — ${data.cookies?.length ?? 0}`}
-                  right={`${data.cookies?.filter((c) => c.thirdParty).length ?? 0} from other sites`}
-                  className="max-w-3xl mx-auto"
-                >
-                  {data.cookies?.length ? (
+              <div className="flex-1 px-4 py-6 sm:px-8 sm:py-12">
+                {data.cookies?.length ? (
+                  <Window
+                    title={(() => {
+                      const other = data.cookies.filter((c) => c.thirdParty).length;
+                      return other ? `${other} of ${data.cookies.length} from other sites` : `All ${data.cookies.length} from this site`;
+                    })()}
+                    className="mx-auto max-w-[960px]"
+                  >
                     <CookieList cookies={data.cookies} scannedAt={data.scannedAt} />
-                  ) : (
-                    <div className="p-8 text-center font-display text-lg">No cookies.</div>
-                  )}
-                </Window>
+                  </Window>
+                ) : (
+                  <div className="win mx-auto flex max-w-md flex-col items-center gap-4 p-6 text-center">
+                    <MiniFace className="size-6 text-accent" />
+                    <p className="text-[15px] text-ink">This page set no cookies.</p>
+                  </div>
+                )}
               </div>
             )}
 
