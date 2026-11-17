@@ -93,7 +93,7 @@ export function AccountMenu({ me }) {
           type="button"
           data-tour="account-menu"
           onClick={() => setSignInOpen(true)}
-          className="inline-flex h-9 shrink-0 items-center rounded-md border border-strong px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-raised"
+          className="inline-flex h-11 sm:h-9 shrink-0 items-center rounded-md border border-strong px-3 text-sm font-medium text-ink transition-colors duration-150 hover:bg-raised"
         >
           Sign in
         </button>
@@ -111,7 +111,7 @@ export function AccountMenu({ me }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="menu"
-        className="inline-flex h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-strong px-3 text-sm text-ink transition-colors duration-150 hover:bg-raised"
+        className="inline-flex h-11 sm:h-9 max-w-[11rem] items-center gap-1.5 rounded-md border border-strong px-3 text-sm text-ink transition-colors duration-150 hover:bg-raised"
       >
         <span className="truncate">{label}</span>
         <ChevronDown size={14} aria-hidden className="shrink-0" />
