@@ -6,10 +6,6 @@ import { Input, SegmentedControl, Switch } from "glisse";
 // row (label + one-sentence help + control), and the form controls, all on the
 // semantic tokens so both themes read correctly.
 
-// The global :focus-visible ring (2px, offset 2px) covers focus; kept as an
-// export so older imports keep working.
-export const focus = "";
-
 export const btn = "btn-secondary";
 export const primary = "btn-primary";
 export const danger = "btn bg-surface border border-danger/50 text-danger hover:bg-danger/10";

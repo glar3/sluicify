@@ -6,6 +6,7 @@ import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, previewKind, safe
 import { CONSENT_HELP, GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explainStatus } from "../glossary.js";
 import { riskyParts, shareableUrl } from "../redact.js";
 import { useCopy } from "../hooks/useCopy.js";
+import { Button } from "glisse";
 
 const NOT_SHARED = "not shared";
 
@@ -60,14 +61,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           </p>
           <p className={`text-xs ${isProblem(entry) ? "text-danger" : "text-muted"}`}>{isProblem(entry) ? explainStatus(entry) : GROUP_HELP[entry.group]}</p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close details"
-          className="size-11 sm:size-9 shrink-0 flex items-center justify-center rounded-md text-muted transition-colors duration-150 hover:text-ink hover:bg-wash/5"
-        >
-          <X size={16} aria-hidden />
-        </button>
+        <Button onClick={onClose} aria-label="Close details" icon={<X size={16} aria-hidden />} className="shrink-0" />
       </header>
 
       {entry.tracker && (
@@ -210,14 +204,10 @@ function Fold({ title, help, open, children }) {
 
 function Action({ onClick, icon: Icon, hint, children }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="inline-flex items-center justify-center gap-1.5 h-11 sm:h-8 px-2 sm:px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
-    >
-      <Icon size={13} aria-hidden /> {children}
+    <Button onClick={onClick} icon={<Icon size={13} aria-hidden />}>
+      {children}
       {hint && <kbd className="key-cap">{hint}</kbd>}
-    </button>
+    </Button>
   );
 }
 

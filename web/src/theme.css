@@ -94,3 +94,6 @@
 :root .btn-secondary {
   border: 1px solid rgb(var(--c-strong) / 0.5);
 }
+:root .lg-button[data-destructive]:not([data-variant="filled"]) {
+  border-color: rgb(var(--c-danger) / 0.5);
+}

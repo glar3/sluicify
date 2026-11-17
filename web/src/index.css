@@ -118,9 +118,6 @@ html[data-density="compact"] {
   .btn-secondary {
     @apply btn bg-surface text-ink border border-strong hover:bg-raised;
   }
-  .btn-ghost {
-    @apply btn text-muted hover:text-ink hover:bg-wash/5;
-  }
   /* Real shortcuts only; render as text, not glyph images. */
   .key-cap {
     @apply inline-flex items-center justify-center min-w-[1.5rem] px-1.5 py-0.5 rounded-md bg-surface text-muted border border-strong font-mono text-[11px] leading-none;

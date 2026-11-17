@@ -177,7 +177,9 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
               )}
 
               <div className="flex justify-end gap-2">
-                <Dialog.Close className="btn-secondary">Cancel</Dialog.Close>
+                <Dialog.Close asChild>
+                  <Button>Cancel</Button>
+                </Dialog.Close>
                 <Button variant="filled"
                   type="button"
                   onClick={create}
