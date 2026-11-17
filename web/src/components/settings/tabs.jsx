@@ -1,9 +1,10 @@
 import { useId, useState } from "react";
+import { Input } from "glisse";
 import { api } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, formatDate, partitionOf, plural } from "../../lib.js";
 import { useTheme } from "../../hooks/useTheme.js";
-import { Choice, NumberRow, Row, Toggle, btn, danger, field, heading, link, primary } from "./ui.jsx";
+import { Choice, NumberRow, Row, Toggle, btn, danger, heading, link, primary } from "./ui.jsx";
 
 // Each tab gets { me, save }. save(fn, { done, reload }) runs fn, reports
 // "saving / saved / not saved" in the settings window's live region, refetches
@@ -41,16 +42,16 @@ export function ProfileTab({ me, save }) {
         }}
       >
         <Row id={id} label="Display name" help="Shown on a shared report only if you choose." stack>
-          <input
+          <Input
             id={id}
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onValueChange={setName}
             maxLength={40}
             autoComplete="nickname"
             placeholder="Your name"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? `${id}-err` : undefined}
-            className={`${field} w-full sm:w-56 font-body`}
+            style={{ width: "14rem", maxWidth: "100%" }}
           />
           <button type="submit" className={primary}>
             Save name

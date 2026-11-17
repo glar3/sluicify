@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Loader2 } from "lucide-react";
-import { SegmentedControl, Switch } from "glisse";
+import { Input, SegmentedControl, Switch } from "glisse";
 
 // Shared pieces for the settings tabs and the dialogs: button styles, a setting
 // row (label + one-sentence help + control), and the form controls, all on the
@@ -13,7 +13,6 @@ export const focus = "";
 export const btn = "btn-secondary";
 export const primary = "btn-primary";
 export const danger = "btn bg-surface border border-danger/50 text-danger hover:bg-danger/10";
-export const field = "h-10 px-3 rounded-lg border border-strong bg-raised font-mono text-sm text-ink placeholder:text-faint";
 export const link = "text-accent underline underline-offset-2 hover:text-accent-hover rounded-sm";
 export const heading = "font-display text-lg font-semibold tracking-tight text-ink";
 
@@ -112,7 +111,7 @@ export function NumberRow({ label, help, value, onChange, min, max, unit }) {
   const id = useId();
   return (
     <Row id={id} label={label} help={help}>
-      <input
+      <Input
         id={id}
         type="number"
         inputMode="numeric"
@@ -120,10 +119,11 @@ export function NumberRow({ label, help, value, onChange, min, max, unit }) {
         max={max}
         step={1}
         required
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={String(value)}
+        onValueChange={onChange}
         aria-describedby={help ? `${id}-help` : undefined}
-        className={`${field} w-24 tabular-nums`}
+        className="tabular-nums"
+        style={{ width: "6rem" }}
       />
       <span className="text-sm text-muted tabular-nums">
         {unit} ({min}–{max})

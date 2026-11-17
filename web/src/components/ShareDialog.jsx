@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { SegmentedControl, Switch } from "glisse";
+import { Input, SegmentedControl, Switch } from "glisse";
 import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
 import { api } from "../api.js";
 import { formatDate, plural } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
-import { dialogClass, enter, overlayClass, field, slots } from "./settings/ui.jsx";
+import { dialogClass, enter, overlayClass, slots } from "./settings/ui.jsx";
 
 const DURATIONS = [
   [1, "1 hour"],
@@ -86,15 +86,14 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                 Link ready. It works until <strong className="font-semibold">{formatDate(link.expiresAt)}</strong>.
               </Dialog.Description>
               <div className="flex gap-2">
-                <label className="flex-1 min-w-0">
-                  <span className="sr-only">Share link</span>
-                  <input
-                    readOnly
-                    value={link.url}
-                    onFocus={(e) => e.target.select()}
-                    className={`${field} w-full text-xs`}
-                  />
-                </label>
+                <Input
+                  readOnly
+                  aria-label="Share link"
+                  value={link.url}
+                  onFocus={(e) => e.target.select()}
+                  className="flex-1 min-w-0 text-xs"
+                  style={{ maxWidth: "none" }}
+                />
                 <button
                   type="button"
                   onClick={() => copy(link.url, "share")}

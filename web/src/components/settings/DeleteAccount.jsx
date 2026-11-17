@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Input } from "glisse";
 import { api, reauthUrl } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, partitionOf } from "../../lib.js";
-import { Spinner, btn, danger, field, heading as h3, primary } from "./ui.jsx";
+import { Spinner, btn, danger, heading as h3, primary } from "./ui.jsx";
 
 // Honest deletion (plan section 7): what will happen, with real alternatives
 // beside an equal "continue"; confirm it's you; done. No timers, no guilt,
@@ -252,14 +253,14 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
             <label htmlFor={`${id}-type`} className="block text-sm font-medium text-ink">
               Type <span className="font-mono">delete</span> to confirm
             </label>
-            <input
+            <Input
               id={`${id}-type`}
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onValueChange={setTyped}
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              className={`${field} w-40`}
+              style={{ width: "10rem" }}
             />
           </div>
 

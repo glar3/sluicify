@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Square, Volume2 } from "lucide-react";
+import { Input } from "glisse";
 import { api } from "../../api.js";
 import { clipById } from "../../tour/script.js";
 import { Window } from "../Window.jsx";
@@ -40,7 +41,6 @@ const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce
 const textBtn = "btn-ghost";
 const primaryBtn = "btn-primary";
 const choiceBtn = "min-h-14 px-4 py-3 rounded-lg border border-strong bg-surface text-left text-ink hover:bg-raised transition-colors duration-150 disabled:opacity-60";
-const field = "w-full h-11 px-3 rounded-lg bg-raised border border-strong text-ink placeholder:text-faint";
 
 // One multiple-choice question as plain rows, with a short "other" line.
 function Choices({ legend, options, value, onChange, other, onOther, otherLabel }) {
@@ -58,16 +58,15 @@ function Choices({ legend, options, value, onChange, other, onOther, otherLabel 
         ))}
       </div>
       {value === "other" && (
-        <label className="block mt-4">
-          <span className="sr-only">{otherLabel}</span>
-          <input
-            className={field}
-            value={other}
-            onChange={(e) => onOther(e.target.value)}
-            maxLength={100}
-            placeholder={`${otherLabel} (optional)`}
-          />
-        </label>
+        <Input
+          className="mt-4"
+          aria-label={otherLabel}
+          value={other}
+          onValueChange={onOther}
+          maxLength={100}
+          placeholder={`${otherLabel} (optional)`}
+          style={{ maxWidth: "none" }}
+        />
       )}
     </fieldset>
   );
@@ -193,19 +192,17 @@ export function Welcome({ me, narrator, onDone, reload }) {
 
                   <div className="mt-4">
                     {step === 0 && (
-                      <label className="block">
-                        <span className="sr-only">Your name</span>
-                        <input
-                          className={field}
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          maxLength={40}
-                          autoComplete="nickname"
-                          placeholder="Your name, only you see it"
-                          aria-invalid={Boolean(error) || undefined}
-                          aria-describedby={error ? "welcome-error" : undefined}
-                        />
-                      </label>
+                      <Input
+                        aria-label="Your name"
+                        value={name}
+                        onValueChange={setName}
+                        maxLength={40}
+                        autoComplete="nickname"
+                        placeholder="Your name, only you see it"
+                        aria-invalid={Boolean(error) || undefined}
+                        aria-describedby={error ? "welcome-error" : undefined}
+                        style={{ maxWidth: "none" }}
+                      />
                     )}
                     {step === 1 && (
                       <Choices

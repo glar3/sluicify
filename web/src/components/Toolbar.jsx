@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Input } from "glisse";
 import {
   AlertTriangle,
   Check,
@@ -180,27 +181,17 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
         </div>
 
         <div className="flex flex-1 basis-64 min-w-0 items-center gap-2">
-          <label className="relative flex-1 min-w-0">
-            <span className="sr-only">Filter requests</span>
-            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
-            <input
-              ref={searchRef}
-              value={query}
-              onChange={(e) => setFilter({ query: e.target.value })}
-              placeholder="Filter requests"
-              className="w-full h-11 sm:h-9 pl-9 pr-9 bg-surface border border-strong rounded-lg font-mono text-xs text-ink placeholder:text-faint focus:border-accent"
-            />
-            {query && (
-              <button
-                type="button"
-                onClick={() => setFilter({ query: "" })}
-                aria-label="Clear filter"
-                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 sm:size-9 flex items-center justify-center text-muted hover:text-ink"
-              >
-                <X size={13} aria-hidden />
-              </button>
-            )}
-          </label>
+          <Input
+            ref={searchRef}
+            type="search"
+            aria-label="Filter requests"
+            icon={<Search size={14} aria-hidden />}
+            value={query}
+            onValueChange={(v) => setFilter({ query: v })}
+            placeholder="Filter requests"
+            className="flex-1 min-w-0 font-mono text-xs"
+            style={{ maxWidth: "none" }}
+          />
           <ViewMenu filters={filters} setFilter={setFilter} />
           <CopyMenu visible={visible} redactable={redactable} />
         </div>
