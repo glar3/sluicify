@@ -11,6 +11,7 @@ async function runScan(targetUrl) {
   const port = await egressProxyPort();
   const browser = await chromium.launch({
     channel: config.browserChannel,
+    chromiumSandbox: config.chromiumSandbox,
     // Playwright also forces loopback through the proxy (<-loopback>), so
     // nothing skips the SSRF check. WebRTC UDP would bypass it, so disable that.
     proxy: { server: `http://127.0.0.1:${port}` },
@@ -29,7 +30,14 @@ async function runScan(targetUrl) {
       viewport: { width: 1280, height: 720 },
     });
 
+    // A scanned page may open popups (window.open): they would load outside the page we
+    // record and hold a renderer open, so close any page that isn't the main one.
+    let main = null;
+    context.on("page", (popup) => {
+      if (main && popup !== main) popup.close().catch(() => {});
+    });
     const page = await context.newPage();
+    main = page;
     const entries = new Map();
 
     page.on("request", (req) => {

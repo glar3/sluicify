@@ -55,6 +55,10 @@ export const config = {
   // "chrome" uses an installed Google Chrome; unset uses Playwright's bundled
   // Chromium (the only option on ARM Linux, e.g. Oracle Ampere).
   browserChannel: process.env.BROWSER_CHANNEL || undefined,
+  // Chromium's own sandbox. Playwright turns it off by default (--no-sandbox). Inside Docker it
+  // needs Playwright's seccomp profile (security_opt in docker-compose.yml), or every scan fails
+  // with "No usable sandbox". Set CHROMIUM_SANDBOX=1 once that profile is in place.
+  chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1",
   // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
   // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),

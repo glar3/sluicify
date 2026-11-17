@@ -12,11 +12,29 @@ services:
     restart: unless-stopped
     shm_size: 1gb # Chrome crashes on heavy pages with Docker's 64 MB default
     mem_limit: 8g
+    # The scanner opens pages chosen by strangers, so keep the container small and plain:
+    init: true # reaps Chromium's orphaned child processes (node would be PID 1 otherwise)
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      # Chromium's own sandbox needs Playwright's seccomp profile here
+      # (seccomp=./seccomp_profile.json) plus CHROMIUM_SANDBOX=1 below. Until then it runs unsandboxed.
+    pids_limit: 512
+    stop_grace_period: 15s
+    # Also block this container from private and link-local addresses on the host
+    # (169.254.0.0/16, 10/8, 172.16/12, 192.168/16) with a DOCKER-USER firewall rule.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     environment:
       TRUST_PROXY: 1
       SCAN_TIMEOUT_MS: 15000
       MAX_CONCURRENT_SCANS: 3
-      MAX_QUEUE_LENGTH: 20
+      MAX_QUEUE_LENGTH: 8
+      CHROMIUM_SANDBOX: ${CHROMIUM_SANDBOX:-0}
       DAILY_SCAN_LIMIT: 10
       DAILY_USER_SCAN_LIMIT: 30
       # From .env: the site's https address (sign-in and share links need it)
