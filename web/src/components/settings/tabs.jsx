@@ -1,10 +1,10 @@
 import { useId, useState } from "react";
-import { Input } from "glisse";
+import { Button, Input } from "glisse";
 import { api } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, formatDate, partitionOf, plural } from "../../lib.js";
 import { useTheme } from "../../hooks/useTheme.js";
-import { Choice, NumberRow, Row, Toggle, btn, danger, heading, link, primary } from "./ui.jsx";
+import { Choice, NumberRow, Row, Toggle, btn, heading, link, primary } from "./ui.jsx";
 
 // Each tab gets { me, save }. save(fn, { done, reload }) runs fn, reports
 // "saving / saved / not saved" in the settings window's live region, refetches
@@ -53,13 +53,13 @@ export function ProfileTab({ me, save }) {
             aria-describedby={error ? `${id}-err` : undefined}
             style={{ width: "14rem", maxWidth: "100%" }}
           />
-          <button type="submit" className={primary}>
+          <Button variant="filled" type="submit">
             Save name
-          </button>
+          </Button>
           {u.displayName && (
-            <button type="button" onClick={() => submit(null)} className={btn}>
+            <Button type="button" onClick={() => submit(null)}>
               Remove name
-            </button>
+            </Button>
           )}
           {error && (
             <p id={`${id}-err`} className="w-full text-sm text-danger">
@@ -180,9 +180,9 @@ export function ScansTab({ me, save }) {
         max={b.historyDays.max}
         unit="days"
       />
-      <button type="submit" className={`${primary} mt-6`}>
+      <Button variant="filled" className="mt-6" type="submit">
         Save
-      </button>
+      </Button>
     </form>
   );
 }
@@ -209,9 +209,9 @@ export function SharingTab({ me, save }) {
           max={b.max}
           unit="hours"
         />
-        <button type="submit" className={`${primary} mb-6`}>
+        <Button variant="filled" className="mb-6" type="submit">
           Save
-        </button>
+        </Button>
       </form>
       <div className="border-t border-border pt-4">
         <Toggle
@@ -283,16 +283,15 @@ export function SecurityTab({ me, save }) {
               <div className="truncate font-mono text-xs text-muted">{i.label}</div>
               {i.linkedAt && <div className="font-mono text-xs text-faint">Linked {formatDate(i.linkedAt)}</div>}
             </div>
-            <button
+            <Button
               type="button"
               onClick={() => remove(i.provider)}
               disabled={last}
               aria-describedby={last ? onlyId : undefined}
-              className={btn}
               aria-label={`remove ${PROVIDERS[i.provider] ?? i.provider}`}
             >
               Remove
-            </button>
+            </Button>
           </li>
         ))}
       </ul>
@@ -314,9 +313,9 @@ export function SecurityTab({ me, save }) {
       <h2 className={`${heading} mt-8`}>Sessions</h2>
       <div className="mt-3">
         <Row id={`${onlyId}-out`} label={`Signed in on ${plural(u.sessions, "browser")}`} help="Signing out everywhere ends every session, including this one.">
-          <button id={`${onlyId}-out`} type="button" onClick={signOutEverywhere} className={btn}>
+          <Button id={`${onlyId}-out`} type="button" onClick={signOutEverywhere}>
             Sign out everywhere
-          </button>
+          </Button>
         </Row>
       </div>
     </>
@@ -346,9 +345,9 @@ export function DataTab({ me, save }) {
         <a id={`${id}-list`} href="/history" className={btn}>
           Open my scans
         </a>
-        <button type="button" onClick={clearAll} className={danger}>
+        <Button destructive type="button" onClick={clearAll}>
           Delete all scans
-        </button>
+        </Button>
       </Row>
     </>
   );

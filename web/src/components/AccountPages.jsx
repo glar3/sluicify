@@ -6,6 +6,7 @@ import { GradeTile } from "./GradeSticker.jsx";
 import { SignInDialog } from "./AccountMenu.jsx";
 import { dropLocal, formatDate, hostOf, partitionOf, plural, timeAgo, timeLeft } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
+import { Button } from "glisse";
 
 export const ACCOUNT_PAGES = {
   "/history": { title: "My scans", Body: HistoryPage },
@@ -13,7 +14,6 @@ export const ACCOUNT_PAGES = {
 };
 
 const button = "inline-flex h-11 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
-const danger = "inline-flex h-11 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-danger/50 bg-surface px-3 text-xs font-medium text-danger transition-colors duration-150 hover:bg-danger/10 disabled:pointer-events-none disabled:opacity-45";
 
 export function AccountShell({ path, me }) {
   const { title, Body } = ACCOUNT_PAGES[path];
@@ -27,9 +27,9 @@ export function AccountShell({ path, me }) {
         <div className="mt-6 text-sm text-ink">
           <p>Sign in to keep your scans and share them.</p>
           {me.signIn?.available?.length > 0 && (
-            <button type="button" onClick={() => setSignIn(true)} className={`${button} mt-4`}>
+            <Button className="mt-4" type="button" onClick={() => setSignIn(true)}>
               Sign in
-            </button>
+            </Button>
           )}
           <SignInDialog available={me.signIn?.available ?? []} open={signIn} onOpenChange={setSignIn} />
         </div>
@@ -79,9 +79,9 @@ function ListState({ state, reload, empty, emptyAction, children }) {
     return (
       <Notice
         action={
-          <button type="button" onClick={reload} className={button}>
+          <Button type="button" onClick={reload}>
             Try again
-          </button>
+          </Button>
         }
       >
         <span role="alert">{state.error}</span>
@@ -150,18 +150,18 @@ function HistoryPage({ me }) {
                     <a href={`/?scan=${encodeURIComponent(s.id)}`} className={button}>
                       Open
                     </a>
-                    <button type="button" onClick={() => remove(s.id)} disabled={busy === s.id} className={danger} aria-label={`Delete scan of ${hostOf(s.url)}`}>
+                    <Button destructive type="button" onClick={() => remove(s.id)} disabled={busy === s.id} aria-label={`Delete scan of ${hostOf(s.url)}`}>
                       <Trash2 size={13} aria-hidden />
-                    </button>
+                    </Button>
                   </div>
                 </li>
               );
             })}
           </ul>
         </div>
-        <button type="button" onClick={clearAll} disabled={busy === "all"} className={`${danger} mt-6`}>
+        <Button destructive className="mt-6" type="button" onClick={clearAll} disabled={busy === "all"}>
           Delete all saved scans
-        </button>
+        </Button>
       </ListState>
     </>
   );
@@ -219,30 +219,29 @@ function SharesPage() {
                   </div>
                   <div className="flex flex-wrap gap-2">
                     {live && s.url && (
-                      <button type="button" onClick={() => copy(s.url, s.id)} className={button}>
+                      <Button type="button" onClick={() => copy(s.url, s.id)}>
                         {copied === s.id ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
                         {copied === s.id ? "Copied" : "Copy link"}
-                      </button>
+                      </Button>
                     )}
                     {live &&
                       sooner.map(([ms, label]) => (
-                        <button key={ms} type="button" onClick={act(() => api.shortenShare(s.id, Date.now() + ms))} className={button}>
+                        <Button key={ms} type="button" onClick={act(() => api.shortenShare(s.id, Date.now() + ms))}>
                           End in {label}
-                        </button>
+                        </Button>
                       ))}
                     {live && (
-                      <button type="button" onClick={act(() => api.revokeShare(s.id))} className={danger}>
+                      <Button destructive type="button" onClick={act(() => api.revokeShare(s.id))}>
                         Revoke now
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button destructive
                       type="button"
                       onClick={act(() => (window.confirm("Delete this link? Anyone opening it will see \"not found\".") ? api.deleteShare(s.id) : Promise.resolve()))}
-                      className={danger}
                       aria-label="Delete link"
                     >
                       <Trash2 size={13} aria-hidden />
-                    </button>
+                    </Button>
                   </div>
                 </li>
               );

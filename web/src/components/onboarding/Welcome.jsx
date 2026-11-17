@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Square, Volume2 } from "lucide-react";
-import { Input } from "glisse";
+import { Button, Input } from "glisse";
 import { api } from "../../api.js";
 import { clipById } from "../../tour/script.js";
 import { Window } from "../Window.jsx";
@@ -38,9 +38,6 @@ const PURPOSE = [
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-const textBtn = "btn-ghost";
-const primaryBtn = "btn-primary";
-const choiceBtn = "min-h-14 px-4 py-3 rounded-lg border border-strong bg-surface text-left text-ink hover:bg-raised transition-colors duration-150 disabled:opacity-60";
 
 // One multiple-choice question as plain rows, with a short "other" line.
 function Choices({ legend, options, value, onChange, other, onOther, otherLabel }) {
@@ -177,15 +174,14 @@ export function Welcome({ me, narrator, onDone, reload }) {
                     <div className="min-w-0 flex-1">
                       <p className="text-sm text-ink">{clipById[screen.clip].text}</p>
                       {narrator?.enabled && (
-                        <button
-                          type="button"
+                        <Button
+                          className="mt-2"
                           onClick={hear}
                           aria-pressed={hearing}
-                          className="mt-2 inline-flex items-center gap-1.5 h-11 sm:h-8 px-2.5 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised transition-colors duration-150"
+                          icon={hearing ? <Square className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
                         >
-                          {hearing ? <Square className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
                           {hearing ? "Stop" : "Hear this"}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   </div>
@@ -227,14 +223,13 @@ export function Welcome({ me, narrator, onDone, reload }) {
                       />
                     )}
                     {step === 3 && (
-                      <div className="grid sm:grid-cols-2 gap-3">
-                        <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("tour", { done: "completed" })}>
-                          <span className="block font-display font-semibold">Show me around</span>
-                          <span className="block font-mono text-xs text-muted">About 2 min</span>
-                        </button>
-                        <button type="button" disabled={busy} className={choiceBtn} onClick={() => close("explore", { done: "completed" })}>
-                          <span className="block font-display font-semibold">I&apos;ll explore on my own</span>
-                        </button>
+                      <div className="flex flex-wrap gap-3">
+                        <Button variant="filled" disabled={busy} onClick={() => close("tour", { done: "completed" })}>
+                          Show me around <span className="font-mono text-xs opacity-70">2 min</span>
+                        </Button>
+                        <Button disabled={busy} onClick={() => close("explore", { done: "completed" })}>
+                          I&apos;ll explore on my own
+                        </Button>
                       </div>
                     )}
                     {error && (
@@ -248,17 +243,17 @@ export function Welcome({ me, narrator, onDone, reload }) {
 
                 <div className="mt-6 pt-4 border-t border-border flex items-center gap-1">
                   {step > 0 && (
-                    <button type="button" className={textBtn} disabled={busy} onClick={() => go(step - 1)}>
+                    <Button type="button" disabled={busy} onClick={() => go(step - 1)}>
                       Back
-                    </button>
+                    </Button>
                   )}
-                  <button type="button" className={textBtn} disabled={busy} onClick={skip}>
+                  <Button type="button" disabled={busy} onClick={skip}>
                     Skip for now
-                  </button>
+                  </Button>
                   {step < 3 && (
-                    <button type="submit" className={`${primaryBtn} ml-auto`} disabled={busy}>
+                    <Button variant="filled" className="ml-auto" type="submit" disabled={busy}>
                       Next
-                    </button>
+                    </Button>
                   )}
                 </div>
               </form>

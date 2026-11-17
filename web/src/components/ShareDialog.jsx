@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Input, SegmentedControl, Switch } from "glisse";
+import { Button, Input, SegmentedControl, Switch } from "glisse";
 import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
 import { api } from "../api.js";
 import { formatDate, plural } from "../lib.js";
@@ -94,14 +94,13 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
                   className="flex-1 min-w-0 text-xs"
                   style={{ maxWidth: "none" }}
                 />
-                <button
+                <Button className="shrink-0"
                   type="button"
                   onClick={() => copy(link.url, "share")}
-                  className="btn-secondary shrink-0"
                 >
                   {copied === "share" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
                   {copied === "share" ? "Copied" : "Copy"}
-                </button>
+                </Button>
               </div>
               <a href="/shares" className="inline-block text-sm text-accent underline underline-offset-2 hover:text-accent-hover">
                 Manage or revoke your links
@@ -179,14 +178,13 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
 
               <div className="flex justify-end gap-2">
                 <Dialog.Close className="btn-secondary">Cancel</Dialog.Close>
-                <button
+                <Button variant="filled"
                   type="button"
                   onClick={create}
                   disabled={preview.state !== "ready" || creating}
-                  className="btn-primary"
                 >
                   {creating ? "Creating…" : "Create link"}
-                </button>
+                </Button>
               </div>
             </div>
           )}

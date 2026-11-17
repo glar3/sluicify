@@ -43,6 +43,7 @@ import {
   saveLocal,
   saveUi,
 } from "./lib.js";
+import { Button } from "glisse";
 
 
 const TAB_KEYS = new Set(["verdict", "requests", "media", "cookies"]);
@@ -426,14 +427,14 @@ function Scanner({ me, reload }) {
                 {error}
               </p>
               {action === "retry" && target && (
-                <button type="button" onClick={() => scan(target)} className="btn-secondary h-11">
+                <Button type="button" onClick={() => scan(target)}>
                   Try again
-                </button>
+                </Button>
               )}
               {action === "edit" && (
-                <button type="button" onClick={() => urlRef.current?.select()} className="btn-secondary h-11">
+                <Button type="button" onClick={() => urlRef.current?.select()}>
                   Change address
-                </button>
+                </Button>
               )}
             </section>
           </div>
@@ -519,13 +520,12 @@ function Scanner({ me, reload }) {
                       <div className="p-10 text-center text-sm text-muted space-y-3">
                         <div>{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
                         {tab === "requests" && (
-                          <button
+                          <Button
                             type="button"
                             onClick={() => setFilters((f) => ({ ...DEFAULT_FILTERS, view: f.view }))}
-                            className="btn-secondary h-11"
                           >
                             Clear filters
-                          </button>
+                          </Button>
                         )}
                       </div>
                     ) : tab === "media" || filters.view === "grid" ? (

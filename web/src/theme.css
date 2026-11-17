@@ -80,3 +80,12 @@
   position: absolute;
   inset: -10px -4px;
 }
+/* Glisse buttons are 40px; phones need 44px. Links styled as buttons (.btn) share the pill shape. */
+@media (max-width: 639px) {
+  .lg-button {
+    min-height: 44px;
+  }
+  .lg-button[data-icon="only"] {
+    min-width: 44px;
+  }
+}

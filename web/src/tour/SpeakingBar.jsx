@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
-import { SegmentedControl, Switch } from "glisse";
+import { Button, SegmentedControl, Switch } from "glisse";
 import { Window } from "../components/Window.jsx";
 import { slots } from "../components/settings/ui.jsx";
 import { estimateStarts, loadStarts, splitWords, wordAt } from "./wordTiming.js";
@@ -15,8 +15,6 @@ const SHAPE = Array.from({ length: BARS }, (_, i) => 0.3 + 0.6 * Math.abs(Math.s
 const SPEEDS = [0.9, 1, 1.1];
 
 const focusRing = ""; // the global :focus-visible ring (2px, offset 2px) applies
-const press = "active:scale-[.98] transition-[color,background-color,border-color,transform] duration-150 ease-sluice";
-const iconBtn = `grid place-items-center size-11 sm:size-10 rounded-md border border-strong bg-surface text-ink hover:bg-raised disabled:opacity-40 disabled:pointer-events-none ${press} ${focusRing}`;
 const menuRow = `w-full h-11 sm:h-9 px-2 flex items-center gap-2 rounded-md text-left hover:bg-wash/5 ${focusRing}`;
 
 // Is the shared element loaded with this step's clip (not still the last one)?
@@ -221,14 +219,9 @@ export function SpeakingBar({
         <div className="float-layer w-fit max-w-full flex items-center gap-3 rounded-xl border border-ink/70 bg-desk px-3 py-2">
           {sound && !blocked && <Waveform narrator={narrator} clipId={step.id} still={!motion} />}
           {blocked && (
-            <button
-              type="button"
-              onClick={() => narrator.play(step.id)}
-              className={`shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-10 px-3 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised ${press} ${focusRing}`}
-            >
-              <Volume2 className="size-4" aria-hidden="true" />
+            <Button className="shrink-0" onClick={() => narrator.play(step.id)} icon={<Volume2 className="size-4" aria-hidden="true" />}>
               Tap to hear
-            </button>
+            </Button>
           )}
           <div className="min-w-0 flex-1">
             {streaming ? (
@@ -243,57 +236,43 @@ export function SpeakingBar({
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-xl bg-desk/90 backdrop-blur p-1">
-          <button type="button" className={iconBtn} onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="Previous tip">
-            <ChevronLeft className="size-4" aria-hidden="true" />
-          </button>
+          <Button icon={<ChevronLeft className="size-4" aria-hidden="true" />} onClick={() => onGo(index - 1)} disabled={index === 0} aria-label="Previous tip" />
           {sound && (
-            <button
-              type="button"
-              className={`${iconBtn} rounded-full`}
+            <Button
+              icon={hearing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
               onClick={togglePlay}
               aria-label={hearing ? "Pause the narrator" : "Play the narrator"}
-            >
-              {hearing ? <Pause className="size-4" aria-hidden="true" /> : <Play className="size-4" aria-hidden="true" />}
-            </button>
+            />
           )}
-          <button
+          <Button
+            variant="filled"
             ref={nextRef}
-            type="button"
             onClick={() => (last ? onClose(true) : onGo(index + 1))}
-            className={`btn-primary ${press}`}
           >
             {last ? "Done" : "Next"}
-          </button>
+          </Button>
           {sound && narrator.failed && mine && <span className="ml-1 hidden sm:inline text-xs text-muted">Captions only</span>}
-          <button
+          <Button
             ref={chaptersBtn}
-            type="button"
             onClick={() => toggleMenu("chapters")}
             aria-expanded={menu === "chapters"}
             aria-controls={chaptersId}
-            className={`h-11 sm:h-10 px-2 rounded-md font-mono text-xs text-muted hover:text-ink hover:bg-wash/5 ${press}`}
+            className="font-mono text-xs"
           >
             {index + 1}/{steps.length}
-          </button>
+          </Button>
           {sound && (
-            <button
-              type="button"
-              className={iconBtn}
+            <Button
+              icon={<SlidersHorizontal className="size-4" aria-hidden="true" />}
               onClick={() => toggleMenu("sound")}
               aria-expanded={menu === "sound"}
               aria-controls={soundId}
-                aria-label="Sound and pace"
-            >
-              <SlidersHorizontal className="size-4" aria-hidden="true" />
-            </button>
+              aria-label="Sound and pace"
+            />
           )}
-          <button
-            type="button"
-            onClick={() => onClose(false)}
-            className={`inline-flex items-center gap-2 h-11 sm:h-10 px-2.5 rounded-md text-sm text-muted hover:text-ink hover:bg-wash/5 ${press}`}
-          >
+          <Button onClick={() => onClose(false)}>
             Skip tour <kbd className="key-cap hidden sm:inline-flex" aria-hidden="true">Esc</kbd>
-          </button>
+          </Button>
         </div>
       </section>
 

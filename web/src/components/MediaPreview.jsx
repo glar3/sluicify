@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
 import { hostOf, previewKind, safeHref } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
+import { Button } from "glisse";
 
 // Media loads straight from the original host in the visitor's browser.
 // Some hosts block that (hotlink protection / CORS), some formats can't play
@@ -117,10 +118,10 @@ function Fallback({ entry, children }) {
             <ExternalLink size={13} aria-hidden /> Open in new tab
           </a>
         )}
-        <button type="button" onClick={() => copy(entry.url, "fallback")} className={btn}>
+        <Button type="button" onClick={() => copy(entry.url, "fallback")}>
           {copied === "fallback" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
           {copied === "fallback" ? "Copied" : "Copy address"}
-        </button>
+        </Button>
       </div>
     </div>
   );

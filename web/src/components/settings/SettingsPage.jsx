@@ -3,7 +3,8 @@ import { Window } from "../Window.jsx";
 import { SignInDialog } from "../AccountMenu.jsx";
 import { DeleteAccount } from "./DeleteAccount.jsx";
 import { DataTab, ExperienceTab, ProfileTab, ScansTab, SecurityTab, SharingTab } from "./tabs.jsx";
-import { Spinner, primary } from "./ui.jsx";
+import { Spinner } from "./ui.jsx";
+import { Button } from "glisse";
 
 // /settings/<tab>: one panel with side tabs (a scrolling row on phones).
 // Tabs are real links, so every tab deep-links and the app does a full load.
@@ -135,9 +136,9 @@ function SignedOut({ available }) {
       <h1 className="sr-only">Settings</h1>
       <p className="text-sm text-ink">Sign in to change how Sluicify works for you.</p>
       {available.length ? (
-        <button type="button" onClick={() => setOpen(true)} className={primary}>
+        <Button variant="filled" type="button" onClick={() => setOpen(true)}>
           Sign in
-        </button>
+        </Button>
       ) : (
         <p className="text-sm text-muted">Sign-in isn&apos;t set up on this server.</p>
       )}

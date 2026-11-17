@@ -8,6 +8,7 @@ import { Toolbar, TABS } from "./Toolbar.jsx";
 import { Gallery, RequestList } from "./ResultsList.jsx";
 import { RequestDetail } from "./RequestDetail.jsx";
 import { DEFAULT_FILTERS, filterEntries, formatDate, hostOf, plural, previewKind, timeAgo, timeLeft } from "../lib.js";
+import { Button } from "glisse";
 
 const STATES = {
   invalid: ["This link isn't complete", "Check you copied the whole address, including the part after #."],
@@ -61,9 +62,9 @@ export function SharedView() {
           <h1 className="text-[15px] font-medium text-ink">{title}</h1>
           {line && <p className="text-sm text-muted">{line}</p>}
           {state.status === "unavailable" ? (
-            <button type="button" onClick={() => window.location.reload()} className="btn-primary h-11">
+            <Button variant="filled" type="button" onClick={() => window.location.reload()}>
               Try again
-            </button>
+            </Button>
           ) : (
             <a href="/" className="btn-primary h-11">
               Scan your own
@@ -212,9 +213,9 @@ function SharedScan({ share }) {
                       Loads from {mediaHosts.slice(0, 2).join(", ") || "the original sites"}
                       {mediaHosts.length > 2 ? ` and ${mediaHosts.length - 2} more` : ""}, which can see your IP.
                     </p>
-                    <button type="button" onClick={() => setPreviews(true)} className="btn-secondary h-11">
+                    <Button type="button" onClick={() => setPreviews(true)}>
                       Load previews
-                    </button>
+                    </Button>
                   </div>
                 </div>
               ) : listed.length === 0 ? (

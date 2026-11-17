@@ -106,7 +106,7 @@ html[data-density="compact"] {
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-md text-sm font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-sluice active:scale-[.98] disabled:opacity-45 disabled:pointer-events-none;
+    @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-[20px] text-sm font-medium transition-[background-color,border-color,color,transform,box-shadow] duration-150 ease-sluice active:scale-[.98] disabled:opacity-45 disabled:pointer-events-none;
   }
   .btn-primary {
     @apply btn bg-accent text-accent-fg font-display font-semibold hover:bg-accent-hover;

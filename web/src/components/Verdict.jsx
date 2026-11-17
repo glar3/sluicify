@@ -4,6 +4,7 @@ import { GradeSticker } from "./GradeSticker.jsx";
 import { PageShot } from "./PageShot.jsx";
 import { MiniFace } from "./Window.jsx";
 import { formatBytes, hostOf, isProblem, plural } from "../lib.js";
+import { Button } from "glisse";
 
 // The scan report: verdict first, then summary stats, then the company
 // evidence, then the raw requests. Everything it says is counted from the
@@ -414,9 +415,9 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
               ))}
             </ul>
             <div className="mt-4">
-              <button type="button" onClick={() => onRequests({})} className={`btn btn-primary h-11 ${ring}`}>
+              <Button variant="filled" type="button" onClick={() => onRequests({})}>
                 Open all {total} requests <ArrowRight size={14} aria-hidden />
-              </button>
+              </Button>
             </div>
           </Section>
         )}

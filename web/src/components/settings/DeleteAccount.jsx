@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Input } from "glisse";
+import { Button, Input } from "glisse";
 import { api, reauthUrl } from "../../api.js";
 import { PROVIDERS, signOut } from "../AccountMenu.jsx";
 import { dropLocal, partitionOf } from "../../lib.js";
-import { Spinner, btn, danger, heading as h3, primary } from "./ui.jsx";
+import { Spinner, btn, heading as h3, primary } from "./ui.jsx";
 
 // Honest deletion (plan section 7): what will happen, with real alternatives
 // beside an equal "continue"; confirm it's you; done. No timers, no guilt,
@@ -50,16 +50,15 @@ export function DeleteAccount({ me, save }) {
         <p role="alert" className="text-sm text-danger">
           {preview.error}
         </p>
-        <button
+        <Button
           type="button"
           onClick={() => {
             setPreview(null);
             load();
           }}
-          className={btn}
         >
           Try again
-        </button>
+        </Button>
       </div>
     );
 
@@ -133,22 +132,22 @@ function WhatHappens({ me, preview, save, reload, heading, h2, onContinue }) {
           <a href="/api/me/export" download className={choice}>
             Download my data
           </a>
-          <button type="button" onClick={clearScans} className={choice}>
+          <Button className="w-full" type="button" onClick={clearScans}>
             Delete only my scans
-          </button>
+          </Button>
           <a href="/settings/scans" className={choice}>
             Shorten how long things are kept
           </a>
-          <button type="button" onClick={signOutEverywhere} className={choice}>
+          <Button className="w-full" type="button" onClick={signOutEverywhere}>
             Sign out everywhere
-          </button>
+          </Button>
         </div>
       </section>
 
       <div className="border-t border-border pt-6">
-        <button type="button" onClick={onContinue} className={`${btn} w-full sm:w-auto`}>
+        <Button className="w-full sm:w-auto" type="button" onClick={onContinue}>
           Continue to delete
-        </button>
+        </Button>
       </div>
     </div>
   );
@@ -209,12 +208,12 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
         <div className="space-y-3">
           <p className="max-w-prose text-sm text-ink">Sign in again with {PROVIDERS[provider] ?? provider} to confirm.</p>
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={signInAgain} className={primary}>
+            <Button variant="filled" type="button" onClick={signInAgain}>
               Sign in again
-            </button>
-            <button type="button" onClick={onBack} className={btn}>
+            </Button>
+            <Button type="button" onClick={onBack}>
               Back
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
@@ -271,12 +270,12 @@ function Confirm({ me, preview, heading, h2, onBack, onDone }) {
           )}
 
           <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={onBack} className={btn}>
+            <Button type="button" onClick={onBack}>
               Back
-            </button>
-            <button type="submit" disabled={!ready} className={danger}>
+            </Button>
+            <Button destructive type="submit" disabled={!ready}>
               {busy ? "Deleting…" : mode === "recoverable" ? `Delete my account (restorable for ${preview.recoveryDays} days)` : "Delete my account"}
-            </button>
+            </Button>
           </div>
         </form>
       )}

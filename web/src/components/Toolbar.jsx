@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Input } from "glisse";
+import { Button, Input } from "glisse";
 import {
   AlertTriangle,
   Check,
@@ -110,25 +110,16 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
             Paste the full address to rescan
           </span>
         ) : copyOfSomething ? (
-          <button
-            type="button"
-            onClick={onRescan}
-            className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-accent text-xs font-semibold text-accent transition-colors duration-150 hover:bg-accent-soft"
-          >
-            <RotateCw size={13} aria-hidden /> Scan fresh
-          </button>
+          <Button onClick={onRescan} icon={<RotateCw size={13} aria-hidden />}>
+            Scan fresh
+          </Button>
         ) : (
           <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
         )}
         {!sample && onShare && (
-          <button
-            type="button"
-            data-tour="share-button"
-            onClick={onShare}
-            className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs font-semibold text-ink transition-colors duration-150 hover:bg-wash/5"
-          >
-            <Share2 size={13} aria-hidden /> Share
-          </button>
+          <Button data-tour="share-button" onClick={onShare} icon={<Share2 size={13} aria-hidden />}>
+            Share
+          </Button>
         )}
         <div className="hidden sm:flex items-center gap-1.5">{icons}</div>
       </div>
@@ -377,19 +368,18 @@ function CopyMenu({ visible, redactable }) {
 
   return (
     <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
-      <button
+      <Button
         ref={trigger}
-        type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-haspopup="true"
         disabled={!visible.length}
-        className={COPY_BTN}
+        icon={<ClipboardList size={13} aria-hidden />}
+        className="shrink-0"
       >
-        <ClipboardList size={13} aria-hidden />
         Copy
         <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
-      </button>
+      </Button>
       {open && (
         <div className="absolute right-0 top-full mt-1 z-20 w-60 rounded-xl border border-border bg-surface p-1 float-layer">
           {item("all", ClipboardList, `Copy ${visible.length} URLs`, "Copy every URL in the current view, one per line", () => visible.map((e) => e.url).join("\n"))}
@@ -402,9 +392,6 @@ function CopyMenu({ visible, redactable }) {
     </div>
   );
 }
-
-const COPY_BTN =
-  "shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5 disabled:opacity-40";
 
 function Chip({ icon: Icon, onClear, children }) {
   return (
@@ -427,16 +414,6 @@ const SHORTCUTS = [
   ["?", "Show this help"],
 ];
 
-function IconButton({ onClick, icon: Icon, label, className = "" }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      title={label}
-      className={`inline-flex items-center justify-center size-11 sm:size-8 rounded-md border border-strong text-ink transition-colors duration-150 hover:bg-wash/5 ${className}`}
-    >
-      <Icon size={14} aria-hidden />
-      <span className="sr-only">{label}</span>
-    </button>
-  );
+function IconButton({ onClick, icon: Icon, label }) {
+  return <Button onClick={onClick} title={label} aria-label={label} icon={<Icon size={14} aria-hidden />} />;
 }
