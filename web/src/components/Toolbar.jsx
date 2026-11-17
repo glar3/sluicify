@@ -52,7 +52,7 @@ function statusLine(data, source, signedIn, now) {
   return [`scanned ${ago}`, ...(signedIn ? [] : ["not saved"])];
 }
 
-export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport, sample = false }) {
+export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport, delta = null, sample = false }) {
   const { copied, copy } = useCopy();
   const barRef = useStickyBar();
   const tabsRef = useRef(null);
@@ -93,6 +93,11 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
         <div data-tour="result-status" className="font-mono text-xs text-muted truncate" title={`Captured ${formatDate(Date.parse(data.scannedAt))}${data.expiresAt ? `, deleted ${formatDate(data.expiresAt)}` : ""}`}>
           {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
+        {delta && (
+          <div role="status" className="font-mono text-xs text-muted">
+            {delta}
+          </div>
+        )}
       </div>
       <div ref={tabsRef} className="order-[-1] w-full sticky top-0 z-20 px-4 py-1 border-b border-border bg-desk/95 backdrop-blur md:static md:z-auto md:order-none md:w-auto md:p-0 md:border-0 md:bg-transparent md:backdrop-blur-none">
         <TabBar

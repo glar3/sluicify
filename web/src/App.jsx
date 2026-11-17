@@ -36,6 +36,8 @@ import {
   makeThumb,
   migrateLegacyLocal,
   normalizeUrl,
+  scanDelta,
+  summarizeScan,
   partitionOf,
   previewKind,
   pushHistory,
@@ -101,6 +103,14 @@ function Shell({ me, busy = false, form, shared = false, children }) {
 
 function Scanner({ me, reload }) {
   const { status, data, error, action, run, restore, fail } = useScan();
+  // What a rescan changed: the summary taken just before it, and the one-line result for that scan.
+  const before = useRef(null);
+  const [delta, setDelta] = useState(null);
+  useEffect(() => {
+    if (status !== "success" || !data || !before.current) return;
+    setDelta({ at: data.scannedAt, text: scanDelta(before.current, summarizeScan(data)) });
+    before.current = null;
+  }, [status, data]);
   const user = me?.user ?? null;
   const partition = partitionOf(user);
   const [input, setInput] = useState("");
@@ -165,6 +175,7 @@ function Scanner({ me, reload }) {
   function scan(raw, options) {
     const url = normalizeUrl(raw);
     if (!url) return;
+    before.current = options?.rescan && data && !data.sample ? summarizeScan(data) : null;
     select(url);
     setSource("scan");
     run(url, options);
@@ -468,6 +479,7 @@ function Scanner({ me, reload }) {
             )}
             <ResultBar
               data={data}
+              delta={delta?.at === data.scannedAt ? delta.text : null}
               host={host}
               tab={tab}
               setTab={(t) => {

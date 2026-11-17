@@ -41,6 +41,19 @@ export function brushRows(match) {
   }
 }
 
+// What changed between two scans of the same page, in one line.
+export const summarizeScan = (d) => ({ grade: d.report?.grade ?? null, trackers: d.report?.counts?.trackers ?? 0, total: d.total ?? 0 });
+
+const change = (n, one, many) => `${Math.abs(n)} ${n < 0 ? "fewer" : "more"} ${Math.abs(n) === 1 ? one : many}`;
+
+export function scanDelta(before, after) {
+  const parts = [];
+  if (before.grade && after.grade && before.grade !== after.grade) parts.push(`${before.grade} to ${after.grade}`);
+  if (after.trackers !== before.trackers) parts.push(change(after.trackers - before.trackers, "tracker", "trackers"));
+  if (after.total !== before.total) parts.push(change(after.total - before.total, "request", "requests"));
+  return `Since the last scan: ${parts.length ? parts.join(", ") : "no change"}.`;
+}
+
 export function hostOf(url) {
   try {
     return new URL(url).hostname;
