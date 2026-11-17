@@ -30,6 +30,17 @@ export function normalizeUrl(input) {
   return /^[a-z][a-z\d+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
 }
 
+// Brushing and linking: light up the request rows that share a host or tracker
+// with whatever the pointer is on in the details panel. Rows carry data-host and
+// data-tracker; this only flips data-brushed, so no row re-renders.
+export function brushRows(match) {
+  for (const row of document.querySelectorAll("tr[data-host]")) {
+    const on = match && (match.host ? row.dataset.host === match.host : row.dataset.tracker === match.tracker);
+    if (on) row.setAttribute("data-brushed", "");
+    else row.removeAttribute("data-brushed");
+  }
+}
+
 export function hostOf(url) {
   try {
     return new URL(url).hostname;

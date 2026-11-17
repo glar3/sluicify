@@ -102,7 +102,13 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
   const select = () => onSelect(entry.id);
 
   return (
-    <tr ref={ref} onClick={select} className={`${ROW} ${active ? "bg-accent-soft hover:bg-accent-soft" : ""}`}>
+    <tr
+      ref={ref}
+      onClick={select}
+      data-host={host}
+      data-tracker={entry.tracker ?? ""}
+      className={`${ROW} data-[brushed]:bg-accent-soft data-[brushed]:[&>td:first-child]:shadow-[inset_2px_0_0_rgb(var(--c-accent)/0.5)] ${active ? "bg-accent-soft hover:bg-accent-soft" : ""}`}
+    >
       <td className={`${CELL} pl-4 ${indent ? "pl-9" : ""} ${active ? "shadow-[inset_2px_0_0_rgb(var(--c-accent))]" : ""}`}>
         <button
           type="button"
@@ -160,7 +166,7 @@ function GroupRow({ row, onToggle }) {
   const Chevron = row.open ? ChevronDown : ChevronRight;
   const count = plural(row.members.length, "segment");
   return (
-    <tr onClick={onToggle} className={ROW}>
+    <tr onClick={onToggle} data-host={row.host} data-tracker="" className={`${ROW} data-[brushed]:bg-accent-soft data-[brushed]:[&>td:first-child]:shadow-[inset_2px_0_0_rgb(var(--c-accent)/0.5)]`}>
       <td className={`${CELL} pl-4`}>
         <button type="button" onClick={(e) => { e.stopPropagation(); onToggle(); }} aria-expanded={row.open} className="flex w-full min-w-0 items-center gap-2 text-left rounded-sm">
           <Chevron size={14} aria-hidden className="shrink-0 text-muted" />

@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, ShieldAlert, SquareTerminal, TriangleAlert, X } from "lucide-react";
 import { MediaPreview } from "./MediaPreview.jsx";
 import { StatusLabel } from "./ResultsList.jsx";
-import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, previewKind, safeHref, toCurl } from "../lib.js";
+import { GROUP_BY_KEY, brushRows, formatBytes, hostOf, isProblem, nameOf, previewKind, safeHref, toCurl } from "../lib.js";
 import { CONSENT_HELP, GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explainStatus } from "../glossary.js";
 import { riskyParts, shareableUrl } from "../redact.js";
 import { useCopy } from "../hooks/useCopy.js";
@@ -22,6 +22,9 @@ function shortAddress(url) {
     return url.slice(0, 40);
   }
 }
+
+// Hovering the host or company lights up the matching rows in the list.
+const brush = (match) => ({ onMouseEnter: () => brushRows(match), onMouseLeave: () => brushRows(null) });
 
 // shared: this is someone's shared copy. previews/onPreviews: whether media
 // may load from its host yet (shared pages ask first).
@@ -45,6 +48,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
   const risks = shared ? [] : riskyParts(entry.url);
   const redactedUrl = shared ? null : shareableUrl(entry.url);
   const canPreview = Boolean(previewKind(entry));
+  useEffect(() => () => brushRows(null), []); // leave nothing lit when the panel closes
 
   return (
     <div className="space-y-4 sm:space-y-6 text-sm">
@@ -56,7 +60,13 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
             <span aria-hidden>·</span>
             <StatusLabel entry={entry} />
             <span aria-hidden>·</span>
-            <span className="font-mono">{host || "unavailable"}</span>
+            <span
+              className={`font-mono ${host ? "cursor-default decoration-dotted underline-offset-2 hover:underline" : ""}`}
+              title={host ? "Highlight requests to this domain" : undefined}
+              {...(host ? brush({ host }) : {})}
+            >
+              {host || "unavailable"}
+            </span>
             {entry.thirdParty && <span className="inline-flex items-center gap-0.5"><ArrowUpRight size={12} aria-hidden />third party</span>}
           </p>
           <p className={`text-xs ${isProblem(entry) ? "text-danger" : "text-muted"}`}>{isProblem(entry) ? explainStatus(entry) : GROUP_HELP[entry.group]}</p>
@@ -67,7 +77,13 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
       {entry.tracker && (
         <div className="text-xs text-ink">
           <div className="font-medium">
-            {entry.tracker}
+            <span
+              className="cursor-default decoration-dotted underline-offset-2 hover:underline"
+              title="Highlight requests from this company"
+              {...brush({ tracker: entry.tracker })}
+            >
+              {entry.tracker}
+            </span>
             {entry.trackerCategory && <span className="font-normal text-muted"> · {entry.trackerCategory}</span>}
           </div>
           {entry.trackerCloaked && (
