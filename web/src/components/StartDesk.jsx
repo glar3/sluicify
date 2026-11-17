@@ -1,5 +1,4 @@
 import { GradeTile } from "./GradeSticker.jsx";
-import { Logo } from "./Logo.jsx";
 import { UrlForm } from "./UrlForm.jsx";
 import { hostOf, timeAgo } from "../lib.js";
 
@@ -7,9 +6,9 @@ const EXAMPLES = ["cnn.com", "bbc.com", "wikipedia.org"];
 
 // What a scan records and what it doesn't. Facts from the About and Privacy pages.
 const TRUST = [
-  ["What we capture", "The address, type, size and status of every request the page makes. Cookie values, tokens and passwords are hidden."],
-  ["What we never do", "Click cookie banners, store signed-out scans, download media files or ask for logins."],
-  ["What we can't tell", "It is one visit from our server. Ads and trackers change by visit and country, and the grade is not a security audit."],
+  ["What we capture", "The address, type, size and status of every request. Cookie values, tokens and passwords are hidden."],
+  ["What we never do", "Click cookie banners, store signed-out scans, download media or ask for logins."],
+  ["What we can't tell", "One visit from our server. Ads and trackers change by visit and country, and the grade is not a security audit."],
 ];
 
 // Sample rows for the fragment panel. Decorative, and captioned as a sample.
@@ -34,45 +33,45 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
 .start-rise{animation:start-rise 250ms cubic-bezier(.2,0,0,1) both}
 @media (prefers-reduced-motion:reduce){.start-rise{animation-name:start-fade}}`}</style>
 
-      <div className="start-rise mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-16 lg:py-20">
+      <div className="start-rise mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-12 lg:py-24">
         <div>
-          <Logo className="mb-6 size-12" />
           <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink sm:text-[56px] sm:tracking-[-0.05em]">
             Give me a link.
-            <br />
-            <span className="text-faint">I&apos;ll find who&apos;s watching.</span>
+            <span className="block text-faint [text-wrap:balance]">I&apos;ll find who&apos;s watching.</span>
           </h1>
-          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-muted">
-            Sluicify opens the page in a real browser, records every request it makes and grades the tracking.
+          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted [text-wrap:balance]">
+            Sluicify opens the page in a real browser, records every request and grades the tracking.
           </p>
 
-          <div className="mt-8">
+          <div className="mt-6">
             <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Go look" />
           </div>
-          <p className="mt-3 flex flex-wrap items-center gap-x-1 font-mono text-xs text-faint">
+          <p className="mt-2 flex flex-wrap items-center font-mono text-xs text-faint">
             Try
-            {EXAMPLES.map((ex, i) => (
-              <span key={ex}>
-                <button type="button" onClick={() => onScan(ex)} className="rounded-sm px-1 py-1 text-muted underline underline-offset-2 hover:text-ink">
-                  {ex}
-                </button>
-                {i < EXAMPLES.length - 1 && ","}
-              </span>
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => onScan(ex)}
+                className="inline-flex min-h-11 items-center rounded-sm px-2 text-muted underline underline-offset-2 hover:text-ink"
+              >
+                {ex}
+              </button>
             ))}
           </p>
 
           {recent.length > 0 && (
-            <section className="mt-12" aria-labelledby="recent-scans">
+            <section className="mt-6" aria-labelledby="recent-scans">
               <div className="flex items-center justify-between border-b border-border pb-2">
                 <h2 id="recent-scans" className="font-mono text-xs uppercase tracking-wider text-faint">
                   Recent scans
                 </h2>
                 {onClearHistory ? (
-                  <button type="button" onClick={onClearHistory} className="text-xs text-muted hover:text-ink">
+                  <button type="button" onClick={onClearHistory} className="inline-flex min-h-11 items-center text-xs text-muted hover:text-ink">
                     Clear recent scans
                   </button>
                 ) : (
-                  <a href="/history" className="text-xs text-muted hover:text-ink">
+                  <a href="/history" className="inline-flex min-h-11 items-center text-xs text-muted hover:text-ink">
                     All saved scans
                   </a>
                 )}
@@ -111,12 +110,12 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
                   type="button"
                   onClick={() => onScan(h.url)}
                   title={`Scan ${h.url} into your account`}
-                  className="mx-1 font-mono text-ink underline underline-offset-2 hover:text-accent"
+                  className="mx-1 inline-flex min-h-11 items-center font-mono text-ink underline underline-offset-2 hover:text-accent"
                 >
                   {hostOf(h.url) || h.url}
                 </button>
               ))}
-              <button type="button" onClick={onForgetDevice} className="ml-2 hover:text-ink">
+              <button type="button" onClick={onForgetDevice} className="ml-2 inline-flex min-h-11 items-center hover:text-ink">
                 Forget these
               </button>
             </p>
@@ -142,18 +141,18 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
                 ))}
               </ul>
             </div>
-            <figcaption className="mt-3 text-xs text-faint">Sample report, not a real scan.</figcaption>
+            <figcaption className="mt-2 text-xs text-faint">Sample report, not a real scan.</figcaption>
           </figure>
         </div>
       </div>
 
-      <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6" aria-labelledby="trust">
+      <section className="mx-auto max-w-6xl px-4 pb-12 sm:px-6 lg:pb-24" aria-labelledby="trust">
         <h2 id="trust" className="border-b border-border pb-2 font-mono text-xs uppercase tracking-wider text-faint">
           What a scan does
         </h2>
         <dl>
           {TRUST.map(([label, text]) => (
-            <div key={label} className="grid gap-1 border-b border-border py-4 md:grid-cols-[220px_minmax(0,1fr)] md:gap-8">
+            <div key={label} className="grid gap-1 border-b border-border py-4 md:grid-cols-[220px_minmax(0,1fr)] md:gap-6">
               <dt className="font-display text-base font-medium text-ink">{label}</dt>
               <dd className="max-w-2xl text-[15px] leading-relaxed text-muted">{text}</dd>
             </div>
@@ -164,15 +163,7 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, history, on
           <a href="/acceptable-use" className={link}>
             acceptable use
           </a>{" "}
-          terms. See also{" "}
-          <a href="/privacy" className={link}>
-            privacy
-          </a>{" "}
-          and{" "}
-          <a href="/about" className={link}>
-            about
-          </a>
-          .
+          terms.
         </p>
       </section>
     </div>

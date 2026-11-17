@@ -14,7 +14,7 @@ export const UrlForm = forwardRef(function UrlForm({ value, onChange, onSubmit, 
       className={`flex items-center w-full border border-strong bg-surface rounded-lg transition-[border-color,box-shadow] duration-[175ms] ease-sluice
         focus-within:border-accent focus-within:shadow-[0_2px_8px_-2px_rgb(var(--c-accent)/0.35)]
         focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus
-        ${big ? "h-14 pl-4 pr-2 gap-3" : "h-10 pl-3.5 pr-1 gap-2"}`}
+        ${big ? "h-14 pl-4 pr-1.5 gap-3" : "h-10 pl-3.5 pr-1 gap-2"}`}
     >
       <label className="flex-1 min-w-0">
         <span className="sr-only">Website address</span>
@@ -35,7 +35,7 @@ export const UrlForm = forwardRef(function UrlForm({ value, onChange, onSubmit, 
       <button
         type="submit"
         disabled={loading || !value.trim()}
-        className={`btn-primary shrink-0 ${big ? "h-10 px-5" : "h-8 px-3.5 text-[13px]"}`}
+        className={`btn-primary shrink-0 ${big ? "h-11 px-5" : "h-8 px-3.5 text-[13px]"}`}
       >
         {loading && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" />}
         {loading ? "Looking" : label}
