@@ -59,8 +59,8 @@ function About({ contactEmail }) {
       <h2>How a scan works</h2>
       <ul>
         <li>
-          Every request is sorted (media, images, API, trackers and so on) and explained in plain English. Cookies,
-          login tokens and passwords are hidden.
+          Every request is sorted (media, images, API, trackers and so on) and explained in plain English. Cookie values,
+          login headers and common token parameters are hidden.
         </li>
         <li>
           The grade starts at 100 and loses points for trackers, other sites, third-party cookies and page weight.
@@ -117,6 +117,7 @@ function Privacy({ contactEmail }) {
   return (
     <>
       <p>Sluicify has no ads and no analytics, and it doesn&apos;t sell or share personal data.</p>
+      <p className="text-sm">Last updated 17 November 2026.</p>
 
       <h2>Without an account</h2>
       <ul>
@@ -144,10 +145,10 @@ function Privacy({ contactEmail }) {
         </li>
         <li>
           <strong>Cookies:</strong> one session cookie keeps you signed in, and one short-lived cookie protects the
-          sign-in step. There are no others. A session ends after 7 days unused, 30 days at most, or when you sign out.
+          sign-in step. We set no others. A session ends after 7 days unused, 30 days at most, or when you sign out.
         </li>
         <li>
-          <strong>Saved scans</strong> hold the page address (secret-looking parts of the query string hidden), the
+          <strong>Saved scans</strong> hold the page address (the #fragment is dropped and the values of query parameters named like token, key, code or password are hidden; the rest is kept as typed), the
           report, the screenshot, the requests with a few harmless headers, and cookie names and settings from the
           scanned site, never their values. They don&apos;t hold the unedited address (only a fingerprint of it), page
           contents or anyone&apos;s passwords. They&apos;re deleted after 30 days unless you choose 1 to 90, and you can
@@ -155,12 +156,12 @@ function Privacy({ contactEmail }) {
         </li>
         <li>
           <strong>Your name and choices:</strong> a display name if you set one, your settings, and the optional
-          welcome answers about how you found Sluicify and what you use it for. Settings has a JSON download of
-          everything we hold.
+          welcome answers about how you found Sluicify and what you use it for. Settings has a JSON download of your
+          profile, sign-ins, settings, saved scans and links (screenshots left out).
         </li>
         <li>
           <strong>Share links</strong> exist only if you make one. A link shows a read-only copy: the address without
-          its query string, the grade, counts, the requests with three harmless headers, cookie counts and the domains
+          its query string, the names (never the values) of its query parameters, the grade, counts, the requests with three harmless headers, cookie counts and the domains
           of other sites&apos; cookies, and the screenshot unless you leave it out. Your display name appears only if
           you choose it for that link. <strong>Anyone with the link can see it</strong> until it expires (7 days by
           default, 30 at most) or you revoke it. Revoking works at once, but copies people already made stay with them.
@@ -193,6 +194,10 @@ function Privacy({ contactEmail }) {
           <strong>Links you open</strong> from a report go straight to that site, without telling it where you came
           from.
         </li>
+        <li>
+          <strong>Cloudflare:</strong> traffic to Sluicify passes through Cloudflare, which carries your requests to our server
+          and can see them, including the addresses you scan.
+        </li>
         <li>Google or GitHub learn that you signed in to Sluicify. Fonts, scripts and icons come from our own server.</li>
       </ul>
 
@@ -202,17 +207,19 @@ function Privacy({ contactEmail }) {
           <strong>Logs</strong> keep one line per event. For scans: the site&apos;s host name (never the full address),
           the time it took, the number of requests and your IP address, plus the error if it failed. For sign-in events:
           the provider, our internal account ID and your IP address. Never passwords, tokens, cookies or share links.
-          Logs are capped at about 30 MB and the oldest lines go first.
+          Logs are capped at about 30 MB and the oldest lines go first. On a quiet site a line can stay for months.
         </li>
         <li>
           <strong>Backups:</strong> a copy of the database is made daily and kept for 7 days on the same server.
-          Something you delete can stay in a backup for up to 8 days.
+          Something you delete can stay in a backup for up to 8 days. With the recoverable account deletion the data is kept 7 days first, so it can take about 15 days to leave the backups.
         </li>
         <li>
           <strong>Rate limits</strong> count requests per IP address and per account, in memory. They reset when the
           server restarts.
         </li>
       </ul>
+
+      <p>You can download, change or delete your account data in Settings. For anything else, use the contact below.</p>
 
       <Contact email={contactEmail}>
         Questions about your data, to ask what we hold, or to have log lines about you removed:
@@ -254,7 +261,7 @@ function AcceptableUse() {
       <h2>Streams</h2>
       <p>
         Finding a stream means showing its address and letting you preview it. It doesn&apos;t mean ripping the video.
-        Sluicify never stores, downloads or re-streams media files; previews load straight from the original site.
+        Sluicify never keeps or re-streams media files; previews load straight from the original site.
       </p>
 
       <h2>Logins and cookies</h2>
