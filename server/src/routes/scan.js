@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { ipKey } from "../rateKey.js";
 import { validateUrl } from "../middleware/validateUrl.js";
 import { browserScan } from "../scanner/browserScan.js";
 import { groupEntries } from "../analysis/categorize.js";
@@ -61,7 +62,7 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
   const inflight = new Map(); // one scan per account and page at a time; repeats wait for it
   const limited = { error: "Daily scan limit reached, try again tomorrow" };
   const limits = [
-    rateLimit({ windowMs: DAY, limit: config.dailyScanLimit, skip: (req) => Boolean(req.user), message: limited }),
+    rateLimit({ windowMs: DAY, limit: config.dailyScanLimit, keyGenerator: (req) => ipKey(req.ip), skip: (req) => Boolean(req.user), message: limited }),
     rateLimit({
       windowMs: DAY,
       limit: config.dailyUserScanLimit,
@@ -69,7 +70,14 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
       skip: (req) => !req.user,
       message: limited,
     }),
-    rateLimit({ windowMs: DAY, limit: config.dailyUserScanLimit * 2, skip: (req) => !req.user, message: limited }),
+    rateLimit({ windowMs: DAY, limit: config.dailyUserScanLimit * 2, keyGenerator: (req) => ipKey(req.ip), skip: (req) => !req.user, message: limited }),
+    // Everyone together, so many addresses can't add up to unlimited scans.
+    rateLimit({
+      windowMs: DAY,
+      limit: config.globalDailyScanLimit,
+      keyGenerator: () => "everyone",
+      message: { error: "Sluicify has reached its daily scan limit. Try again tomorrow." },
+    }),
   ];
   const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
 
@@ -93,8 +101,12 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
       const started = Date.now();
       const host = req.targetUrl.hostname;
       const key = cacheKey(req.targetUrl.href);
+      // A signed-out visitor who closes the page frees their place in the queue. Signed-in
+      // repeats share one scan, so they don't cancel it.
+      const gone = new AbortController();
+      if (!req.user) res.on("close", () => !res.writableEnded && gone.abort());
       const run = async () => {
-        const result = buildResult(req.targetUrl, await scanner(req.targetUrl));
+        const result = buildResult(req.targetUrl, await scanner(req.targetUrl, { signal: gone.signal }));
         if (!req.user) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false };
         const row = saveScan(db, req.user.id, { key, result }, now(), config);
         if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused };
@@ -113,6 +125,7 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
         log("scan", { host, ms: Date.now() - started, requests: body.total, ip: req.ip });
         res.json(body);
       } catch (err) {
+        if (gone.signal.aborted) return; // nobody is listening
         // Error text can quote the page address; keep it out of the logs.
         const error = String(err.message).replace(/\b[a-z][a-z\d+.-]*:\/\/\S+/gi, "[url]").slice(0, 300);
         log("scan_failed", { host, ms: Date.now() - started, error, ip: req.ip });

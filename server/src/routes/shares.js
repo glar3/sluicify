@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { ipKey } from "../rateKey.js";
 import { requireUser } from "../auth/session.js";
 import { publicSnapshot } from "../analysis/publicSnapshot.js";
 import { getScan, readSettings, SETTINGS, screenshotDataUrl } from "../store/scans.js";
@@ -104,7 +105,7 @@ export function shareRoutes({ db, publicUrl, now }) {
   // The public read. Never scans, never changes anything.
   router.post(
     "/shared",
-    rateLimit({ windowMs: 60 * 1000, limit: 60, message: { status: "busy", error: "Too many requests" } }),
+    rateLimit({ windowMs: 60 * 1000, limit: 60, keyGenerator: (req) => ipKey(req.ip), message: { status: "busy", error: "Too many requests" } }),
     (req, res) => {
       res.set("X-Robots-Tag", "noindex, nofollow");
       const id = req.body?.id;

@@ -51,6 +51,9 @@ export const config = {
   maxQueueLength: Number(process.env.MAX_QUEUE_LENGTH ?? 20),
   dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10), // per IP, signed out
   dailyUserScanLimit: Number(process.env.DAILY_USER_SCAN_LIMIT ?? 30), // per account (and twice that per IP)
+  // Every scan from everyone in a day, a cap on cost and abuse however many addresses a visitor
+  // has. Rolling and in memory, so a restart resets it. Raise it as the server proves it can cope.
+  globalDailyScanLimit: Number(process.env.GLOBAL_DAILY_SCAN_LIMIT ?? 2000),
   maxEntriesPerScan: 10000,
   // "chrome" uses an installed Google Chrome; unset uses Playwright's bundled
   // Chromium (the only option on ARM Linux, e.g. Oracle Ampere).

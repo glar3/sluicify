@@ -3,11 +3,12 @@ import { config, userAgent } from "../config.js";
 import { egressProxyPort } from "./egressProxy.js";
 import { withScanSlot } from "./scanSlots.js";
 
-export function browserScan(targetUrl) {
-  return withScanSlot(() => runScan(targetUrl));
+// signal: aborts a scan whose visitor has left (it leaves the queue, or its browser is closed).
+export function browserScan(targetUrl, { signal } = {}) {
+  return withScanSlot(() => runScan(targetUrl, signal), config, signal);
 }
 
-async function runScan(targetUrl) {
+async function runScan(targetUrl, signal) {
   const port = await egressProxyPort();
   const browser = await chromium.launch({
     channel: config.browserChannel,
@@ -17,6 +18,7 @@ async function runScan(targetUrl) {
     proxy: { server: `http://127.0.0.1:${port}` },
     args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
   });
+  signal?.addEventListener("abort", () => browser.close().catch(() => {}), { once: true });
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
     config.scanTimeoutMs + 15000,
