@@ -248,6 +248,7 @@ function AcceptableUse() {
         <li>Scanning private, internal or non-public addresses. Sluicify blocks these automatically.</li>
         <li>Storing or sharing other people&apos;s logins, session cookies or authentication tokens.</li>
         <li>Anything that breaks the target site&apos;s terms of service or the law.</li>
+        <li>Attacking the service or putting other people at risk.</li>
       </ul>
 
       <h2>Streams</h2>
@@ -256,8 +257,40 @@ function AcceptableUse() {
         Sluicify never stores, downloads or re-streams media files; previews load straight from the original site.
       </p>
 
-      <h2>No stored logins</h2>
-      <p>Sluicify never asks for, accepts or stores passwords or cookies for any site.</p>
+      <h2>Logins and cookies</h2>
+      <p>
+        Sluicify never asks for, accepts or stores passwords for any site. Saved scans keep the names and settings of the
+        cookies a page set, never their values.
+      </p>
+
+      <h2>Accounts</h2>
+      <ul>
+        <li>
+          You need a Google or GitHub account to save or share scans. Keep at least one sign-in working: without it
+          there is no way to recover your account.
+        </li>
+        <li>We may suspend or delete accounts and share links that break these terms.</li>
+        <li>
+          Limits: 100 saved scans, 50 live share links, and daily scan limits. Scans are kept up to 90 days and share
+          links last up to 30.
+        </li>
+      </ul>
+
+      <h2>Sharing</h2>
+      <ul>
+        <li>You are responsible for what you share and who you send it to. Only share scans of pages you may show others.</li>
+        <li>
+          A share link is public to anyone who has it. Expiring or revoking it stops the link, but can&apos;t remove
+          copies people already made.
+        </li>
+        <li>Share pages ask search engines not to index them. That is a request, not access control.</li>
+      </ul>
+
+      <h2>Third-party content</h2>
+      <p>
+        A scan describes what other sites loaded. Their screenshots, names, logos and media belong to their owners.
+        Sluicify grants you no rights to them, and a scan is not permission to download, copy or republish their media.
+      </p>
 
       <p>By using Sluicify you agree to these terms.</p>
     </>
