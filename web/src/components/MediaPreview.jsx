@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
-import { hostOf, previewKind, safeHref } from "../lib.js";
+import { hostOf, isSampleHost, previewKind, safeHref } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
 import { Button } from "glisse";
 
@@ -20,6 +20,7 @@ export function MediaPreview({ entry }) {
   );
   const ready = useCallback(() => setState((s) => (s === "loading" ? "ready" : s)), []);
   if (!kind) return null;
+  if (isSampleHost(entry.url)) return <Fallback entry={entry}>Sample only: this made-up site has no real media to show.</Fallback>;
 
   if (kind === "dash") {
     return <Fallback entry={entry}>DASH streams (.mpd) can't play here yet. Copy the address into a player like VLC.</Fallback>;

@@ -130,10 +130,16 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
         ) : (
           <IconButton onClick={onRescan} icon={RotateCw} label="Rescan" />
         )}
-        {!sample && onShare && (
-          <Button data-tour="share-button" onClick={onShare} icon={<Share2 size={13} aria-hidden />}>
+        {sample ? (
+          <Button disabled data-tour="share-button" title="Sample only" icon={<Share2 size={13} aria-hidden />}>
             Share
           </Button>
+        ) : (
+          onShare && (
+            <Button data-tour="share-button" onClick={onShare} icon={<Share2 size={13} aria-hidden />}>
+              Share
+            </Button>
+          )
         )}
         <div className="hidden sm:flex items-center gap-1.5">{icons}</div>
       </div>

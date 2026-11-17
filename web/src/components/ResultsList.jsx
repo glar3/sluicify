@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, ArrowUpRight, AudioLines, Ban, Check, ChevronDown, ChevronRight, CircleSlash, Film, Play, Radio } from "lucide-react";
-import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, plural, previewKind, rowsFor } from "../lib.js";
+import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, isSampleHost, nameOf, plural, previewKind, rowsFor } from "../lib.js";
 import { explainStatus } from "../glossary.js";
 
 // Status as words, a glyph and a semantic colour (never colour alone).
@@ -226,7 +226,7 @@ function Tile({ entry, active, onSelect }) {
         ${active ? "border-accent bg-accent-soft" : "border-border hover:bg-wash/5"}`}
     >
       <div className="checker aspect-square flex items-center justify-center overflow-hidden">
-        {kind === "image" && !broken ? (
+        {kind === "image" && !broken && !isSampleHost(entry.url) ? (
           <img
             src={entry.url}
             alt=""
@@ -236,7 +236,7 @@ function Tile({ entry, active, onSelect }) {
             className="max-w-full max-h-full object-contain"
           />
         ) : kind === "image" ? (
-          <span className="font-mono text-xs text-faint">did not load</span>
+          <span className="font-mono text-xs text-faint">{isSampleHost(entry.url) ? "sample image" : "did not load"}</span>
         ) : (
           <div className="flex flex-col items-center gap-1 text-muted">
             <Icon size={26} aria-hidden />

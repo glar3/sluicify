@@ -54,6 +54,9 @@ export function scanDelta(before, after) {
   return `Since the last scan: ${parts.length ? parts.join(", ") : "no change"}.`;
 }
 
+// The sample report's made-up hosts end in .test, which never resolves: don't try to load them.
+export const isSampleHost = (url) => hostOf(url).endsWith(".test");
+
 export function hostOf(url) {
   try {
     return new URL(url).hostname;
