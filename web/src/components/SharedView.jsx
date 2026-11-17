@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Loader2, MousePointerClick } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { api } from "../api.js";
 import { useStickyBar } from "../hooks/useStickyBar.js";
-import { Window } from "./Window.jsx";
+import { MiniFace, Window } from "./Window.jsx";
 import { Verdict } from "./Verdict.jsx";
 import { Toolbar, TABS } from "./Toolbar.jsx";
 import { Gallery, RequestList } from "./ResultsList.jsx";
@@ -11,10 +11,10 @@ import { DEFAULT_FILTERS, filterEntries, formatDate, hostOf, plural, previewKind
 
 const STATES = {
   invalid: ["This link isn't complete", "Check you copied the whole address, including the part after #."],
-  missing: ["This link doesn't exist", "It may have been deleted, or the scan it showed was removed."],
-  revoked: ["This link was turned off", "Whoever shared it revoked it."],
-  expired: ["This link has expired", "Shared scans only last a limited time."],
-  unavailable: ["Couldn't load this right now", "Try again in a moment."],
+  missing: ["This link doesn't exist"],
+  revoked: ["This link was turned off"],
+  expired: ["This link has expired"],
+  unavailable: ["Couldn't load this right now, try again in a moment"],
 };
 
 const shareId = () => window.location.hash.slice(1);
@@ -56,13 +56,20 @@ export function SharedView() {
     const [title, line] = STATES[state.status];
     return (
       <div className="flex-1 grid place-items-center p-6">
-        <Window title="Shared report" className="w-full max-w-md" bodyClassName="p-6 text-center">
-          <h1 className="font-display text-xl font-semibold tracking-tight text-ink">{title}</h1>
-          <p className="mt-2 text-sm text-muted">{line}</p>
-          <a href="/" className="btn-primary mt-5">
-            Scan your own
-          </a>
-        </Window>
+        <section className="win flex w-full max-w-md flex-col items-center gap-4 p-6 text-center">
+          <MiniFace className="size-6 text-accent" />
+          <h1 className="text-[15px] font-medium text-ink">{title}</h1>
+          {line && <p className="text-sm text-muted">{line}</p>}
+          {state.status === "unavailable" ? (
+            <button type="button" onClick={() => window.location.reload()} className="btn-primary h-11">
+              Try again
+            </button>
+          ) : (
+            <a href="/" className="btn-primary h-11">
+              Scan your own
+            </a>
+          )}
+        </section>
       </div>
     );
   }
@@ -125,7 +132,7 @@ function SharedScan({ share }) {
       <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-border bg-desk/95 backdrop-blur">
         <div className="min-w-0 pb-2.5">
           <div className="flex items-baseline gap-2 min-w-0">
-            <span className="shrink-0 font-mono text-xs font-medium text-accent">Shared report</span>
+            <span className="shrink-0 font-mono text-xs font-medium text-muted">Shared report</span>
             <span className="font-display text-base font-semibold tracking-tight text-ink truncate">{host}</span>
           </div>
           <div className="font-mono text-xs text-muted" title={`Scanned ${formatDate(share.capturedAt)}; link ends ${formatDate(share.expiresAt)}`}>
@@ -143,7 +150,7 @@ function SharedScan({ share }) {
                 setActiveId(null);
               }}
               aria-current={tab === key ? "page" : undefined}
-              className={`shrink-0 px-3.5 py-2.5 font-display text-sm font-semibold border-b-2 transition-colors duration-150
+              className={`shrink-0 h-11 px-3.5 font-display text-sm font-semibold border-b-2 transition-colors duration-150 sm:h-auto sm:py-2.5
                 ${tab === key ? "text-ink border-accent" : "text-muted border-transparent hover:text-ink"}`}
             >
               {label}
@@ -151,7 +158,7 @@ function SharedScan({ share }) {
             </button>
           ))}
         </nav>
-        <a href="/" className="btn-primary ml-auto mb-2 !h-9">
+        <a href="/" className="btn-primary ml-auto mb-2 !h-11 sm:!h-9">
           Scan your own
         </a>
       </div>
@@ -167,21 +174,29 @@ function SharedScan({ share }) {
       )}
 
       {tab === "cookies" && (
-        <div className="flex-1 px-4 sm:px-8 py-8">
-          <Window title={`Cookies: ${share.cookies.total}`} right={`${share.cookies.thirdParty} from other sites`} className="max-w-3xl mx-auto" bodyClassName="p-5 space-y-4 text-sm">
-            <p className="text-ink">
-              {plural(share.cookies.total, "cookie")}, {share.cookies.thirdParty} from other companies.
-            </p>
-            {share.cookies.domains.length > 0 && (
-              <ul className="border-t border-border">
-                {share.cookies.domains.map((d) => (
-                  <li key={d} className="border-b border-border py-2 font-mono text-xs text-ink">
-                    {d}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Window>
+        <div className="flex-1 px-4 py-6 sm:px-8 sm:py-12">
+          {share.cookies.thirdParty > 0 ? (
+            <Window title={`${share.cookies.thirdParty} of ${share.cookies.total} from other sites`} className="mx-auto max-w-3xl">
+              {share.cookies.domains.length > 0 ? (
+                <ul className="divide-y divide-border/60">
+                  {share.cookies.domains.map((d) => (
+                    <li key={d} className="flex min-h-11 items-center px-4 font-mono text-[13px] text-ink">
+                      {d}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-4 py-3 text-sm text-muted">The domains were not shared.</p>
+              )}
+            </Window>
+          ) : (
+            <div className="win mx-auto flex max-w-md flex-col items-center gap-4 p-6 text-center">
+              <MiniFace className="size-6 text-accent" />
+              <p className="text-[15px] text-ink">
+                {share.cookies.total ? `All ${plural(share.cookies.total, "cookie")} came from this site.` : "This page set no cookies."}
+              </p>
+            </div>
+          )}
         </div>
       )}
 
@@ -191,23 +206,19 @@ function SharedScan({ share }) {
           <div className="flex-1 flex lg:items-start">
             <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
               {tab === "media" && !previews ? (
-                <div className="p-6">
-                  <Window title={`Media: ${media.length}`} className="max-w-xl" bodyClassName="p-5 space-y-3 text-sm text-ink">
+                <div className="p-4 sm:p-6">
+                  <div className="win flex max-w-xl flex-col items-start gap-4 p-6 text-sm text-ink">
                     <p>
                       Loads from {mediaHosts.slice(0, 2).join(", ") || "the original sites"}
                       {mediaHosts.length > 2 ? ` and ${mediaHosts.length - 2} more` : ""}, which can see your IP.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => setPreviews(true)}
-                      className="btn-secondary"
-                    >
-                      <Eye size={14} aria-hidden /> Load previews
+                    <button type="button" onClick={() => setPreviews(true)} className="btn-secondary h-11">
+                      Load previews
                     </button>
-                  </Window>
+                  </div>
                 </div>
               ) : listed.length === 0 ? (
-                <div className="p-10 text-center text-sm text-muted">{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
+                <div className="p-12 text-center text-sm text-muted">{tab === "media" ? "Nothing to preview." : "Nothing matches."}</div>
               ) : tab === "media" || filters.view === "grid" ? (
                 previews ? (
                   <Gallery entries={listed} activeId={activeId} onSelect={setActiveId} />
@@ -220,16 +231,13 @@ function SharedScan({ share }) {
             </section>
             <aside
               aria-label="Request details"
-              className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-5
+              className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-4 sm:p-6
                 lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface`}
             >
               {active ? (
                 <RequestDetail entry={active} onClose={() => setActiveId(null)} shared previews={previews} onPreviews={() => setPreviews(true)} />
               ) : (
-                <div className="h-full flex flex-col items-center justify-center gap-2 text-muted text-sm">
-                  <MousePointerClick size={18} aria-hidden />
-                  Pick a request to look closer
-                </div>
+                <div className="h-full flex items-center justify-center text-muted text-sm">Pick one to look closer</div>
               )}
             </aside>
           </div>
