@@ -25,6 +25,7 @@ function apply() {
 }
 
 mq.addEventListener("change", () => pref === "system" && apply());
+apply(); // also at load, in case the head script did not run
 
 export function setTheme(next) {
   pref = next;

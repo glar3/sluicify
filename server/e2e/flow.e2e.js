@@ -56,10 +56,17 @@ try {
   let page = await owner.newPage();
   const scanCalls = () => scanner.calls;
 
+  // The server's CSP only allows our own scripts: an inline script (like the old theme
+  // snippet) is blocked in production but works under Vite, so watch for violations.
+  const cspErrors = [];
+  page.on("console", (m) => /content security policy/i.test(m.text()) && cspErrors.push(m.text()));
+
   step("sign in with Google (fake provider)");
   fake.who.sub = "e2e-user";
   fake.who.email = "e2e@example.com";
   await page.goto(app.base);
+  assert.deepEqual(cspErrors, [], "no Content Security Policy violations on first load");
+  assert.ok(await page.evaluate(() => document.documentElement.dataset.theme), "the theme is set at load");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Continue with Google" }).click();
   await page.waitForURL(`${app.base}/?signin=ok`);
