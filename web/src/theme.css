@@ -46,3 +46,31 @@
   --c-wash: 16 23 25;
   color-scheme: light;
 }
+
+/* Glisse (Liquid Glass). It overrides DESIGN.md wherever they differ; its colours
+   follow our tokens so both themes stay in step. Glisse's own light and dark
+   blocks have zero specificity, so these win without !important. */
+:root {
+  --lg-foreground: rgb(var(--c-ink));
+  --lg-muted: rgb(var(--c-muted));
+  --lg-fill: rgb(var(--c-accent));
+  --lg-on: rgb(var(--c-accent));
+  --lg-destructive: rgb(var(--c-danger));
+  --lg-ring: rgb(var(--c-focus));
+  --lg-glass: rgb(var(--c-surface) / 0.6);
+  --lg-glass-active: rgb(var(--c-raised) / 0.85);
+  --lg-surface: rgb(var(--c-raised) / 0.9);
+  --lg-separator: rgb(var(--c-border));
+  --lg-track: rgb(var(--c-strong) / 0.4);
+  --lg-segment-track: rgb(var(--c-raised));
+  --lg-segment-thumb: rgb(var(--c-accent-soft));
+  --lg-segment-label: rgb(var(--c-ink));
+  --lg-glass-bend: 0.3;
+  --lg-glass-dispersion: 0.2;
+  --lg-blur: 4px;
+  --lg-rim-shine: 0.2;
+}
+/* Glisse's filled button hard-codes white text; our accent is pale in dark mode. */
+:root .lg-button[data-variant="filled"]:not([data-destructive]) {
+  color: rgb(var(--c-accent-fg));
+}
