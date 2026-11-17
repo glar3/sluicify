@@ -115,7 +115,7 @@ const TONE = {
 export function GradeTile({ grade, className = "", size = "size-10 text-xl font-bold" }) {
   return (
     <span className={`inline-grid shrink-0 place-items-center rounded-md border-l-2 bg-raised font-mono ${size} ${TONE[grade] ?? "border-strong text-muted"} ${className}`}>
-      <span className="sr-only">Grade {grade}</span>
+      <span className="sr-only">{grade ? `Grade ${grade}` : "Not graded"}</span>
       <span aria-hidden>{grade || "?"}</span>
     </span>
   );

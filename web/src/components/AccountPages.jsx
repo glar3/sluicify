@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, Copy, Loader2, Trash2 } from "lucide-react";
 import { api } from "../api.js";
-import { Window } from "./Window.jsx";
+import { Window, MiniFace } from "./Window.jsx";
+import { GradeTile } from "./GradeSticker.jsx";
 import { SignInDialog } from "./AccountMenu.jsx";
 import { dropLocal, formatDate, hostOf, partitionOf, plural, timeAgo, timeLeft } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
@@ -11,15 +12,15 @@ export const ACCOUNT_PAGES = {
   "/shares": { title: "Share links", Body: SharesPage },
 };
 
-const button = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
-const danger = "inline-flex h-8 items-center justify-center gap-1.5 rounded-md border border-danger/50 bg-surface px-3 text-xs font-medium text-danger transition-colors duration-150 hover:bg-danger/10 disabled:pointer-events-none disabled:opacity-45";
+const button = "inline-flex h-11 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
+const danger = "inline-flex h-11 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-danger/50 bg-surface px-3 text-xs font-medium text-danger transition-colors duration-150 hover:bg-danger/10 disabled:pointer-events-none disabled:opacity-45";
 
 export function AccountShell({ path, me }) {
   const { title, Body } = ACCOUNT_PAGES[path];
   const [signIn, setSignIn] = useState(false);
   return (
-    <div className="flex-1 px-4 sm:px-8 py-8 sm:py-10 max-w-4xl w-full mx-auto">
-      <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink">{title}</h1>
+    <div className="flex-1 px-4 sm:px-8 py-6 sm:py-12 max-w-[960px] w-full mx-auto">
+      <h1 className="font-display text-xl sm:text-[28px] font-semibold tracking-tight text-ink">{title}</h1>
       {me === undefined ? (
         <Spinner />
       ) : !me.user ? (
@@ -61,15 +62,32 @@ function useList(load) {
   return [state, reload];
 }
 
-function ListState({ state, empty, children }) {
+// One small Curious, one sentence, one action.
+function Notice({ children, action }) {
+  return (
+    <div className="win mx-auto flex max-w-md flex-col items-center gap-4 p-6 text-center">
+      <MiniFace className="size-6 text-accent" />
+      <p className="text-[15px] text-ink">{children}</p>
+      {action}
+    </div>
+  );
+}
+
+function ListState({ state, reload, empty, emptyAction, children }) {
   if (state.status === "loading") return <Spinner />;
   if (state.status === "error")
     return (
-      <p role="alert" className="text-sm text-danger">
-        {state.error}
-      </p>
+      <Notice
+        action={
+          <button type="button" onClick={reload} className={button}>
+            Try again
+          </button>
+        }
+      >
+        <span role="alert">{state.error}</span>
+      </Notice>
     );
-  if (!state.items.length) return <p className="text-sm text-muted">{empty}</p>;
+  if (!state.items.length) return <Notice action={emptyAction}>{empty}</Notice>;
   return children;
 }
 
@@ -97,24 +115,35 @@ function HistoryPage({ me }) {
 
   return (
     <>
-      <ListState state={state} empty="Nothing saved yet.">
-        <ul className="space-y-3">
-          {state.items?.map((s) => {
-            const fresh = now < s.freshUntil;
-            return (
-              <li key={s.id}>
-                <Window title={hostOf(s.url) || s.url} right={s.grade ? `Grade ${s.grade}` : undefined} bodyClassName="p-4 flex flex-wrap items-center gap-x-6 gap-y-2">
-                  <div className="min-w-0 flex-1 text-sm">
-                    <div className="font-mono text-xs text-muted truncate" title={s.url}>
-                      {s.url}
+      <ListState
+        state={state}
+        reload={reload}
+        empty="Nothing saved yet."
+        emptyAction={
+          <a href="/" className={button}>
+            Scan a page
+          </a>
+        }
+      >
+        <div className="win">
+          <ul className="divide-y divide-border/60">
+            {state.items?.map((s) => {
+              const fresh = now < s.freshUntil;
+              return (
+                <li key={s.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+                  <GradeTile grade={s.grade} size="size-8 text-sm font-medium" />
+                  <div className="min-w-0 flex-1 basis-48">
+                    <div className="truncate font-mono text-[13px] font-medium text-ink" title={s.url}>
+                      {s.url.replace(/^https?:\/\//, "").replace(/\/$/, "")}
                     </div>
-                    <div className="mt-1 text-ink tabular-nums">
-                      {plural(s.trackers, "tracker")} · {plural(s.total, "request")}{s.shares ? ` · ${s.shares} live ${s.shares === 1 ? "link" : "links"}` : ""}
+                    <div className="font-mono text-xs text-muted tabular-nums">
+                      {plural(s.trackers, "tracker")} · {plural(s.total, "request")}
+                      {s.shares ? ` · ${s.shares} live ${s.shares === 1 ? "link" : "links"}` : ""}
                     </div>
-                    <div className="mt-1 font-mono text-xs text-faint">
-                      <span title={formatDate(s.capturedAt)}>Captured {timeAgo(new Date(s.capturedAt).toISOString())}</span> ·{" "}
-                      <span className={fresh ? "text-success" : "text-warning"}>{fresh ? "Fresh" : "Stale"}</span> ·{" "}
-                      <span title={formatDate(s.expiresAt)}>Deleted {timeLeft(s.expiresAt)}</span>
+                    <div className="text-xs text-faint">
+                      <span title={formatDate(s.capturedAt)}>{timeAgo(new Date(s.capturedAt).toISOString())}</span> ·{" "}
+                      <span className={fresh ? "text-success" : "text-warning"}>{fresh ? "fresh" : "stale"}</span> ·{" "}
+                      <span title={formatDate(s.expiresAt)}>deleted {timeLeft(s.expiresAt)}</span>
                     </div>
                   </div>
                   <div className="flex gap-2">
@@ -125,11 +154,11 @@ function HistoryPage({ me }) {
                       <Trash2 size={13} aria-hidden />
                     </button>
                   </div>
-                </Window>
-              </li>
-            );
-          })}
-        </ul>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
         <button type="button" onClick={clearAll} disabled={busy === "all"} className={`${danger} mt-6`}>
           Delete all saved scans
         </button>
@@ -152,7 +181,16 @@ function SharesPage() {
 
   return (
     <>
-      <ListState state={state} empty="No links yet.">
+      <ListState
+        state={state}
+        reload={reload}
+        empty="No links yet."
+        emptyAction={
+          <a href="/history" className={button}>
+            My scans
+          </a>
+        }
+      >
         <ul className="space-y-3">
           {state.items?.map((s) => {
             const live = s.status === "active";
