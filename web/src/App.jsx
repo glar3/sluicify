@@ -94,7 +94,7 @@ function Shell({ me, busy = false, form, shared = false, children }) {
         <ThemeToggle />
         {!shared && <AccountMenu me={me} />}
       </header>
-      <main className="flex-1 flex flex-col overflow-x-clip">{children()}</main>
+      <main className="relative flex-1 flex flex-col overflow-x-clip">{children()}</main>
     </div>
   );
 }
