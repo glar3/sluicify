@@ -41,9 +41,10 @@ export function Spinner() {
 }
 
 // `id` is the control's id; the help text gets `${id}-help` for aria-describedby.
-export function Row({ id, label, help, children }) {
+// `stack` puts the controls under the label, for rows with too many to sit beside it.
+export function Row({ id, label, help, stack, children }) {
   return (
-    <div className={rowClass}>
+    <div className={stack ? "grid gap-3" : rowClass}>
       <div className="min-w-0">
         <label htmlFor={id} className="text-sm font-medium text-ink">
           {label}

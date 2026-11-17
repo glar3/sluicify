@@ -32,11 +32,6 @@ export function ProfileTab({ me, save }) {
     if (!err && value === null) setName("");
   }
 
-  const stats = [
-    ["Member since", formatDate(u.createdAt)],
-    ["Sign-ins", u.identities.length],
-    ["Signed in on", plural(u.sessions, "browser")],
-  ];
   return (
     <>
       <form
@@ -45,7 +40,7 @@ export function ProfileTab({ me, save }) {
           submit(name.trim() || null);
         }}
       >
-        <Row id={id} label="Display name" help="Only you see it, unless you choose to show it on a shared report.">
+        <Row id={id} label="Display name" help="Shown on a shared report only if you choose." stack>
           <input
             id={id}
             value={name}
@@ -72,14 +67,9 @@ export function ProfileTab({ me, save }) {
           )}
         </Row>
       </form>
-      <dl className="mt-6 grid gap-3 sm:grid-cols-3">
-        {stats.map(([k, v]) => (
-          <div key={k} className="rounded-lg border border-border bg-raised p-3">
-            <dt className="font-mono text-xs text-faint">{k}</dt>
-            <dd className="mt-1 text-ink tabular-nums">{v}</dd>
-          </div>
-        ))}
-      </dl>
+      <p className="mt-6 text-sm text-muted">
+        Member since <span className="text-ink tabular-nums">{new Date(u.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}</span>
+      </p>
     </>
   );
 }
@@ -101,7 +91,7 @@ export function ExperienceTab({ me, save }) {
         ]}
         onChange={setTheme}
       />
-      <Row id={id} label="Tutorial" help="Replay the guided tour or the welcome questions.">
+      <Row id={id} label="Tutorial">
         <a id={id} href="/?tour=1" className={primary}>
           Replay the tour
         </a>
@@ -110,10 +100,9 @@ export function ExperienceTab({ me, save }) {
         </a>
       </Row>
       {/* Volume and speed live in the tour's speaking bar. */}
-      <Toggle label="Narrator voice" help="Reads each tour tip aloud. Volume and speed are in the tour." checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
+      <Toggle label="Narrator voice" help="Reads tour tips aloud." checked={prefs.narrator} onChange={(v) => change("narrator", v)} />
       <Choice
         label="Reduce motion"
-        help="Cuts animation down to short fades."
         value={prefs.reduceMotion}
         options={[
           ["system", "Follow device"],
@@ -124,7 +113,6 @@ export function ExperienceTab({ me, save }) {
       />
       <Choice
         label="Density"
-        help="Compact tightens text and spacing a little."
         value={prefs.density}
         options={[
           ["comfortable", "comfortable"],
@@ -134,14 +122,12 @@ export function ExperienceTab({ me, save }) {
       />
       <Choice
         label="After a scan, open"
-        help="The tab you land on when a scan finishes."
         value={prefs.defaultTab}
         options={["verdict", "requests", "media", "cookies"].map((t) => [t, t])}
         onChange={(v) => change("defaultTab", v)}
       />
       <Choice
         label="Requests view"
-        help="How the request list is laid out."
         value={prefs.requestsView}
         options={[
           ["list", "list"],
@@ -149,7 +135,7 @@ export function ExperienceTab({ me, save }) {
         ]}
         onChange={(v) => change("requestsView", v)}
       />
-      <Toggle label="Keyboard shortcuts" help="Single-key shortcuts in the results." checked={prefs.shortcuts} onChange={(v) => change("shortcuts", v)} />
+      <Toggle label="Keyboard shortcuts" checked={prefs.shortcuts} onChange={(v) => change("shortcuts", v)} />
     </>
   );
 }
@@ -216,7 +202,6 @@ export function SharingTab({ me, save }) {
       >
         <NumberRow
           label="New links last"
-          help="How long a share link works before it ends."
           value={hours}
           onChange={setHours}
           min={b.min}
@@ -230,7 +215,6 @@ export function SharingTab({ me, save }) {
       <div className="border-t border-border pt-4">
         <Toggle
           label="Include the screenshot"
-          help="Adds the page screenshot to new share links."
           checked={prefs.shareScreenshot}
           onChange={(v) => change("shareScreenshot", v)}
         />
@@ -352,19 +336,16 @@ export function DataTab({ me, save }) {
   }
   return (
     <>
-      <Row id={`${id}-dl`} label="Everything we hold, as JSON"
-        help="One file with your profile, sign-ins and saved scans.">
+      <Row id={`${id}-dl`} label="Export" help="Profile, sign-ins and saved scans, as one JSON file.">
         <a id={`${id}-dl`} href="/api/me/export" download className={primary}>
           Download my data
         </a>
       </Row>
-      <Row id={`${id}-list`} label="Saved scans" help="See, open or delete scans one by one.">
+      <Row id={`${id}-list`} label="Saved scans" help="Deleting them all also stops every share link.">
         <a id={`${id}-list`} href="/history" className={btn}>
           Open my scans
         </a>
-      </Row>
-      <Row id={`${id}-clear`} label="Clear all scans" help="Deletes every saved scan. Share links stop working right away.">
-        <button id={`${id}-clear`} type="button" onClick={clearAll} className={danger}>
+        <button type="button" onClick={clearAll} className={danger}>
           Delete all scans
         </button>
       </Row>

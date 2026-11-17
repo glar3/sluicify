@@ -66,8 +66,8 @@ export function SettingsPage({ me, tab, reload }) {
     <Window title="Settings" right={live} bodyClassName="lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
       <TabNav active={current.id} />
       <div className="min-w-0 p-4 sm:p-6">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">{current.title}</h1>
-        <div className="mt-6">
+        <h1 className="sr-only">{current.title}</h1>
+        <div>
           <Body me={me} save={save} reload={reload} />
         </div>
       </div>
@@ -107,7 +107,7 @@ function TabNav({ active }) {
                 ref={on ? current : undefined}
                 href={`/settings/${t.id}`}
                 aria-current={on ? "page" : undefined}
-                className={`flex h-10 items-center whitespace-nowrap px-2 text-sm transition-colors duration-150 border-b-2
+                className={`flex h-11 items-center whitespace-nowrap px-2 text-sm transition-colors duration-150 border-b-2
                   lg:h-9 lg:px-3 lg:border-b-0 lg:border-l-2
                   ${on ? "border-accent text-ink font-medium lg:bg-accent-soft" : "border-transparent text-muted hover:text-ink lg:hover:bg-wash/5"}`}
               >
@@ -132,7 +132,7 @@ function SignedOut({ available }) {
   const [open, setOpen] = useState(false);
   return (
     <Window title="Settings" bodyClassName="p-6 sm:p-8 space-y-4">
-      <h1 className="font-display text-2xl font-semibold tracking-tight text-ink">Settings</h1>
+      <h1 className="sr-only">Settings</h1>
       <p className="text-sm text-ink">Sign in to change how Sluicify works for you.</p>
       {available.length ? (
         <button type="button" onClick={() => setOpen(true)} className={primary}>
