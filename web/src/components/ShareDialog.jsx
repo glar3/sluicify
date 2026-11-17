@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { SegmentedControl, Switch } from "glisse";
 import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
 import { api } from "../api.js";
 import { formatDate, plural } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
-import { dialogClass, enter, overlayClass, field } from "./settings/ui.jsx";
+import { dialogClass, enter, overlayClass, field, slots } from "./settings/ui.jsx";
 
 const DURATIONS = [
   [1, "1 hour"],
@@ -110,37 +111,34 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
           ) : (
             <div className="p-5 space-y-5">
               <Dialog.Description className="sr-only">Choose how long the link lasts and check what it shows.</Dialog.Description>
-              <fieldset className="flex flex-wrap items-center gap-2">
-                <legend className="w-full mb-2 text-sm font-medium text-ink">Link lasts</legend>
-                {durations.map(([h, label]) => (
-                  <label key={h} className="cursor-pointer">
-                    <input type="radio" name="hours" value={h} checked={hours === h} onChange={() => setHours(h)} className="peer sr-only" />
-                    <span className="inline-flex h-9 px-3 items-center rounded-md border border-strong bg-surface text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-ink peer-checked:border-accent peer-checked:bg-accent-soft peer-checked:font-medium peer-checked:text-ink peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus">
-                      {label}
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-              <label className="flex items-center gap-2 text-sm text-ink">
-                <input type="checkbox" checked={screenshot} onChange={(e) => setScreenshot(e.target.checked)} className="size-4 accent-[rgb(var(--c-accent))]" />
-                Include the screenshot
-              </label>
-              <label className={`flex items-center gap-2 text-sm ${name ? "text-ink" : "text-muted"}`}>
-                <input
-                  type="checkbox"
-                  checked={showName}
-                  disabled={!name}
-                  onChange={(e) => setShowName(e.target.checked)}
-                  className="size-4 accent-[rgb(var(--c-accent))]"
+              <div className="space-y-2">
+                <div id="share-hours" className="text-sm font-medium text-ink">
+                  Link lasts
+                </div>
+                <SegmentedControl
+                  aria-labelledby="share-hours"
+                  items={durations.map(([h, label]) => ({ value: String(h), label }))}
+                  value={String(hours)}
+                  onValueChange={(v) => setHours(Number(v))}
+                  style={slots(durations.map(([, label]) => label))}
                 />
-                {name ? (
-                  <>Show my name ({name})</>
-                ) : (
-                  <>
-                    Show my name <a href="/settings/profile" className="text-accent underline underline-offset-2">(set one first)</a>
-                  </>
-                )}
-              </label>
+              </div>
+              <div className="flex items-center justify-between gap-3 text-sm text-ink">
+                <span id="share-shot">Include the screenshot</span>
+                <Switch aria-labelledby="share-shot" checked={screenshot} onCheckedChange={setScreenshot} />
+              </div>
+              <div className={`flex items-center justify-between gap-3 text-sm ${name ? "text-ink" : "text-muted"}`}>
+                <span id="share-name">
+                  {name ? (
+                    <>Show my name ({name})</>
+                  ) : (
+                    <>
+                      Show my name <a href="/settings/profile" className="text-accent underline underline-offset-2">(set one first)</a>
+                    </>
+                  )}
+                </span>
+                <Switch aria-labelledby="share-name" checked={showName} disabled={!name} onCheckedChange={setShowName} />
+              </div>
 
               {preview.state === "loading" && (
                 <div className="py-6 grid place-items-center text-muted">

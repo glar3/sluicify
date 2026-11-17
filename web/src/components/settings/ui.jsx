@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { Loader2 } from "lucide-react";
+import { SegmentedControl, Switch } from "glisse";
 
 // Shared pieces for the settings tabs and the dialogs: button styles, a setting
 // row (label + one-sentence help + control), and the form controls, all on the
@@ -29,6 +30,15 @@ export function enter(el) {
     easing: "cubic-bezier(.2,0,0,1)",
   });
 }
+
+// Glisse splits a segmented control into equal slots of --lg-tab-width: size them to the longest label.
+// On a phone the slots shrink so the control never outgrows the 100vw minus gutters.
+export const slots = (labels) => ({
+  "--lg-tab-width": `min(${Math.max(...labels.map((l) => String(l).length)) * 7.5 + 28}px, calc((100vw - 68px) / ${labels.length}))`,
+  width: "fit-content",
+  maxWidth: "100%",
+  minWidth: 0,
+});
 
 const rowClass = "grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-8 border-t border-border first:border-t-0 first:pt-0";
 
@@ -60,31 +70,18 @@ export function Row({ id, label, help, stack, children }) {
   );
 }
 
-// A native checkbox drawn as a switch; border-strong keeps 3:1 when off.
 export function Toggle({ label, help, checked, onChange, disabled }) {
   const id = useId();
   return (
     <Row id={id} label={label} help={help}>
-      <input
-        id={id}
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        aria-describedby={help ? `${id}-help` : undefined}
-        className="relative h-7 w-12 shrink-0 cursor-pointer appearance-none rounded-full border border-strong bg-raised transition-colors duration-150
-          before:absolute before:left-[3px] before:top-[3px] before:size-5 before:rounded-full before:bg-muted before:transition-transform before:duration-150
-          checked:border-accent checked:bg-accent checked:before:translate-x-[20px] checked:before:bg-accent-fg
-          motion-reduce:before:transition-none disabled:cursor-not-allowed disabled:opacity-50"
-      />
+      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-describedby={help ? `${id}-help` : undefined} />
     </Row>
   );
 }
 
 const sentence = (s) => (typeof s === "string" && s ? s[0].toUpperCase() + s.slice(1) : s);
 
-// A segmented choice: native radios (arrow keys work), drawn as one joined control.
+// A segmented choice: Glisse's segmented control (arrow keys work).
 export function Choice({ label, help, value, options, onChange }) {
   const id = useId();
   return (
@@ -99,25 +96,14 @@ export function Choice({ label, help, value, options, onChange }) {
           </p>
         )}
       </div>
-      <div
-        role="radiogroup"
+      <SegmentedControl
         aria-labelledby={`${id}-label`}
         aria-describedby={help ? `${id}-help` : undefined}
-        className="inline-flex max-w-full overflow-hidden rounded-md border border-strong"
-      >
-        {options.map(([v, text]) => (
-          <label key={String(v)} className="cursor-pointer border-l border-strong first:border-l-0">
-            <input type="radio" name={id} checked={value === v} onChange={() => onChange(v)} className="peer sr-only" />
-            <span
-              className="inline-flex h-9 items-center bg-surface px-3 text-sm text-muted transition-colors duration-150 hover:bg-raised hover:text-ink
-                peer-checked:bg-accent-soft peer-checked:font-medium peer-checked:text-ink
-                peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-2 peer-focus-visible:outline-focus"
-            >
-              {sentence(text)}
-            </span>
-          </label>
-        ))}
-      </div>
+        items={options.map(([v, text]) => ({ value: String(v), label: sentence(text) }))}
+        value={String(value)}
+        onValueChange={(v) => onChange(options.find(([o]) => String(o) === v)[0])}
+        style={slots(options.map(([, text]) => text))}
+      />
     </div>
   );
 }

@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Pause, Play, SlidersHorizontal, Volume2 } from "lucide-react";
+import { SegmentedControl, Switch } from "glisse";
 import { Window } from "../components/Window.jsx";
+import { slots } from "../components/settings/ui.jsx";
 import { estimateStarts, loadStarts, splitWords, wordAt } from "./wordTiming.js";
 
 // The tour's speaking bar: a small floating panel at the bottom centre with
@@ -140,18 +142,15 @@ function StreamingCaption({ narrator, clipId, text, motion }) {
   );
 }
 
-function Switch({ checked, onChange, children }) {
+function SwitchRow({ checked, onChange, children }) {
+  const id = useId();
   return (
-    <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} className={`${menuRow} text-ink`}>
-      <span className="flex-1">{children}</span>
-      <span aria-hidden="true" className={`relative h-5 w-9 rounded-md border ${checked ? "border-accent bg-accent-soft" : "border-strong bg-raised"}`}>
-        <span
-          className={`absolute top-0.5 size-3.5 rounded-sm transition-[left] duration-150 motion-reduce:transition-none ${
-            checked ? "left-[18px] bg-accent" : "left-0.5 bg-muted"
-          }`}
-        />
+    <div className={`${menuRow} justify-between`}>
+      <span id={id} className="flex-1 text-ink">
+        {children}
       </span>
-    </button>
+      <Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />
+    </div>
   );
 }
 
@@ -323,30 +322,24 @@ export function SpeakingBar({
       {menu === "sound" && sound && (
         <div ref={menuRef} id={soundId} className="absolute bottom-full right-0 mb-2 w-64 max-w-full">
           <Window title="Sound" className="float-layer" bodyClassName="p-1 text-sm">
-            <Switch checked={narrator.muted} onChange={(v) => narrator.setMuted(v)}>
+            <SwitchRow checked={narrator.muted} onChange={(v) => narrator.setMuted(v)}>
               Mute
-            </Switch>
-            <div role="group" aria-label="Speed" className="px-2 py-1.5 flex items-center gap-1">
-              <span className="flex-1 text-ink" aria-hidden="true">
+            </SwitchRow>
+            <div className="px-2 py-1.5 flex items-center gap-2">
+              <span id="tour-speed" className="flex-1 text-ink">
                 Speed
               </span>
-              {SPEEDS.map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={narrator.speed === v}
-                  onClick={() => narrator.setSpeed(v)}
-                  className={`h-11 sm:h-8 min-w-11 sm:min-w-10 px-2 rounded-md border font-mono text-xs tabular-nums ${
-                    narrator.speed === v ? "border-accent bg-accent-soft text-ink" : "border-strong text-muted hover:text-ink hover:bg-wash/5"
-                  } ${press} ${focusRing}`}
-                >
-                  {v}×
-                </button>
-              ))}
+              <SegmentedControl
+                aria-labelledby="tour-speed"
+                items={SPEEDS.map((v) => ({ value: String(v), label: `${v}×` }))}
+                value={String(narrator.speed)}
+                onValueChange={(v) => narrator.setSpeed(Number(v))}
+                style={slots(SPEEDS.map((v) => `${v}×`))}
+              />
             </div>
-            <Switch checked={autoAdvance} onChange={setAutoAdvance}>
+            <SwitchRow checked={autoAdvance} onChange={setAutoAdvance}>
               Auto-advance
-            </Switch>
+            </SwitchRow>
           </Window>
         </div>
       )}
