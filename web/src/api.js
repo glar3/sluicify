@@ -14,7 +14,7 @@ async function call(method, path, body) {
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
   if (!res.ok) {
-    const fallback = res.status >= 500 ? "Something went wrong on our side. Try again." : "That didn't work.";
+    const fallback = res.status >= 500 ? "Something went wrong on our side." : "That didn't work.";
     throw Object.assign(new Error(data?.error ?? fallback), { status: res.status, data });
   }
   return data;

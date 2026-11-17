@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { MousePointerClick, RotateCw } from "lucide-react";
-import { useScan } from "./hooks/useScan.js";
+import { MousePointerClick } from "lucide-react";
+import { errorAction, useScan } from "./hooks/useScan.js";
 import { useMe } from "./hooks/useMe.js";
 import { api } from "./api.js";
 import { UrlForm } from "./components/UrlForm.jsx";
@@ -11,7 +11,7 @@ import { Gallery, RequestList } from "./components/ResultsList.jsx";
 import { RequestDetail } from "./components/RequestDetail.jsx";
 import { Verdict } from "./components/Verdict.jsx";
 import { CookieList } from "./components/CookieList.jsx";
-import { Window } from "./components/Window.jsx";
+import { MiniFace, Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import { AccountMenu } from "./components/AccountMenu.jsx";
@@ -100,7 +100,7 @@ function Shell({ me, busy = false, form, shared = false, children }) {
 }
 
 function Scanner({ me, reload }) {
-  const { status, data, error, run, restore, fail } = useScan();
+  const { status, data, error, action, run, restore, fail } = useScan();
   const user = me?.user ?? null;
   const partition = partitionOf(user);
   const [input, setInput] = useState("");
@@ -190,7 +190,7 @@ function Scanner({ me, reload }) {
       } else {
         dropLocal(partition, scanId);
       }
-      fail(err.status === 401 ? "Sign in to open your saved scans." : err.message);
+      fail(err.status === 401 ? "Sign in to open your saved scans." : err.message, errorAction(err));
     }
   }
 
@@ -393,7 +393,7 @@ function Scanner({ me, reload }) {
     <Shell
       me={me}
       busy={status === "loading"}
-      form={!idle && !infoPath ? <UrlForm value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} /> : null}
+      form={!idle && !infoPath ? <UrlForm ref={urlRef} value={input} onChange={setInput} onSubmit={scan} loading={status === "loading"} /> : null}
     >
       {() => (
         <>
@@ -421,21 +421,22 @@ function Scanner({ me, reload }) {
 
         {!infoPath && status === "error" && (
           <div className="flex-1 grid place-items-center p-6">
-            <Window title={`curious → ${host || "?"}`} className="w-full max-w-md" bodyClassName="p-6 text-center">
-              <div className="font-display text-xl">That didn&apos;t work.</div>
-              <div role="alert" className="mt-2 text-sm text-muted">
+            <section className="win flex w-full max-w-md flex-col items-center gap-4 p-6 text-center">
+              <MiniFace className="size-6 text-accent" />
+              <p role="alert" className="text-[15px] text-ink">
                 {error}
-              </div>
-              {target && (
-                <button
-                  type="button"
-                  onClick={() => scan(target)}
-                  className="mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-lg border border-border text-sm text-ink hover:bg-wash/5"
-                >
-                  <RotateCw size={14} /> Try again
+              </p>
+              {action === "retry" && target && (
+                <button type="button" onClick={() => scan(target)} className="btn-secondary h-11">
+                  Try again
                 </button>
               )}
-            </Window>
+              {action === "edit" && (
+                <button type="button" onClick={() => urlRef.current?.select()} className="btn-secondary h-11">
+                  Change address
+                </button>
+              )}
+            </section>
           </div>
         )}
 
