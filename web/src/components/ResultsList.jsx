@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, ArrowUpRight, AudioLines, Ban, Check, ChevronDown, ChevronRight, CircleSlash, Film, ImageOff, Play, Radio } from "lucide-react";
+import { AlertTriangle, ArrowRight, ArrowUpRight, AudioLines, Ban, Check, ChevronDown, ChevronRight, CircleSlash, Film, Play, Radio } from "lucide-react";
 import { GROUP_BY_KEY, formatBytes, hostOf, isProblem, nameOf, plural, previewKind, rowsFor } from "../lib.js";
 import { explainStatus } from "../glossary.js";
 
@@ -113,7 +113,7 @@ const Row = memo(function Row({ entry, active, indent, onSelect }) {
           aria-current={active || undefined}
           className="block w-full min-w-0 text-left rounded-sm"
         >
-          <span className="block truncate font-mono text-[13px] font-medium text-ink">{nameOf(entry.url)}</span>
+          <span className="block truncate font-mono text-[13px] font-medium text-ink" title={nameOf(entry.url)}>{nameOf(entry.url)}</span>
           <span className="relative block truncate font-mono text-xs text-muted md:hidden">
             {host}
             {entry.thirdParty && <span className="sr-only"> (third party)</span>}
@@ -193,10 +193,10 @@ function GroupRow({ row, onToggle }) {
 export function Gallery({ entries, activeId, onSelect }) {
   const items = entries.filter((e) => previewKind(e));
   if (items.length === 0) {
-    return <div className="p-10 text-center text-sm text-faint">Nothing previewable in this view.</div>;
+    return <div className="p-12 text-center text-sm text-faint">Nothing previewable in this view.</div>;
   }
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-3 p-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(140px,1fr))] gap-4 p-4">
       {items.map((entry) => (
         <Tile key={entry.id} entry={entry} active={entry.id === activeId} onSelect={onSelect} />
       ))}
@@ -230,15 +230,15 @@ function Tile({ entry, active, onSelect }) {
             className="max-w-full max-h-full object-contain"
           />
         ) : kind === "image" ? (
-          <ImageOff size={22} className="text-faint" aria-label="Image did not load" />
+          <span className="font-mono text-xs text-faint">did not load</span>
         ) : (
           <div className="flex flex-col items-center gap-1 text-muted">
             <Icon size={26} aria-hidden />
-            <span className="font-mono text-[11px] uppercase">{kind}</span>
+            <span className="font-mono text-xs">{kind}</span>
           </div>
         )}
       </div>
-      <div className="px-2 py-1.5 font-mono text-xs font-medium text-ink truncate">{nameOf(entry.url)}</div>
+      <div className="px-2 py-2 font-mono text-xs font-medium text-ink truncate" title={nameOf(entry.url)}>{nameOf(entry.url)}</div>
     </button>
   );
 }

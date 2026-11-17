@@ -107,7 +107,7 @@ function HlsVideo({ url, onReady, onError, className }) {
 function Fallback({ entry, children }) {
   const { copied, copy } = useCopy();
   const href = safeHref(entry.url);
-  const btn = "inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5";
+  const btn = "inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5";
   return (
     <div role="status" className="rounded-md border border-border bg-raised px-4 py-4 space-y-3">
       <p className="text-xs text-muted">{children}</p>
