@@ -172,7 +172,7 @@ export function Welcome({ me, narrator, onDone, reload }) {
             >
               <form onSubmit={next} className="p-4 sm:p-6">
                 {/* One box: Curious says the line (the question), and the answer goes right in it. */}
-                <div className="rounded-lg border border-border bg-raised p-4 sm:p-5">
+                <div>
                   <div className="flex gap-3">
                     <Logo busy={hearing} className="size-9 shrink-0" />
                     <div className="min-w-0 flex-1">
@@ -182,7 +182,7 @@ export function Welcome({ me, narrator, onDone, reload }) {
                           type="button"
                           onClick={hear}
                           aria-pressed={hearing}
-                          className="mt-2 inline-flex items-center gap-1.5 h-8 px-2.5 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised transition-colors duration-150"
+                          className="mt-2 inline-flex items-center gap-1.5 h-11 sm:h-8 px-2.5 rounded-md border border-strong bg-surface text-xs font-medium text-ink hover:bg-raised transition-colors duration-150"
                         >
                           {hearing ? <Square className="size-3.5" aria-hidden="true" /> : <Volume2 className="size-3.5" aria-hidden="true" />}
                           {hearing ? "Stop" : "Hear this"}

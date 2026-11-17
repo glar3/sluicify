@@ -265,10 +265,6 @@ export function SpeakingBar({
           >
             {last ? "Done" : "Next"}
           </button>
-          <span className="ml-1 hidden sm:inline-flex items-center gap-1" aria-hidden="true">
-            <kbd className="key-cap">←</kbd>
-            <kbd className="key-cap">→</kbd>
-          </span>
           {sound && narrator.failed && mine && <span className="ml-1 hidden sm:inline text-xs text-muted">Captions only</span>}
           <button
             ref={chaptersBtn}
