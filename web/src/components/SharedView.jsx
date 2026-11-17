@@ -8,7 +8,8 @@ import { Toolbar, TABS } from "./Toolbar.jsx";
 import { Gallery, RequestList } from "./ResultsList.jsx";
 import { RequestDetail } from "./RequestDetail.jsx";
 import { DEFAULT_FILTERS, filterEntries, formatDate, hostOf, plural, previewKind, timeAgo, timeLeft } from "../lib.js";
-import { Button } from "glisse";
+import { Button, TabBar } from "glisse";
+import { slots } from "./settings/ui.jsx";
 
 const STATES = {
   invalid: ["This link isn't complete", "Check you copied the whole address, including the part after #."],
@@ -141,24 +142,26 @@ function SharedScan({ share }) {
             {share.sharedBy ? ` · shared by ${share.sharedBy} (name set by sender)` : ""}
           </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto -mb-px order-last w-full sm:order-none sm:w-auto" aria-label="Report views">
-          {TABS.map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => {
-                setTab(key);
-                setActiveId(null);
-              }}
-              aria-current={tab === key ? "page" : undefined}
-              className={`shrink-0 h-11 px-3.5 font-display text-sm font-semibold border-b-2 transition-colors duration-150 sm:h-auto sm:py-2.5
-                ${tab === key ? "text-ink border-accent" : "text-muted border-transparent hover:text-ink"}`}
-            >
-              {label}
-              {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs text-faint tabular-nums">{tabCounts[key]}</span>}
-            </button>
-          ))}
-        </nav>
+        <div className="order-last w-full pb-1 sm:order-none sm:w-auto sm:pb-0">
+          <TabBar
+            aria-label="Report views"
+            items={TABS.map(([key, label]) => ({
+              value: key,
+              label: (
+                <>
+                  {label}
+                  {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs text-faint tabular-nums">{tabCounts[key]}</span>}
+                </>
+              ),
+            }))}
+            value={tab}
+            onValueChange={(key) => {
+              setTab(key);
+              setActiveId(null);
+            }}
+            style={slots(TABS.map(([key, label]) => `${label} ${tabCounts[key] ?? ""}`), 32)}
+          />
+        </div>
         <a href="/" className="btn-primary ml-auto mb-2 !h-11 sm:!h-9">
           Scan your own
         </a>

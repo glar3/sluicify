@@ -149,7 +149,7 @@ try {
   const width = await vpage.evaluate(() => document.documentElement.scrollWidth);
   assert.ok(width <= 390, `no sideways scroll on a phone (${width}px)`);
   if (shots) await vpage.screenshot({ path: join(shots, "shared-phone.png"), fullPage: true });
-  await vpage.getByRole("button", { name: /^Media/ }).click();
+  await vpage.getByRole("tab", { name: /^Media/ }).click();
   await vpage.getByRole("button", { name: "load previews" }).click();
   await vpage.waitForTimeout(500);
   assert.ok(mediaRequests.length > 0, "previews load after the click");

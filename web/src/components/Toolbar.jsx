@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, Input } from "glisse";
+import { Button, Input, TabBar } from "glisse";
+import { slots } from "./settings/ui.jsx";
 import {
   AlertTriangle,
   Check,
@@ -54,6 +55,13 @@ function statusLine(data, source, signedIn, now) {
 export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn, onRescan, onShare, onExport, sample = false }) {
   const { copied, copy } = useCopy();
   const barRef = useStickyBar();
+  const tabsRef = useRef(null);
+  // Glisse tab items carry no attributes of their own, so mark them for the tour here.
+  useEffect(() => {
+    tabsRef.current?.querySelectorAll('[role="tab"]').forEach((el, i) => {
+      el.dataset.tour = `tab-${TABS[i][0]}`;
+    });
+  });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000); // keep "x min ago" fresh
@@ -86,22 +94,23 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
           {statusLine(data, source, signedIn, now).join(" · ")}
         </div>
       </div>
-      <nav className="flex gap-0.5 sm:gap-1 overflow-x-auto snap-x order-[-1] w-full sticky top-0 z-20 px-4 border-b border-border bg-desk/95 backdrop-blur md:static md:z-auto md:order-none md:w-auto md:p-0 md:border-0 md:bg-transparent md:backdrop-blur-none md:-mb-px" aria-label="Result views">
-        {TABS.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            data-tour={`tab-${key}`}
-            onClick={() => setTab(key)}
-            aria-current={tab === key ? "page" : undefined}
-            className={`shrink-0 snap-start px-3 sm:px-3.5 h-11 md:h-auto md:py-2.5 font-display text-sm font-semibold border-b-2 transition-colors duration-150
-              ${tab === key ? "text-ink border-accent" : "text-muted border-transparent hover:text-ink"}`}
-          >
-            {label}
-            {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs tabular-nums text-faint">{tabCounts[key]}</span>}
-          </button>
-        ))}
-      </nav>
+      <div ref={tabsRef} className="order-[-1] w-full sticky top-0 z-20 px-4 py-1 border-b border-border bg-desk/95 backdrop-blur md:static md:z-auto md:order-none md:w-auto md:p-0 md:border-0 md:bg-transparent md:backdrop-blur-none">
+        <TabBar
+          aria-label="Result views"
+          items={TABS.map(([key, label]) => ({
+            value: key,
+            label: (
+              <>
+                {label}
+                {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs tabular-nums text-faint">{tabCounts[key]}</span>}
+              </>
+            ),
+          }))}
+          value={tab}
+          onValueChange={setTab}
+          style={slots(TABS.map(([key, label]) => `${label} ${tabCounts[key] ?? ""}`), 32)}
+        />
+      </div>
       <div className={`${sample ? "hidden sm:flex" : "flex"} flex-wrap items-center gap-1.5 order-[-2] md:order-none md:ml-auto px-4 pb-2 md:p-0 md:pb-2`}>
         {sample ? (
           <span className="text-xs text-muted">Sample report: scan a real page to use these.</span>
@@ -262,8 +271,14 @@ function ViewMenu({ filters, setFilter }) {
 
   return (
     <div ref={wrap} onKeyDown={onKeyDown} className="relative shrink-0">
-      <button ref={trigger} type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="true" className={COPY_BTN}>
-        <SlidersHorizontal size={13} aria-hidden />
+      <Button
+        ref={trigger}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="true"
+        icon={<SlidersHorizontal size={13} aria-hidden />}
+        className="shrink-0"
+      >
         View
         {changed > 0 && (
           <span className="font-mono text-xs tabular-nums text-accent">
@@ -273,7 +288,7 @@ function ViewMenu({ filters, setFilter }) {
           </span>
         )}
         <ChevronDown size={12} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${open ? "rotate-180" : ""}`} />
-      </button>
+      </Button>
       {open && (
         <div className="absolute right-0 top-full mt-1 z-20 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 float-layer">
           <label className={ITEM}>

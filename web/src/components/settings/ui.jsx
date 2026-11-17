@@ -32,8 +32,8 @@ export function enter(el) {
 
 // Glisse splits a segmented control into equal slots of --lg-tab-width: size them to the longest label.
 // On a phone the slots shrink so the control never outgrows the 100vw minus gutters.
-export const slots = (labels) => ({
-  "--lg-tab-width": `min(${Math.max(...labels.map((l) => String(l).length)) * 7.5 + 28}px, calc((100vw - 68px) / ${labels.length}))`,
+export const slots = (labels, gutter = 68) => ({
+  "--lg-tab-width": `min(${Math.max(...labels.map((l) => String(l).length)) * 7.5 + 28}px, calc((100vw - ${gutter}px) / ${labels.length}))`,
   width: "fit-content",
   maxWidth: "100%",
   minWidth: 0,
