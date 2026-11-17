@@ -69,7 +69,12 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
     res.attachment("sluicify-account.json").json(exportAccount(db, req.user.id, now()));
   });
 
+  // Removing a sign-in method needs a recent sign-in, like deleting the account: a stolen
+  // session must not be able to swap the owner's sign-ins for its own.
   router.delete("/me/identities/:provider", requireUser, (req, res) => {
+    if (now() - req.user.signedInAt >= RECENT_SIGN_IN_MS) {
+      return res.status(403).json({ error: "Sign in again to remove a sign-in method", reauth: true });
+    }
     unlinkIdentity(db, req.user.id, req.params.provider);
     res.status(204).end();
   });

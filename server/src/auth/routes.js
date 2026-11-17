@@ -1,5 +1,6 @@
 import { Router } from "express";
 import rateLimit from "express-rate-limit";
+import { ipKey } from "../rateKey.js";
 import * as oidc from "openid-client";
 import {
   Conflict,
@@ -15,7 +16,7 @@ import {
   signInIdentity,
 } from "../store/accounts.js";
 import { FLOW_COOKIE, SESSION_COOKIE, cookieOptions, parseCookies, requireUser } from "./session.js";
-import { restoreIfPending } from "../store/profile.js";
+import { RECENT_SIGN_IN_MS, restoreIfPending } from "../store/profile.js";
 
 // Where a sign-in may send someone back to: our own pages only, never another
 // site (no //host, no backslashes, no scheme).
@@ -31,6 +32,7 @@ export function authRoutes({ db, providers, publicUrl, now }) {
     limit: 20,
     standardHeaders: true,
     legacyHeaders: false,
+    keyGenerator: (req) => ipKey(req.ip),
     message: { error: "Too many sign-in attempts, try again in a few minutes" },
   });
   const redirectUri = (name) => `${publicUrl}/auth/${name}/callback`;
@@ -42,6 +44,8 @@ export function authRoutes({ db, providers, publicUrl, now }) {
     if (!provider || !publicUrl) return res.redirect(303, "/?signin=unavailable");
     const purpose = req.query.purpose === "link" ? "link" : "login";
     if (purpose === "link" && !req.user) return res.redirect(303, "/?signin=failed");
+    // Adding a sign-in method can lock the owner out, so it needs a recent sign-in, like deleting.
+    if (purpose === "link" && now() - req.user.signedInAt >= RECENT_SIGN_IN_MS) return res.redirect(303, "/settings/security?link=recent");
     try {
       const state = oidc.randomState();
       const nonce = oidc.randomNonce();
