@@ -105,14 +105,14 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
         {sample ? (
           <span className="text-xs text-muted">Sample report: scan a real page to use these.</span>
         ) : redacted ? (
-          <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-10 sm:h-8 px-2 text-xs text-muted">
+          <span title="Part of this address was hidden for privacy. Paste the full address above to scan it again." className="inline-flex items-center h-11 sm:h-8 px-2 text-xs text-muted">
             Paste the full address to rescan
           </span>
         ) : copyOfSomething ? (
           <button
             type="button"
             onClick={onRescan}
-            className="inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-accent text-xs font-semibold text-accent transition-colors duration-150 hover:bg-accent-soft"
+            className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-accent text-xs font-semibold text-accent transition-colors duration-150 hover:bg-accent-soft"
           >
             <RotateCw size={13} aria-hidden /> Scan fresh
           </button>
@@ -124,7 +124,7 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
             type="button"
             data-tour="share-button"
             onClick={onShare}
-            className="inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 rounded-md border border-strong text-xs font-semibold text-ink transition-colors duration-150 hover:bg-wash/5"
+            className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs font-semibold text-ink transition-colors duration-150 hover:bg-wash/5"
           >
             <Share2 size={13} aria-hidden /> Share
           </button>
@@ -156,7 +156,7 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
 
   return (
     <div ref={barRef} className="md:sticky top-[var(--bar-h,4.5rem)] z-10 border-b border-border bg-desk/95 backdrop-blur px-4 py-2 space-y-2">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex gap-px overflow-x-auto max-w-full rounded-md border border-border bg-border" role="group" aria-label="Request type">
           {GROUPS.map(({ key, label }) => {
             const n = counts[key] ?? 0;
@@ -169,11 +169,11 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
                 aria-pressed={active}
                 title={GROUP_HELP[key]}
                 onClick={() => setFilter({ group: key })}
-                className={`shrink-0 inline-flex items-center gap-1.5 h-10 sm:h-8 px-3 text-xs transition-colors duration-150
+                className={`shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 text-xs transition-colors duration-150
                   ${active ? "bg-accent-soft text-ink font-medium" : "bg-surface text-muted hover:text-ink hover:bg-raised"}`}
               >
                 {label}
-                <span className={`font-mono text-[11px] tabular-nums ${active ? "text-muted" : "text-faint"}`}>{n}</span>
+                <span className={`font-mono text-xs tabular-nums ${active ? "text-muted" : "text-faint"}`}>{n}</span>
               </button>
             );
           })}
@@ -188,14 +188,14 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
               value={query}
               onChange={(e) => setFilter({ query: e.target.value })}
               placeholder="Filter requests"
-              className="w-full h-10 sm:h-9 pl-9 pr-9 bg-surface border border-strong rounded-lg font-mono text-xs text-ink placeholder:text-faint focus:border-accent"
+              className="w-full h-11 sm:h-9 pl-9 pr-9 bg-surface border border-strong rounded-lg font-mono text-xs text-ink placeholder:text-faint focus:border-accent"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setFilter({ query: "" })}
                 aria-label="Clear filter"
-                className="absolute right-0 top-1/2 -translate-y-1/2 size-10 sm:size-9 flex items-center justify-center text-muted hover:text-ink"
+                className="absolute right-0 top-1/2 -translate-y-1/2 size-11 sm:size-9 flex items-center justify-center text-muted hover:text-ink"
               >
                 <X size={13} aria-hidden />
               </button>
@@ -205,8 +205,6 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
           <CopyMenu visible={visible} redactable={redactable} />
         </div>
       </div>
-
-      {GROUP_HELP[group] && group !== "all" && <p className="hidden md:block text-xs text-muted">{GROUP_HELP[group]}</p>}
 
       {(domain || problemsOnly) && (
         <div className="flex flex-wrap gap-2">
@@ -229,8 +227,8 @@ export function Toolbar({ counts, filters, setFilter, visible, searchRef }) {
 // One "View" button: 3rd party, group segments, sort, list/gallery and the
 // shortcut list. A disclosure like Copy: items are real checkboxes/radios
 // reachable by Tab or the arrow keys.
-const ITEM = "w-full flex items-center gap-2.5 h-10 sm:h-8 px-2.5 rounded-sm text-left text-xs text-ink cursor-pointer select-none hover:bg-wash/5";
-const MENU_LABEL = "px-2.5 pt-2 pb-1 font-mono text-[11px] uppercase tracking-wider text-faint";
+const ITEM = "w-full flex items-center gap-2 h-11 sm:h-8 px-2 rounded-sm text-left text-xs text-ink cursor-pointer select-none hover:bg-wash/5";
+const MENU_LABEL = "px-2 pt-2 pb-1 font-mono text-xs uppercase tracking-wider text-faint";
 const INPUT = "size-4 accent-[rgb(var(--c-accent))]";
 
 function ViewMenu({ filters, setFilter }) {
@@ -286,7 +284,7 @@ function ViewMenu({ filters, setFilter }) {
         <SlidersHorizontal size={13} aria-hidden />
         View
         {changed > 0 && (
-          <span className="font-mono text-[11px] tabular-nums text-accent">
+          <span className="font-mono text-xs tabular-nums text-accent">
             <span aria-hidden>· </span>
             {changed}
             <span className="sr-only"> changed</span>
@@ -298,7 +296,7 @@ function ViewMenu({ filters, setFilter }) {
         <div className="absolute right-0 top-full mt-1 z-20 w-64 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-surface p-1 float-layer">
           <label className={ITEM}>
             <input type="checkbox" data-menu-item checked={thirdOnly} onChange={(e) => setFilter({ thirdOnly: e.target.checked })} className={INPUT} />
-            3rd party only
+            Other sites only
           </label>
           {groupSegments !== undefined && (
             <label className={ITEM}>
@@ -378,7 +376,7 @@ function CopyMenu({ visible, redactable }) {
         data-copy-item
         title={hint}
         onClick={() => copy(text(), key)}
-        className="w-full flex items-center gap-2 h-10 sm:h-8 px-2.5 rounded-sm text-left text-xs text-ink hover:bg-wash/5"
+        className="w-full flex items-center gap-2 h-11 sm:h-8 px-2 rounded-sm text-left text-xs text-ink hover:bg-wash/5"
       >
         <Icon size={13} aria-hidden className="shrink-0" />
         {copied === key ? "Copied" : label}
@@ -415,7 +413,7 @@ function CopyMenu({ visible, redactable }) {
 }
 
 const COPY_BTN =
-  "shrink-0 inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5 disabled:opacity-40";
+  "shrink-0 inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5 disabled:opacity-40";
 
 function Chip({ icon: Icon, onClear, children }) {
   return (
@@ -444,7 +442,7 @@ function IconButton({ onClick, icon: Icon, label, className = "" }) {
       type="button"
       onClick={onClick}
       title={label}
-      className={`inline-flex items-center justify-center size-10 sm:size-8 rounded-md border border-strong text-ink transition-colors duration-150 hover:bg-wash/5 ${className}`}
+      className={`inline-flex items-center justify-center size-11 sm:size-8 rounded-md border border-strong text-ink transition-colors duration-150 hover:bg-wash/5 ${className}`}
     >
       <Icon size={14} aria-hidden />
       <span className="sr-only">{label}</span>
