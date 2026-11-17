@@ -40,7 +40,7 @@ export function InfoPage({ path }) {
   const { contactEmail } = useSiteConfig();
   return (
     <div className="flex-1">
-      <article className="max-w-[720px] mx-auto px-4 py-12 sm:py-16 text-[15px] leading-[1.6] text-muted [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:pt-6 [&_h2]:border-t [&_h2]:border-border [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-2 [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-accent-hover [&_strong]:text-ink [&_strong]:font-semibold">
+      <article className="max-w-[720px] mx-auto px-4 py-12 sm:py-16 text-[15px] leading-[1.6] text-muted [&_h2]:font-display [&_h2]:text-xl [&_h2]:font-semibold [&_h2]:tracking-tight [&_h2]:text-ink [&_h2]:mt-10 [&_h2]:mb-3 [&_h2]:pt-6 [&_h2]:border-t [&_h2]:border-border [&_p]:mb-4 [&_ul]:mb-4 [&_ul]:list-disc [&_ul]:pl-5 [&_li]:mb-2 [&_a]:text-accent [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-accent-hover [&_strong]:text-ink [&_strong]:font-semibold [&_code]:font-mono [&_code]:text-[13px] [&_code]:text-ink">
         <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink mb-8">{title}</h1>
         <Body contactEmail={contactEmail} />
       </article>
@@ -52,37 +52,34 @@ function About({ contactEmail }) {
   return (
     <>
       <p>
-        Sluicify shows you everything a web page loads when you open it: the videos, the background data, the
-        scripts, and the trackers. Paste a link, and Sluicify opens the page in a real browser on our server, records
-        every request it makes, and gives the page a grade.
+        Sluicify shows everything a web page loads: video, background data, scripts and trackers. Paste a link and it
+        opens the page in a real browser on our server, records every request, and grades the page.
       </p>
 
       <h2>How a scan works</h2>
       <ul>
-        <li>Our server opens the page in Chromium, waits for it to settle, and records each request.</li>
         <li>
           Every request is sorted (media, images, API, trackers and so on) and explained in plain English. Cookies,
-          login tokens and passwords in the results are hidden.
+          login tokens and passwords are hidden.
         </li>
         <li>
           The grade starts at 100 and loses points for trackers, other sites, third-party cookies and page weight.
-          &ldquo;How is this graded?&rdquo; on every report shows exactly where the points went.
+          &ldquo;How is this graded?&rdquo; on every report shows where the points went.
         </li>
         <li>
-          Sluicify&apos;s browser never clicks cookie banners. So every tracker and cookie it records loaded before
-          any consent was given.
+          The browser never clicks cookie banners, so every tracker and cookie it records loaded before any consent.
         </li>
       </ul>
 
       <h2>What a scan can&apos;t tell you</h2>
       <ul>
         <li>
-          It&apos;s one visit, from our server&apos;s location. Ads and trackers change from visit to visit and by
-          country, so two scans of the same page can differ.
+          It&apos;s one visit, from our server&apos;s location. Ads and trackers vary by visit and country, so two
+          scans of the same page can differ.
         </li>
         <li>
-          Trackers are recognised from a list. Anything not on it still shows up as a request to another site, just
-          without a company name.
+          Trackers are recognised from a list. Anything not on it still shows as a request to another site, without a
+          company name.
         </li>
         <li>A grade describes tracking and weight. It isn&apos;t a security audit or a legal judgement.</li>
       </ul>
@@ -102,7 +99,7 @@ function About({ contactEmail }) {
         </li>
         <li>Video playback: hls.js (Apache 2.0). Browser automation: Playwright (Apache 2.0).</li>
         <li>Narrator voice: generated with ElevenLabs.</li>
-        <li>Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono (SIL Open Font License), served from our server.</li>
+        <li>Fonts: Space Grotesk, Plus Jakarta Sans and JetBrains Mono (SIL Open Font License).</li>
       </ul>
 
       <p>
@@ -119,54 +116,107 @@ function About({ contactEmail }) {
 function Privacy({ contactEmail }) {
   return (
     <>
-      <p>
-        Sluicify is a tool for seeing how websites track people, so it tries hard not to do it itself. It has no
-        accounts, no ads, no analytics and no cookies.
-      </p>
+      <p>Sluicify has no ads and no analytics, and it doesn&apos;t sell or share personal data.</p>
 
-      <h2>When you scan a page</h2>
+      <h2>Without an account</h2>
       <ul>
         <li>
-          <strong>The address you enter</strong> is sent to our server, which opens it in its own browser. The site you
-          scan sees our server, not you.
+          <strong>The address you scan</strong> goes to our server, which opens it in its own browser. The site sees
+          our server&apos;s IP address, not yours.
         </li>
         <li>
-          <strong>Signed-out scans aren&apos;t stored.</strong> The report, the screenshot and the list of requests
-          are sent back to your browser and then forgotten by the server.
+          <strong>Results aren&apos;t stored on our server.</strong> They&apos;re sent to your browser and forgotten.
         </li>
         <li>
-          <strong>Our logs keep one line per scan:</strong> the site&apos;s host name (never the full address, which can
-          contain private tokens), how long it took, how many requests it found, and your IP address. Failed scans also
-          note the error. Logs are capped at about 30 MB and the oldest lines are deleted first.
-        </li>
-        <li>
-          <strong>Rate limiting:</strong> to allow a fair number of scans per day, the server counts scans per IP
-          address. That count is kept in memory for 24 hours and is never written to disk.
+          <strong>Your browser keeps</strong> your last 8 scans in full for 30 days, so a refresh or a click on a
+          recent scan doesn&apos;t scan again. &ldquo;Clear recent scans&rdquo; deletes them. It also keeps your
+          theme and tour choices, and the tab you were on until you close it.
         </li>
       </ul>
 
-      <h2>What stays in your browser</h2>
+      <h2>With an account</h2>
       <ul>
         <li>
-          Your 8 most recent scans, in full, so a refresh or a click on a recent scan shows them again without
-          rescanning. &ldquo;Clear&rdquo; on the start page deletes them.
+          <strong>Sign-in</strong> is with Google or GitHub. We keep the provider, its ID for your account, and your
+          email (Google) or username (GitHub). We never see your password. Signing in gives us no access to your email,
+          files or repositories: we ask GitHub for no permissions and Google only for <code>openid</code> and{" "}
+          <code>email</code>. We don&apos;t keep their access tokens.
         </li>
-        <li>Which view you were on, for the current tab only. Closing the tab deletes it.</li>
+        <li>
+          <strong>Cookies:</strong> one session cookie keeps you signed in, and one short-lived cookie protects the
+          sign-in step. There are no others. A session ends after 7 days unused, 30 days at most, or when you sign out.
+        </li>
+        <li>
+          <strong>Saved scans</strong> hold the page address (secret-looking parts of the query string hidden), the
+          report, the screenshot, the requests with a few harmless headers, and cookie names and settings from the
+          scanned site, never their values. They don&apos;t hold the unedited address (only a fingerprint of it), page
+          contents or anyone&apos;s passwords. They&apos;re deleted after 30 days unless you choose 1 to 90, and you can
+          delete any or all sooner. An account holds up to 100.
+        </li>
+        <li>
+          <strong>Your name and choices:</strong> a display name if you set one, your settings, and the optional
+          welcome answers about how you found Sluicify and what you use it for. Settings has a JSON download of
+          everything we hold.
+        </li>
+        <li>
+          <strong>Share links</strong> exist only if you make one. A link shows a read-only copy: the address without
+          its query string, the grade, counts, the requests with three harmless headers, cookie counts and the domains
+          of other sites&apos; cookies, and the screenshot unless you leave it out. Your display name appears only if
+          you choose it for that link. <strong>Anyone with the link can see it</strong> until it expires (7 days by
+          default, 30 at most) or you revoke it. Revoking works at once, but copies people already made stay with them.
+          Share pages ask search engines not to index them.
+        </li>
+        <li>
+          <strong>Your browser</strong> keeps copies of up to 10 saved scans you opened, for offline use. Signing out,
+          deleting a scan or deleting your account removes them.
+        </li>
+        <li>
+          <strong>Deleting your account</strong> needs a sign-in from the last 10 minutes and the word{" "}
+          <code>delete</code>. Delete now removes sign-ins, sessions, scans, settings and links at once. Keep it
+          recoverable ends every session and turns off every link at once, removes the rest after 7 days, and signing in
+          again within that time restores the account (links stay off).
+        </li>
+        <li>
+          <strong>The narrator</strong> is a voice generated with ElevenLabs. The audio was made once and is served from
+          our server, so playing it contacts no one else. You can turn it off in Settings.
+        </li>
       </ul>
 
       <h2>Other sites you might contact</h2>
       <ul>
         <li>
-          <strong>Previews:</strong> when you play a video or view an image from a scan, your browser loads it directly
-          from the site that hosts it, which can see your IP address. Sluicify never previews trackers.
+          <strong>Previews:</strong> when you play a video or view an image from a scan, your browser loads it straight
+          from the site that hosts it, which can see your IP address. On a shared page this happens only after you
+          click &ldquo;Load previews&rdquo;. Sluicify never previews trackers.
         </li>
         <li>
-          <strong>Links you open</strong> from a report go straight to that site.
+          <strong>Links you open</strong> from a report go straight to that site, without telling it where you came
+          from.
         </li>
-        <li>Fonts, scripts and icons all come from our own server.</li>
+        <li>Google or GitHub learn that you signed in to Sluicify. Fonts, scripts and icons come from our own server.</li>
       </ul>
 
-      <Contact email={contactEmail}>Questions about your data, or a request to remove log lines about you:</Contact>
+      <h2>Logs and backups</h2>
+      <ul>
+        <li>
+          <strong>Logs</strong> keep one line per event. For scans: the site&apos;s host name (never the full address),
+          the time it took, the number of requests and your IP address, plus the error if it failed. For sign-in events:
+          the provider, our internal account ID and your IP address. Never passwords, tokens, cookies or share links.
+          Logs are capped at about 30 MB and the oldest lines go first.
+        </li>
+        <li>
+          <strong>Backups:</strong> a copy of the database is made daily and kept for 7 days on the same server.
+          Something you delete can stay in a backup for up to 8 days.
+        </li>
+        <li>
+          <strong>Rate limits</strong> count requests per IP address and per account, in memory. They reset when the
+          server restarts.
+        </li>
+      </ul>
+
+      <Contact email={contactEmail}>
+        Questions about your data, to ask what we hold, or to have log lines about you removed:
+      </Contact>
     </>
   );
 }
