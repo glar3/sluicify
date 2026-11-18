@@ -2,9 +2,11 @@
 // Seeds SYNTHETIC rows, takes a backup with the app's own code, then restores it with the shipped
 // restore script into a new file, and checks the rows, the refusal cases and a damaged copy.
 import { execFileSync } from "node:child_process";
-import { copyFileSync, openSync, readSync, closeSync, writeFileSync, existsSync } from "node:fs";
+import { copyFileSync, openSync, readSync, closeSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { openDb, schemaVersion } from "/app/server/src/db/db.js";
-import { backup, verifyBackup } from "/app/server/src/db/maintenance.js";
+import { backup, restoreBackup, verifyBackup } from "/app/server/src/db/maintenance.js";
+import { attachLedger, hashId, openLedger } from "/app/server/src/ledger.js";
+import { deleteScan } from "/app/server/src/store/scans.js";
 
 const results = [];
 const note = (name, expect, got) => {
@@ -55,6 +57,36 @@ writeFileSync("/data/notdb.db", "not a database");
 note("a file that is not a database is refused", 1, run("/data/notdb.db", "/data/never-written.db"));
 copyFileSync(file, "/data/ok-copy.db");
 db.close();
+
+// ---- Deletions versus an older backup (the decision ledger), on the real volumes ----
+const ledger = openLedger("/ledger");
+const live = openDb("/data/sluicify.db");
+attachLedger(live, ledger); // the app's own code path records decisions in the ledger
+live.prepare("INSERT OR IGNORE INTO scans (id, user_id, cache_key, url, total, trackers, captured_at, expires_at, snapshot, bytes) VALUES ('SYNTHETIC-LEDGER-1', 'SYNTHETIC-1', x'01', 'https://synthetic.example/', 1, 0, ?, ?, '{}', 2)").run(now, now + 86400000 * 400);
+const older = `/data/backups/${backup(live, "/data/backups", 7, now + 86400000)}`; // a backup that still holds the scan
+deleteScan(live, "SYNTHETIC-1", "SYNTHETIC-LEDGER-1"); // the user deletes it afterwards
+const rec = ledger.read().records.at(-1);
+note("the deletion was recorded in the ledger volume", hashId("scan", "SYNTHETIC-LEDGER-1"), rec.h);
+note("the ledger holds no raw identifier", false, readFileSync("/ledger/ledger.jsonl", "utf8").includes("SYNTHETIC-LEDGER-1"));
+restoreBackup(older, "/data/ledger-drill.db", { overwrite: true });
+const drill = openDb("/data/ledger-drill.db");
+note("restoring the older backup brings the deleted scan back (the problem)", 1, drill.prepare("SELECT count(*) n FROM scans WHERE id = 'SYNTHETIC-LEDGER-1'").get().n);
+drill.close();
+const reconcile = (mode) => {
+  try {
+    execFileSync(process.execPath, ["/app/server/scripts/reconcile.js", "/data/ledger-drill.db", "/ledger", mode], { stdio: "pipe" });
+    return 0;
+  } catch (e) {
+    return e.status;
+  }
+};
+note("verify says the restored copy is NOT reconciled", 1, reconcile("--verify"));
+note("reconcile --apply succeeds", 0, reconcile("--apply"));
+note("verify now passes", 0, reconcile("--verify"));
+const after = openDb("/data/ledger-drill.db");
+note("the deleted scan is gone again", 0, after.prepare("SELECT count(*) n FROM scans WHERE id = 'SYNTHETIC-LEDGER-1'").get().n);
+after.close();
+live.close();
 
 const bad = results.filter((x) => !x).length;
 console.log(JSON.stringify({ summary: true, total: results.length, failed: bad }));

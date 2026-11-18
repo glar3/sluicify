@@ -41,7 +41,7 @@ check("egress: no capability added", (egress.HostConfig.CapAdd ?? []).length ===
 check("egress: on the scan network and the outbound network", JSON.stringify(nets(egress)) === JSON.stringify([`${proj}_outbound`, `${proj}_scan`]), nets(egress).join(","));
 check("app: not on the scan network (Chromium has no route to it)", !nets(app).some((n) => n.endsWith("_scan")) && JSON.stringify(nets(app)) === JSON.stringify([`${proj}_front`]), nets(app).join(","));
 check("app: published on loopback only", Object.values(app.HostConfig.PortBindings ?? {}).flat().every((b) => b.HostIp === "127.0.0.1"), JSON.stringify(app.HostConfig.PortBindings));
-check("app: mounts are the data volume and the socket volume", mounts(app).length === 2 && mounts(app).some((m) => m.endsWith(":/data")) && mounts(app).some((m) => m.endsWith(":/run/scanner")), mounts(app).join(","));
+check("app: mounts are the data volume, the decision-ledger volume and the socket volume, and nothing else", mounts(app).length === 3 && mounts(app).some((m) => m.endsWith(":/data")) && mounts(app).some((m) => m.endsWith(":/ledger")) && mounts(app).some((m) => m.endsWith(":/run/scanner")), mounts(app).join(","));
 check("app: runs as uid 1001 (owner of the existing data volume), read-only root, all caps dropped", app.Config.User === "1001:1001" && app.HostConfig.ReadonlyRootfs === true && (app.HostConfig.CapDrop ?? []).includes("ALL"), app.Config.User);
 console.log(JSON.stringify({ summary: true, failed }));
 process.exit(failed ? 1 : 0);

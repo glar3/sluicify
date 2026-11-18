@@ -66,6 +66,7 @@ services:
       # is ignored. There is no hop count. Override all of TRUSTED_PROXIES, FRONT_SUBNET, FRONT_RANGE, TUNNEL_IP
       # and QUICK_TUNNEL_IP together, or none.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.29.77.10,172.29.77.11}
+      LEDGER_DIR: /ledger
       SCAN_TIMEOUT_MS: 15000
       # One scan at a time until load tests say otherwise. The same variable feeds the scanner below,
       # so the two cannot disagree. (Check what is in force: docker compose config | grep MAX_)
@@ -93,6 +94,9 @@ services:
     # socket and the signing key shared with the scanner.
     volumes:
       - sluicify-data:/data
+      # The decision ledger (deleted accounts, scans, revoked links): apart from the data volume and its backups,
+      # so restoring an old backup cannot undo those decisions. Mounted nowhere else.
+      - sluicify-ledger:/ledger
       - scanner-ctl:/run/scanner
     networks: [front]
     # The privacy page promises logs are capped: one line per scan (host, timing,
@@ -212,6 +216,7 @@ networks:
 
 volumes:
   sluicify-data:
+  sluicify-ledger:
   # Only the socket and the signing key live here. It is memory-backed and tiny, so the scanner (the one
   # container that can write to it besides the app) cannot fill a disk, and nothing in it survives a restart.
   scanner-ctl:

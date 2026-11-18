@@ -194,6 +194,9 @@ case "$ips" in *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) n
 section "Backup and restore on the real container volume (synthetic rows, disposable volume)"
 jsonl backup < <(docker exec -i "$APP" node --input-type=module - < scripts/isolation/backup-probe.mjs)
 
+for c in "$SCN" "$EGR"; do docker exec "$c" sh -c 'test -e /ledger' 2>/dev/null; [ $? -ne 0 ]; check "the decision ledger is not mounted in the $( [ "$c" = "$SCN" ] && echo scanner || echo gateway ) container" $?; done
+curl -s "localhost:$PORT/health" | grep -q '"locked"'; [ $? -ne 0 ]; check "the app is not locked: its database is in step with its ledger" $?
+
 section "App-side limits through the real stack"
 code=$(curl -s -o "$TMP/o" -w '%{http_code}' -X POST "localhost:$PORT/api/scan" -H 'content-type: application/json' -H "origin: http://localhost:$PORT" -d '{"url":"http://127.0.0.1"}'); [ "$code" = 400 ]; check "private address refused by the app (400)" $?
 code=$(curl -s -o "$TMP/o" -w '%{http_code}' -X POST "localhost:$PORT/api/scan" -H 'content-type: application/json' -H "origin: http://localhost:$PORT" -d '{"url":"https://example.com:8443/"}'); [ "$code" = 400 ] && grep -q "80 and 443" "$TMP/o"; check "non-web port refused by the app with a plain message (400)" $?

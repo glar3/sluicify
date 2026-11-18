@@ -52,11 +52,13 @@ COPY server/package.json server/package-lock.json ./
 RUN npm ci --omit=dev
 COPY server/src ./src
 COPY server/scripts/restore-backup.js ./scripts/restore-backup.js
+COPY server/scripts/reconcile.js ./scripts/reconcile.js
 COPY --from=web /app/web/dist /app/web/dist
 # The database lives here; mount a volume on it (docker-compose.yml does).
 ENV DATA_DIR=/data
-RUN mkdir -p /data /run/scanner && chown 1001:1001 /data /run/scanner
+RUN mkdir -p /data /ledger /run/scanner && chown 1001:1001 /data /ledger /run/scanner
 VOLUME /data
+VOLUME /ledger
 USER 1001:1001
 EXPOSE 3000
 CMD ["node", "src/index.js"]
