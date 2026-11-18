@@ -36,3 +36,7 @@ test("assertPublicUrl allows public literal addresses", async () => {
   assert.equal((await assertPublicUrl("http://1.1.1.1/")).hostname, "1.1.1.1");
   assert.equal((await assertPublicUrl("http://[2606:4700:4700::1111]/")).hostname, "[2606:4700:4700::1111]");
 });
+
+test("a domain that does not exist gets a plain message, not the resolver's text", async () => {
+  await assert.rejects(assertPublicUrl("https://no-such-site.invalid/"), { message: "We couldn't find that site. Check the address." });
+});

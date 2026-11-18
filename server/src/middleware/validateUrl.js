@@ -77,9 +77,16 @@ export async function assertPublicUrl(raw) {
 export async function resolvePublicHost(hostname) {
   const host = hostname.replace(/^\[|\]$/g, "");
   const literal = isIP(host);
-  const addresses = literal
-    ? [{ address: host, family: literal }]
-    : await lookup(host, { all: true });
+  let addresses;
+  if (literal) addresses = [{ address: host, family: literal }];
+  else {
+    try {
+      addresses = await lookup(host, { all: true });
+    } catch {
+      // A typo'd domain would otherwise show the raw "getaddrinfo ENOTFOUND" text.
+      throw new Error("We couldn't find that site. Check the address.");
+    }
+  }
 
   for (const { address, family } of addresses) {
     if (isBlockedAddress(address, family)) {

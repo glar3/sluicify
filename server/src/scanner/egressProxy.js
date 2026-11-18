@@ -8,6 +8,7 @@ import { resolvePublicHost } from "../middleware/validateUrl.js";
 
 const BLOCKED = "That address is not allowed";
 const HOP_HEADERS = ["proxy-connection", "proxy-authorization", "connection", "keep-alive"];
+const UPSTREAM_IDLE_MS = 30_000; // no bytes for this long: give up on the connection
 
 export function createEgressProxy() {
   const server = http.createServer(async (req, res) => {
@@ -32,6 +33,9 @@ export function createEgressProxy() {
         },
       );
       upstream.on("error", () => res.destroy());
+      // A slow or endless response must not hold a socket for the life of the process.
+      upstream.setTimeout(UPSTREAM_IDLE_MS, () => upstream.destroy());
+      res.on("close", () => upstream.destroy());
       req.pipe(upstream);
     } catch (err) {
       // The header lets the scanner tell "we blocked it" from a real 403.
@@ -43,17 +47,26 @@ export function createEgressProxy() {
   // HTTPS / WSS tunnels
   server.on("connect", async (req, client, head) => {
     client.on("error", () => {});
+    // Attached before any await: a browser that gives up during the DNS lookup must not
+    // leave a socket behind once the lookup finishes.
+    let upstream = null;
+    let gone = false;
+    client.on("close", () => {
+      gone = true;
+      upstream?.destroy();
+    });
     try {
       const { hostname, port } = new URL(`http://${req.url}`);
       const { address } = await resolvePublicHost(hostname);
-      const upstream = net.connect(Number(port) || 443, address, () => {
+      if (gone) return;
+      upstream = net.connect(Number(port) || 443, address, () => {
         client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
         upstream.write(head);
         upstream.pipe(client);
         client.pipe(upstream);
       });
       upstream.on("error", () => client.destroy());
-      client.on("close", () => upstream.destroy());
+      upstream.setTimeout(UPSTREAM_IDLE_MS, () => upstream.destroy());
     } catch (err) {
       client.end(err.message === BLOCKED ? "HTTP/1.1 403 Forbidden\r\n\r\n" : "HTTP/1.1 502 Bad Gateway\r\n\r\n");
     }
