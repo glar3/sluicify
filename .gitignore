@@ -152,4 +152,19 @@ sluicify.md
 skills/
 # Local database and backups (server/data in development)
 server/data/
-!.claude/skills/
+
+# Local-only resources: kept in the working copy for Claude, never tracked.
+# Root-anchored, so web/docs or server/docs would not match. Every CLAUDE.md stays trackable.
+/.claude/**
+!/.claude/**/
+!/.claude/**/CLAUDE.md
+/docs/**
+!/docs/**/
+!/docs/**/CLAUDE.md
+/video/launch/**
+!/video/launch/**/
+!/video/launch/**/CLAUDE.md
+/DESIGN.md
+/PRODUCT.md
+!CLAUDE.md
+!**/CLAUDE.md
