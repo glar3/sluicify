@@ -18,6 +18,9 @@ export function openDb(file) {
   return db;
 }
 
+// The schema version this build of the app writes (how many migration files it ships).
+export const schemaVersion = () => readdirSync(MIGRATIONS).filter((f) => /^\d{3}-.+\.sql$/.test(f)).length;
+
 // Files named 001-*.sql, 002-*.sql… applied in order, each in a transaction,
 // tracked by PRAGMA user_version.
 export function migrate(db) {
