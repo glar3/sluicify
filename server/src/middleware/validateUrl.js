@@ -20,6 +20,9 @@ const blocked = new BlockList();
   ["198.51.100.0", 24],
   ["203.0.113.0", 24],
   ["192.88.99.0", 24], // 6to4 relay anycast
+  ["192.31.196.0", 24], // AS112 anycast
+  ["192.52.193.0", 24], // AMT anycast
+  ["192.175.48.0", 24], // AS112 anycast
 ].forEach(([net, prefix]) => blocked.addSubnet(net, prefix, "ipv4"));
 
 // IPv6
@@ -40,6 +43,8 @@ blocked.addSubnet("2001::", 32, "ipv6"); // Teredo
 blocked.addSubnet("2001:db8::", 32, "ipv6"); // documentation
 blocked.addSubnet("100::", 64, "ipv6"); // discard
 blocked.addSubnet("fec0::", 10, "ipv6"); // site-local (deprecated)
+blocked.addSubnet("2001:10::", 28, "ipv6"); // ORCHID (deprecated)
+blocked.addSubnet("2620:4f:8000::", 48, "ipv6"); // AS112 anycast
 
 // Check if ip is blocked
 function isBlockedAddress(address, family) {
@@ -48,8 +53,14 @@ function isBlockedAddress(address, family) {
   return blocked.check(address, family === 6 ? "ipv6" : "ipv4");
 }
 
-// Check if the url provided is valid for our usecase.
-export async function assertPublicUrl(raw) {
+// Only the standard web ports, for scans and for everything the browser loads while scanning
+// (the egress gateway applies the same rule to every connection).
+export const ALLOWED_PORTS = new Set([80, 443]);
+export const portOf = (url) => (url.port === "" ? (url.protocol === "http:" ? 80 : 443) : Number(url.port));
+
+// The part of the check that needs no network: shape, scheme, credentials and port. The scanner
+// repeats this on every job it is handed, because it has no DNS of its own.
+export function parseTarget(raw) {
   if (typeof raw !== "string" || raw.length > 2048) {
     throw new Error("Invalid URL");
   }
@@ -66,7 +77,15 @@ export async function assertPublicUrl(raw) {
   if (url.username || url.password) {
     throw new Error("URLs with credentials are not allowed");
   }
+  if (!ALLOWED_PORTS.has(portOf(url))) {
+    throw new Error("Only the standard web ports (80 and 443) are allowed");
+  }
+  return url;
+}
 
+// Check if the url provided is valid for our usecase.
+export async function assertPublicUrl(raw) {
+  const url = parseTarget(raw);
   await resolvePublicHost(url.hostname);
   return url;
 }
@@ -74,14 +93,14 @@ export async function assertPublicUrl(raw) {
 // Resolve a hostname and return an address to connect to, refusing if ANY
 // resolved address is private. Callers should connect to the returned address
 // so a second DNS lookup can't swap in a private IP.
-export async function resolvePublicHost(hostname) {
+export async function resolvePublicHost(hostname, lookupFn = lookup) {
   const host = hostname.replace(/^\[|\]$/g, "");
   const literal = isIP(host);
   let addresses;
   if (literal) addresses = [{ address: host, family: literal }];
   else {
     try {
-      addresses = await lookup(host, { all: true });
+      addresses = await lookupFn(host, { all: true });
     } catch {
       // A typo'd domain would otherwise show the raw "getaddrinfo ENOTFOUND" text.
       throw new Error("We couldn't find that site. Check the address.");

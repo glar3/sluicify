@@ -40,3 +40,19 @@ test("assertPublicUrl allows public literal addresses", async () => {
 test("a domain that does not exist gets a plain message, not the resolver's text", async () => {
   await assert.rejects(assertPublicUrl("https://no-such-site.invalid/"), { message: "We couldn't find that site. Check the address." });
 });
+
+test("only the standard web ports are allowed, with a plain message", async () => {
+  for (const url of ["http://1.1.1.1:8080/", "https://1.1.1.1:8443/", "http://1.1.1.1:22/", "http://1.1.1.1:6379/", "http://1.1.1.1:25/", "https://1.1.1.1:3000/"]) {
+    await assert.rejects(assertPublicUrl(url), { message: "Only the standard web ports (80 and 443) are allowed" }, url);
+  }
+  assert.equal((await assertPublicUrl("http://1.1.1.1/")).port, "");
+  assert.equal((await assertPublicUrl("http://1.1.1.1:80/")).hostname, "1.1.1.1");
+  assert.equal((await assertPublicUrl("https://1.1.1.1:443/")).hostname, "1.1.1.1");
+  assert.equal((await assertPublicUrl("https://1.1.1.1:80/")).hostname, "1.1.1.1", "80 and 443 are each allowed on either scheme");
+});
+
+test("newly listed special-use ranges are refused", async () => {
+  for (const url of ["http://192.31.196.1/", "http://192.52.193.1/", "http://192.175.48.1/", "http://[2001:10::1]/", "http://[2620:4f:8000::1]/"]) {
+    await assert.rejects(assertPublicUrl(url), { message: "That address is not allowed" }, url);
+  }
+});
