@@ -5,6 +5,15 @@ import { chromium } from "/app/server/node_modules/playwright/index.mjs";
 import { readFileSync } from "node:fs";
 import { launchBrowser } from "/app/server/src/scanner/browserScan.js";
 
+const reachableListeners = () =>
+  ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((f) => {
+    try {
+      return readFileSync(f, "utf8").split(String.fromCharCode(10)).slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === "0A" && !/^[0-9A-F]{6}7F$|^0{23}1000000$/.test(c[1].split(":")[0]));
+    } catch {
+      return [];
+    }
+  });
+
 const results = [];
 const note = (name, expect, got) => {
   const ok = expect === got;
@@ -32,8 +41,8 @@ try {
   const seen = watch(page);
 
   // A running browser must not be reachable over TCP either (its debugging port would be a way in for anything on the network).
-  const listening = ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((f) => readFileSync(f, "utf8").split(String.fromCharCode(10)).slice(1).filter((l) => l.trim().split(/\s+/)[3] === "0A"));
-  note("with Chromium running, the scanner container still has no TCP listening socket (no debugging port)", 0, listening.length);
+  const listening = reachableListeners();
+  note("with Chromium running, the scanner container still has no TCP listening socket on a non-loopback address (no debugging port)", 0, listening.length);
 
   // positive controls
   await page.goto("http://example.com/", { timeout: 20000 }).catch(() => {});

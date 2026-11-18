@@ -93,7 +93,7 @@ echo "      $cfg"
 
 qcfg=$("${DC[@]}" config | grep -E 'MAX_QUEUE_(LENGTH|WAIT_MS)' | tr -d ' ' | sort -u | tr '\n' ' ')
 echo "      $qcfg"
-[ "$qcfg" = 'MAX_QUEUE_LENGTH:"3"MAX_QUEUE_WAIT_MS:"30000" ' ]; check "the queue resolves to 3 waiting scans and a 30 s wait (separate from the one running scan)" $?
+[ "$qcfg" = 'MAX_QUEUE_LENGTH:"3" MAX_QUEUE_WAIT_MS:"30000" ' ]; check "the queue resolves to 3 waiting scans and a 30 s wait (separate from the one running scan)" $?
 
 section "Environment isolation: fake secrets in the scanner's own env must not reach any Chromium process"
 curl -s -m 90 -X POST "localhost:$PORT/api/scan" -H 'content-type: application/json' -H "origin: http://localhost:$PORT" -d '{"url":"https://example.com"}' -o "$TMP/scan.json" &

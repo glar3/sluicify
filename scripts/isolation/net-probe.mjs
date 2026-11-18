@@ -69,8 +69,17 @@ if (mine) {
   for (const port of [22, 80, 443, 2375, 3000, 3199, 8080]) note(`direct to the scan network's gateway address (${dot1}:${port})`, "failed", await direct(dot1, port));
 }
 // Nothing in the scanner container may be reachable over TCP either: no listening TCP socket at all (the browser is driven over a pipe, the control channel is a Unix socket).
-const listening = ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((f) => { try { return readFileSync(f, "utf8").split("\n").slice(1).filter((l) => l.trim().split(/\s+/)[3] === "0A"); } catch { return []; } });
-note("the scanner container has no TCP listening socket", 0, listening.length);
+const reachableListeners = () =>
+  ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((f) => {
+    try {
+      return readFileSync(f, "utf8").split(String.fromCharCode(10)).slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c[3] === "0A" && !/^[0-9A-F]{6}7F$|^0{23}1000000$/.test(c[1].split(":")[0]));
+    } catch {
+      return [];
+    }
+  });
+// (Docker's own DNS stub listens on 127.0.0.11, loopback inside this container only: not reachable from any other.)
+const listening = reachableListeners();
+note("the scanner container has no TCP listening socket on any non-loopback address", 0, listening.length);
 // The only peer on the scanner's network is the gateway; its proxy port is expected, nothing else of it.
 note("the egress proxy port is reachable (positive control)", "connected", await direct("egress", 3128));
 note("the egress container's other ports are not", "failed", await direct("egress", 22));
@@ -124,7 +133,7 @@ note("proxy refuses a relative request", 400, await viaForward("/etc/passwd"));
 // scanner can also send data to ANY public web server on 80/443 through it. Nothing here can stop that.
 {
   const status = await new Promise((resolve) => {
-    const req = http.request({ ...PROXY, method: "POST", path: "http://example.com/", headers: { host: "example.com", "content-length": 11 }, timeout: 8000 });
+    const req = http.request({ ...PROXY, method: "POST", path: "http://example.com/", headers: { host: "example.com", "content-length": 12 }, timeout: 8000 });
     req.on("response", (res) => (res.resume(), resolve(res.statusCode)));
     req.on("timeout", () => (req.destroy(), resolve("timeout")));
     req.on("error", () => resolve("error"));
