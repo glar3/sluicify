@@ -231,3 +231,52 @@ test("without PUBLIC_URL, signed-in changes (sharing included) are refused", asy
   assert.equal((await share(b, s.id)).status, 403);
   await bare.close();
 });
+
+test("a link can carry a private name that never reaches the public copy, and renaming changes nothing else", async () => {
+  const { app, user, scan, share, view } = await setup();
+  const a = await user("g-a");
+  const b = await user("g-b");
+  const s = await scan(a);
+  const made = await (await share(a, s.id, { name: "  For   security review " })).json();
+  const mine = () => a.request("/api/shares").then((r) => r.json());
+  assert.equal((await mine())[0].name, "For security review", "trimmed and kept after reload");
+
+  const publicBody = await (await view(made.id)).text();
+  assert.ok(!publicBody.includes("security review"), "the private name is not in the public response");
+  assert.ok(!app.db.prepare("SELECT snapshot FROM shares WHERE id = ?").get(made.id).snapshot.includes("security review"));
+
+  // Rename: settings, address and visibility stay exactly as they were.
+  const before = app.db.prepare("SELECT expires_at, snapshot, screenshot FROM shares WHERE id = ?").get(made.id);
+  assert.equal((await a.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "Board copy" } })).status, 200);
+  assert.deepEqual(app.db.prepare("SELECT expires_at, snapshot, screenshot FROM shares WHERE id = ?").get(made.id), before);
+  assert.equal((await mine())[0].name, "Board copy");
+  await a.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "   " } });
+  assert.equal((await mine())[0].name, null, "blank clears it, so the scan's name or domain shows");
+
+  // Owner only, and validated.
+  assert.equal((await b.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "Mine now" } })).status, 404);
+  assert.equal((await a.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "x".repeat(81) } })).status, 400);
+  assert.equal((await a.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "bad\u0000" } })).status, 400);
+  assert.equal((await share(a, s.id, { name: 7 })).status, 400);
+  assert.equal((await share(a, s.id, { name: "<b>x</b>" })).status, 201, "stored as text; the page escapes it");
+
+  // An ended link can still be named.
+  await a.request(`/api/shares/${made.id}/revoke`, { method: "POST", body: {} });
+  assert.equal((await a.request(`/api/shares/${made.id}`, { method: "PATCH", body: { name: "Old one" } })).status, 200);
+  assert.equal((await view(made.id)).status, 410);
+  await app.close();
+});
+
+test("the link list reports the source scan's group, so moving the scan moves its links", async () => {
+  const { app, user, scan, share } = await setup();
+  const a = await user("g-a");
+  const s = await scan(a);
+  await share(a, s.id);
+  const list = () => a.request("/api/shares").then((r) => r.json());
+  assert.equal((await list())[0].scanGroupId, null);
+  const g = await (await a.request("/api/scan-groups", { method: "POST", body: { name: "Work" } })).json();
+  await a.request(`/api/scans/${s.id}`, { method: "PATCH", body: { groupId: g.id } });
+  assert.equal((await list())[0].scanGroupId, g.id);
+  assert.deepEqual(await (await a.request("/api/scan-groups")).json(), [{ id: g.id, name: "Work" }]);
+  await app.close();
+});

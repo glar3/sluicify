@@ -225,7 +225,7 @@ export function exportAccount(db, userId, now) {
         result: JSON.parse(s.snapshot),
       })),
     shares: db
-      .prepare("SELECT id, scan_id, created_at, expires_at, revoked_at FROM shares WHERE user_id = ? ORDER BY created_at DESC")
+      .prepare("SELECT id, scan_id, name, created_at, expires_at, revoked_at FROM shares WHERE user_id = ? ORDER BY created_at DESC")
       .all(userId)
       .map((h) => ({
         id: h.id,

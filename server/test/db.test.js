@@ -25,7 +25,7 @@ test("data survives closing and reopening the database file", () => {
   seed(db, { scanExpires: 100, shareExpires: 50 });
   db.close();
   db = openDb(file); // a restart: migrations don't rerun or wipe anything
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 3);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
   assert.equal(db.prepare("SELECT count(*) n FROM scans").get().n, 1);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   db.close();

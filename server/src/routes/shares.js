@@ -4,7 +4,8 @@ import { ipKey } from "../rateKey.js";
 import { requireUser } from "../auth/session.js";
 import { publicSnapshot } from "../analysis/publicSnapshot.js";
 import { getScan, readSettings, SETTINGS, screenshotDataUrl } from "../store/scans.js";
-import { createShare, deleteShare, listShares, revokeShare, shareExpiry, shortenShare, updateShare, viewShare } from "../store/shares.js";
+import { parseScanName } from "../store/library.js";
+import { createShare, deleteShare, listShares, renameShare, revokeShare, shareExpiry, shortenShare, updateShare, viewShare } from "../store/shares.js";
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const DAY = 24 * 60 * 60 * 1000;
@@ -54,9 +55,11 @@ export function shareRoutes({ db, publicUrl, now }) {
     }),
     (req, res) => {
       if (!publicUrl) return res.status(503).json({ error: "Sharing needs PUBLIC_URL to be set" });
+      const label = "name" in (req.body ?? {}) ? parseScanName(req.body.name) : { value: null };
+      if (label.error) return res.status(400).json({ error: label.error });
       const p = prepare(req);
       if (!p) return notFound(res);
-      const made = createShare(db, req.user.id, { scanId: req.params.id, ...p }, now());
+      const made = createShare(db, req.user.id, { scanId: req.params.id, ...p, name: label.value }, now());
       if (made.refused === "missing") return notFound(res);
       if (made.refused === "full") return res.status(409).json({ error: "You have 50 live share links. Revoke some first." });
       res.status(201).json({ id: made.id, url: link(made.id), expiresAt: made.expiresAt, clamped: made.clamped });
@@ -70,6 +73,8 @@ export function shareRoutes({ db, publicUrl, now }) {
         scanId: s.scan_id,
         scanUrl: s.url,
         scanName: s.name,
+        scanGroupId: s.group_id,
+        name: s.link_name,
         scanExpiresAt: s.scan_expires_at,
         screenshot: Boolean(s.has_screenshot),
         screenshotAvailable: Boolean(s.scan_has_screenshot),
@@ -85,7 +90,10 @@ export function shareRoutes({ db, publicUrl, now }) {
 
   router.patch("/shares/:id", requireUser, rateLimit({ windowMs: 60 * 60 * 1000, limit: 300, keyGenerator: (req) => `user:${req.user.id}`, message: { error: "That's a lot of changes. Try again in a while." } }), (req, res) => {
     const body = req.body ?? {};
-    if ("hours" in body || "screenshot" in body || "showName" in body) {
+    const settings = "hours" in body || "screenshot" in body || "showName" in body;
+    const label = "name" in body ? parseScanName(body.name) : null;
+    if (label?.error) return res.status(400).json({ error: label.error });
+    if (settings || label) {
       const { min, max } = SETTINGS.shareHours;
       const { hours, screenshot, showName } = body;
       if (
@@ -93,13 +101,18 @@ export function shareRoutes({ db, publicUrl, now }) {
         (screenshot !== undefined && typeof screenshot !== "boolean") ||
         (showName !== undefined && typeof showName !== "boolean")
       ) {
-        return res.status(400).json({ error: `Send { hours: ${min}–${max}, screenshot: true|false, showName: true|false }` });
+        return res.status(400).json({ error: `Send { hours: ${min} to ${max}, screenshot: true|false, showName: true|false }` });
       }
-      const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null;
-      const done = ID.test(req.params.id) ? updateShare(db, req.user.id, req.params.id, { hours, screenshot, showName }, name, now()) : { refused: "missing" };
-      if (done.refused === "missing") return res.status(404).json({ error: "No such link" });
-      if (done.refused === "inactive") return res.status(409).json({ error: "This link has ended, so it can't be changed. Make a new one." });
-      return res.json({ ...done, url: link(done.id) });
+      const ok = ID.test(req.params.id);
+      let done = { id: req.params.id };
+      if (settings) {
+        const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null;
+        done = ok ? updateShare(db, req.user.id, req.params.id, { hours, screenshot, showName }, name, now()) : { refused: "missing" };
+        if (done.refused === "missing") return res.status(404).json({ error: "No such link" });
+        if (done.refused === "inactive") return res.status(409).json({ error: "This link has ended, so it can't be changed. Make a new one." });
+      }
+      if (label && !(ok && renameShare(db, req.user.id, req.params.id, label.value))) return res.status(404).json({ error: "No such link" });
+      return res.json({ ...done, ...(label ? { name: label.value } : {}), url: link(req.params.id) });
     }
     const at = req.body?.expiresAt;
     if (!Number.isInteger(at) || !shortenShare(db, req.user.id, req.params.id, at, now())) {

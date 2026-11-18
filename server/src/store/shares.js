@@ -13,7 +13,7 @@ export function shareExpiry(scanExpiresAt, hours, now) {
   return { expiresAt: Math.min(requested, scanExpiresAt), clamped: scanExpiresAt < requested };
 }
 
-export function createShare(db, userId, { scanId, hours, snapshot, screenshot }, now) {
+export function createShare(db, userId, { scanId, hours, snapshot, screenshot, name = null }, now) {
   return tx(db, () => {
     const scan = db.prepare("SELECT expires_at FROM scans WHERE id = ? AND user_id = ? AND expires_at > ?").get(scanId, userId, now);
     if (!scan) return { refused: "missing" };
@@ -24,8 +24,8 @@ export function createShare(db, userId, { scanId, hours, snapshot, screenshot },
     const { expiresAt, clamped } = shareExpiry(scan.expires_at, hours, now);
     const id = newId();
     db.prepare(
-      "INSERT INTO shares (id, scan_id, user_id, created_at, expires_at, snapshot, screenshot) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).run(id, scanId, userId, now, expiresAt, JSON.stringify({ ...snapshot, expiresAt }), screenshot ?? null);
+      "INSERT INTO shares (id, scan_id, user_id, created_at, expires_at, snapshot, screenshot, name) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    ).run(id, scanId, userId, now, expiresAt, JSON.stringify({ ...snapshot, expiresAt }), screenshot ?? null, name);
     return { id, expiresAt, clamped };
   });
 }
@@ -50,13 +50,18 @@ export function listShares(db, userId, now) {
     .prepare(
       `SELECT h.id, h.scan_id, h.created_at, h.expires_at, h.revoked_at, h.snapshot IS NOT NULL AS has_data,
               h.screenshot IS NOT NULL AS has_screenshot, json_extract(h.snapshot, '$.sharedBy') AS shared_by,
-              c.url, c.name, c.expires_at AS scan_expires_at, c.screenshot IS NOT NULL AS scan_has_screenshot
+              h.name AS link_name, c.url, c.name, c.group_id, c.expires_at AS scan_expires_at, c.screenshot IS NOT NULL AS scan_has_screenshot
        FROM shares h JOIN scans c ON c.id = h.scan_id
        WHERE h.user_id = ? AND c.expires_at > ? ORDER BY h.created_at DESC`,
     )
     .all(userId, now)
     .map((s) => ({ ...s, status: statusOf(s, now) }));
 }
+
+// The owner's private label for a link. Allowed on any of their links, ended or not: it is only
+// organisation, so it never touches the address, expiry, visibility or the public copy.
+export const renameShare = (db, userId, id, name) =>
+  db.prepare("UPDATE shares SET name = ? WHERE id = ? AND user_id = ?").run(name, id, userId).changes > 0;
 
 // Only ever earlier, only for a live share. A longer link is a new share.
 export function shortenShare(db, userId, id, expiresAt, now) {

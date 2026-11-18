@@ -92,6 +92,8 @@ export function historyRoutes({ db, now }) {
     });
   });
 
+  router.get("/scan-groups", (req, res) => res.json(listGroups(db, req.user.id)));
+
   router.post("/scan-groups", writes, (req, res) => {
     const name = parseGroupName(req.body?.name);
     if (name.error) return res.status(400).json({ error: name.error });
