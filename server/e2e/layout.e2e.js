@@ -128,6 +128,23 @@ const session = await (async () => {
   return { cookies, ids };
 })();
 
+// An account with groups but no scans or links: the plain "nothing yet" state, no empty group blocks beside it.
+const bare = await (async () => {
+  const b = await chromium.launch();
+  const c = await b.newContext({ ignoreHTTPSErrors: true });
+  const page = await c.newPage();
+  fake.who.sub = "layout-bare";
+  fake.who.email = "bare@example.com";
+  await page.goto(`${base}/auth/google/start`);
+  await page.waitForURL(`${base}/?signin=ok`);
+  await page.evaluate(async () => {
+    for (const name of ["Work", "Research"]) await fetch("/api/scan-groups", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name }) });
+  });
+  const cookies = await c.cookies();
+  await b.close();
+  return cookies;
+})();
+
 const engines = [["chromium", chromium], ["webkit", webkit], ["firefox", firefox]];
 let ran = 0;
 try {
@@ -221,6 +238,18 @@ try {
         await page.getByRole("button", { name: "Show all links" }).first().click();
         await page.getByRole("button", { name: /Remove filter: Scan/ }).waitFor({ state: "detached" });
         assert.ok((await page.getByRole("heading", { level: 3 }).count()) >= 4, `${where}: Show all links refreshes the list`);
+
+        // Groups but nothing saved: one plain empty state on each page.
+        const bareCtx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: size.width, height: size.height } });
+        await bareCtx.addCookies(bare);
+        const bp = await bareCtx.newPage();
+        await bp.goto(`${base}/history`);
+        await bp.getByRole("heading", { name: "No saved scans yet" }).waitFor();
+        assert.equal(await bp.getByText("Use Move to group").count(), 0, `${where}: no empty group blocks beside the My scans empty state`);
+        await bp.goto(`${base}/shares`);
+        await bp.getByRole("heading", { name: "No share links yet" }).waitFor();
+        assert.equal(await bp.getByText("No links for scans in this group yet.").count(), 0, `${where}: no empty group blocks beside the Share links empty state`);
+        await bareCtx.close();
 
         // A saved report: four tabs, each label drawn once, all inside the row (or the row scrolls, not the page).
         await page.goto(`${base}/?scan=${ids[0]}`);

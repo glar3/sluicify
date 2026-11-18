@@ -141,7 +141,7 @@ export function SharesPage({ me, title }) {
   const onlyScan = f.scan && !f.q && !f.host && !f.group && !f.status && !f.from && !f.to && !f.expires;
   const kind = emptyKind({ all: list.length, total: items.length, filters });
   const empty = kind === "match" && onlyScan ? "scan" : kind;
-  const sections = sectionsOf(items, groups, chips.length > 0, (s) => s.scanGroupId);
+  const sections = empty === "none" ? [] : sectionsOf(items, groups, chips.length > 0, (s) => s.scanGroupId);
 
   const panel = () => (
     <div className="space-y-4 text-sm">

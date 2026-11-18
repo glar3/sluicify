@@ -130,12 +130,18 @@ try {
   assert.equal(await dialog.getByText("What the link shows").count(), 0, "no preview step");
   assert.ok(!(await dialog.textContent()).includes("SECRET"), "the dialog shows no secrets");
   if (shots) await page.screenshot({ path: join(shots, "share-dialog.png") });
+  await dialog.getByLabel("Link name (optional)").fill("Board pack");
   await dialog.getByRole("button", { name: "Create link" }).click();
   await dialog.getByRole("heading", { name: "Link ready." }).waitFor();
   const link = await dialog.getByRole("textbox", { name: "Share link" }).inputValue();
   assert.match(link, new RegExp(`^${app.base}/s#[A-Za-z0-9_-]{22}$`));
   assert.equal(await dialog.getByRole("link", { name: "Manage this link" }).getAttribute("href"), `/shares?link=${link.split("#")[1]}`);
   await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  assert.deepEqual((await page.evaluate(async () => (await (await fetch("/api/shares")).json()).map((x) => x.name))), ["Board pack"], "the private name was saved with the link");
+  await page.getByRole("button", { name: "Share" }).click();
+  assert.equal(await dialog.getByLabel("Link name (optional)").inputValue(), "", "the next link does not inherit the previous name");
+  await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
 
   step("open the link in a fresh browser: no sign-in, no scan, previews wait for a click");

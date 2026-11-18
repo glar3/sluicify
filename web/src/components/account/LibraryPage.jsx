@@ -119,8 +119,8 @@ export function LibraryPage({ me, title }) {
   }
 
   const { items, total, saved, groups, hosts } = view.data;
-  const sections = sectionsOf(items, groups, filtersOn, (r) => r.groupId);
   const empty = emptyKind({ all: saved, total, filters });
+  const sections = empty === "none" ? [] : sectionsOf(items, groups, filtersOn, (r) => r.groupId);
   const clearAll = () => {
     setTyped("");
     setFilters(emptyFilters);

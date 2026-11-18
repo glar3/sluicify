@@ -37,6 +37,7 @@ export function ShareDialog({ scan, me, open, onOpenChange, onCloseFocus }) {
     if (!next) {
       setLink(null);
       setError(null);
+      setLinkName("");
     }
   }
 

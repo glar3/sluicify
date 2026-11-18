@@ -77,7 +77,9 @@ export function ActionMenu({ items, "aria-label": label, icon, align = "end" }) 
     document.addEventListener("pointerdown", away, true);
     document.addEventListener("keydown", esc, true);
     window.addEventListener("resize", place);
-    window.addEventListener("scroll", place, true);
+    // Scrolling the page or any container moves the trigger; scrolling inside the menu does not.
+    const onScroll = (e) => !card.current?.contains(e.target) && place();
+    window.addEventListener("scroll", onScroll, true);
     vv?.addEventListener("resize", place);
     vv?.addEventListener("scroll", place);
     return () => {
@@ -85,7 +87,7 @@ export function ActionMenu({ items, "aria-label": label, icon, align = "end" }) 
       document.removeEventListener("pointerdown", away, true);
       document.removeEventListener("keydown", esc, true);
       window.removeEventListener("resize", place);
-      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("scroll", onScroll, true);
       vv?.removeEventListener("resize", place);
       vv?.removeEventListener("scroll", place);
     };
