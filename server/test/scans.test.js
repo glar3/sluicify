@@ -268,3 +268,59 @@ test("scan input is validated and private addresses stay blocked", async () => {
   }
   await app.close();
 });
+
+// ---- Video stills: live result only ------------------------------------------
+
+const STILL = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10, 1, 2, 3]).toString("base64")}`;
+const MANIFEST = "https://video.example/live/master.m3u8";
+const MP4 = "https://video.example/clip.mp4";
+
+function videoScanner(videos) {
+  const base = fakeScanner();
+  const scanner = async (u, o) => {
+    scanner.calls++;
+    const r = await base(u, o);
+    for (const url of [MANIFEST, MP4]) {
+      r.entries.push({ url, method: "GET", type: "media", status: 200, contentType: "video/mp4", size: 10, error: null, blocked: false, headers: {} });
+    }
+    return { ...r, videos };
+  };
+  scanner.calls = 0;
+  return scanner;
+}
+const thumbs = (result) => Object.values(result.groups).flat().filter((e) => e.thumb).map((e) => [e.url, e.thumb]);
+
+test("video stills attach to their request in the live result, signed out and signed in", async () => {
+  const videos = [{ src: MP4, thumb: STILL }, { src: "blob:https://x.example/abc", thumb: STILL }];
+  const { app, user, scan } = await setup({ scanner: videoScanner(videos) });
+  const out = await scan(client(app.base));
+  assert.deepEqual(thumbs(out).map(([u]) => u).sort(), [MANIFEST, MP4].sort());
+  const a = await user("g-a");
+  assert.equal(thumbs(await scan(a)).length, 2);
+  await app.close();
+});
+
+test("a blob video is not guessed onto one of several manifests", async () => {
+  const { app, scan } = await setup({
+    scanner: async (u) => {
+      const r = await fakeScanner()(u);
+      for (const url of [MANIFEST, "https://video.example/other/master.m3u8"]) {
+        r.entries.push({ url, method: "GET", type: "media", status: 200, contentType: "application/vnd.apple.mpegurl", size: 10, error: null, blocked: false, headers: {} });
+      }
+      return { ...r, videos: [{ src: "blob:https://x.example/abc", thumb: STILL }] };
+    },
+  });
+  assert.equal(thumbs(await scan(client(app.base))).length, 0);
+  await app.close();
+});
+
+test("video stills are never saved, so a reopened scan has none", async () => {
+  const { app, user, scan } = await setup({ scanner: videoScanner([{ src: MP4, thumb: STILL }]) });
+  const a = await user("g-a");
+  const live = await scan(a);
+  assert.equal(thumbs(live).length, 1);
+  assert.ok(!app.db.prepare("SELECT snapshot FROM scans").get().snapshot.includes(STILL.slice(-12)));
+  const reopened = await (await a.request(`/api/scans/${live.id}`)).json();
+  assert.equal(thumbs(reopened).length, 0);
+  await app.close();
+});

@@ -90,6 +90,7 @@ async function runScan(targetUrl, signal) {
       entries: [...entries.values()],
       finalUrl: page.url(),
       screenshot: await captureScreenshot(page),
+      videos: await captureVideoThumbs(page),
       // Includes cookies set by JavaScript, not just Set-Cookie headers.
       cookies: await context.cookies().catch(() => []),
     };
@@ -113,4 +114,61 @@ async function captureScreenshot(page) {
     }
   }
   return null;
+}
+
+const THUMB_MAX = 4;
+const THUMB_BYTES = 40 * 1024;
+const JPEG_URL = /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/;
+
+// One small still per video the page is actually showing, so the gallery can show something
+// besides an icon. The frame is a picture of what is on screen at the end of the scan (never the
+// video file) and is shown only in the live result: it is not saved, not shared, not kept.
+// Returns [{ src, thumb }]: src is the video's address (a blob: for streams played through
+// script), thumb a JPEG data URL under THUMB_BYTES. The page controls what the evaluate
+// returns, so it is checked here: type, shape and size.
+async function captureVideoThumbs(page) {
+  const out = [];
+  try {
+    const videos = await page.locator("video:visible").all();
+    for (const video of videos.slice(0, THUMB_MAX)) {
+      try {
+        const info = await video.evaluate(
+          (v) => {
+            if (v.readyState < 2 || v.videoWidth < 80 || v.videoHeight < 45) return null;
+            let frame = null;
+            try {
+              const c = document.createElement("canvas");
+              c.width = 320;
+              c.height = Math.round((320 * v.videoHeight) / v.videoWidth);
+              c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+              frame = c.toDataURL("image/jpeg", 0.5); // throws when the video is cross-origin without CORS
+            } catch {
+              // fall back to a screenshot of the element
+            }
+            return { src: String(v.currentSrc || v.src || ""), frame };
+          },
+          null,
+          { timeout: 1500 },
+        );
+        if (!info) continue;
+        let thumb = typeof info.frame === "string" && JPEG_URL.test(info.frame) ? info.frame : null;
+        if (!thumb) {
+          for (const quality of [40, 20]) {
+            const jpeg = await video.screenshot({ type: "jpeg", quality, timeout: 2000 });
+            if (jpeg.length <= THUMB_BYTES) {
+              thumb = `data:image/jpeg;base64,${jpeg.toString("base64")}`;
+              break;
+            }
+          }
+        }
+        const head = thumb ? Buffer.from(thumb.slice(23, 31), "base64") : null; // JPEG magic, as for the screenshot
+        if (head && head[0] === 0xff && head[1] === 0xd8 && thumb.length <= THUMB_BYTES * 1.4) out.push({ src: info.src.slice(0, 2000), thumb });
+      } catch {
+        // this video went away or would not paint: skip it
+      }
+    }
+  } catch {
+    // page crashed: no thumbnails
+  }
+  return out;
 }

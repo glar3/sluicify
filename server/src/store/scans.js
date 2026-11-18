@@ -46,7 +46,9 @@ export const screenshotDataUrl = (bytes) => (bytes ? `data:image/jpeg;base64,${B
 // trimmed to a size bound. Huge pages lose headers first, then requests.
 export function savedSnapshot(result) {
   const { screenshot: _screenshot, ...rest } = result;
-  let snapshot = rest;
+  // Video stills are for the live result only; they are never saved.
+  const groups = Object.fromEntries(Object.entries(rest.groups).map(([g, list]) => [g, list.map(({ thumb: _thumb, ...e }) => e)]));
+  let snapshot = { ...rest, groups };
   let json = JSON.stringify(snapshot);
   if (json.length > MAX_SNAPSHOT_CHARS) {
     const groups = Object.fromEntries(

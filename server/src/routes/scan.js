@@ -13,15 +13,31 @@ import { cacheKey, findFresh, saveScan, screenshotDataUrl } from "../store/scans
 
 const DAY = 24 * 60 * 60 * 1000;
 
+// Which request each video still belongs to: a video playing a file by address is that file's
+// request; a stream played through script reports a blob: address, so it goes to the page's one
+// stream manifest (and to nothing when there are several, rather than guess).
+function thumbsByUrl(raw, videos) {
+  const out = new Map();
+  const manifests = raw.filter((e) => /\.(m3u8|mpd)(\?|$)/i.test(e.url));
+  for (const { src, thumb } of videos) {
+    const hit = raw.find((e) => e.url === src);
+    const target = hit ?? (src.startsWith("blob:") && manifests.length === 1 ? manifests[0] : null);
+    if (target && !out.has(target.url)) out.set(target.url, thumb);
+  }
+  return out;
+}
+
 // Raw browser capture → the redacted result the app shows and saves.
-export function buildResult(targetUrl, { entries: raw, finalUrl, screenshot, cookies: rawCookies }) {
+export function buildResult(targetUrl, { entries: raw, finalUrl, screenshot, cookies: rawCookies, videos = [] }) {
   // Compare against the final page, so a redirect to a sister domain isn't "third party".
   const site = siteOf(finalUrl.startsWith("http") ? finalUrl : targetUrl.href);
   const cookies = summarizeCookies(rawCookies, site);
+  const thumbs = thumbsByUrl(raw, videos);
   const entries = raw.map((entry) => {
     const tracker = trackerInfo(entry.url, site);
     return {
       ...entry,
+      ...(thumbs.has(entry.url) ? { thumb: thumbs.get(entry.url) } : {}),
       url: redactUrl(entry.url),
       headers: redactHeaders(entry.headers),
       thirdParty: siteOf(entry.url) !== site,
@@ -39,6 +55,17 @@ export function buildResult(targetUrl, { entries: raw, finalUrl, screenshot, coo
     cookies,
     groups: groupEntries(entries),
   };
+}
+
+// Video stills live only in the response to the scan that took them: the saved copy leaves them
+// out, so this puts them back for that one response.
+function withThumbs(body, result) {
+  const thumbs = new Map(Object.values(result.groups).flat().filter((e) => e.thumb).map((e) => [e.url, e.thumb]));
+  if (!thumbs.size) return body;
+  const groups = Object.fromEntries(
+    Object.entries(body.groups).map(([g, list]) => [g, list.map((e) => (thumbs.has(e.url) ? { ...e, thumb: thumbs.get(e.url) } : e))]),
+  );
+  return { ...body, groups };
 }
 
 // A saved scan as the app receives it, from a scan, a reuse or a reopen.
@@ -110,7 +137,7 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
         if (!req.user) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false };
         const row = saveScan(db, req.user.id, { key, result }, now(), config);
         if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused };
-        return savedResponse(row);
+        return withThumbs(savedResponse(row), result);
       };
       try {
         let body;
