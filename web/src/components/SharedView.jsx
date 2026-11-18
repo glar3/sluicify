@@ -9,8 +9,8 @@ import { Toolbar, TABS } from "./Toolbar.jsx";
 import { Gallery, RequestList } from "./ResultsList.jsx";
 import { RequestDetail } from "./RequestDetail.jsx";
 import { DEFAULT_FILTERS, filterEntries, formatDate, hostOf, plural, previewKind, timeAgo, timeLeft } from "../lib.js";
-import { Button, TabBar } from "glisse";
-import { slots } from "./settings/ui.jsx";
+import { Button } from "glisse";
+import { ReportTabs } from "./ReportTabs.jsx";
 
 const STATES = {
   invalid: ["This link isn't complete", "Check you copied the whole address, including the part after #."],
@@ -161,23 +161,14 @@ Why:
           </div>
         </div>
         <div className="order-last w-full pb-1 sm:order-none sm:w-auto sm:pb-0">
-          <TabBar
+          <ReportTabs
             aria-label="Report views"
-            items={TABS.map(([key, label]) => ({
-              value: key,
-              label: (
-                <>
-                  {label}
-                  {tabCounts[key] != null && <span className="ml-1.5 hidden font-mono text-xs text-faint tabular-nums sm:inline">{tabCounts[key]}</span>}
-                </>
-              ),
-            }))}
+            items={TABS.map(([key, label]) => ({ value: key, label, count: tabCounts[key] }))}
             value={tab}
             onValueChange={(key) => {
               setTab(key);
               setActiveId(null);
             }}
-            style={slots(TABS.map(([key, label]) => `${label} ${tabCounts[key] ?? ""}`), 32)}
           />
         </div>
         <a href="/" className="btn-primary ml-auto mb-2 !h-11 fine:!h-9">

@@ -132,11 +132,8 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
           {tag}
           {title && <p className="mt-4 text-xs text-faint">{title}</p>}
           {data.trimmed && (
-            <p role="note" className="mb-4 flex items-start gap-2 rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-ink">
-              <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warning" />
-              <span>
-                <span className="font-medium text-warning">Partial scan.</span> The page was very large, so some requests were left out of this copy.
-              </span>
+            <p role="note" className="mb-4 text-sm leading-relaxed text-muted">
+              <span className="font-medium text-ink">Partial scan.</span> The page was very large, so some requests were left out of this copy.
             </p>
           )}
           <div className="flex items-center gap-4 sm:gap-6">

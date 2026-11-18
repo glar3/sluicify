@@ -104,7 +104,7 @@ function Shell({ me, busy = false, form, children }) {
         </div>
       </header>
       <main className="relative flex-1 flex flex-col overflow-x-clip">{children()}</main>
-      <footer className={`shrink-0 border-t border-border px-4 sm:px-6 py-2 text-xs text-muted flex flex-wrap items-center gap-x-5 ${form ? "pb-24 sm:pb-2" : ""}`}>
+      <footer className={`shrink-0 border-t border-border px-4 sm:px-6 py-2 text-xs text-muted flex flex-wrap items-center gap-x-5 ${form ? "pb-[calc(env(safe-area-inset-bottom,0px)+6rem)] sm:pb-2" : ""}`}>
         {LEGAL.map(([label, href]) => (
           <a key={href} href={href} className="inline-flex min-h-11 items-center px-2 hover:text-ink fine:min-h-8">
             {label}

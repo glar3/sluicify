@@ -427,7 +427,7 @@ export function SecurityTab({ me, save }) {
   return (
     <>
       {needReauth && u.identities[0] && (
-        <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
+        <p role="status" className="mb-4 text-sm leading-relaxed text-ink">
           For safety, sign in again before changing your sign-in methods.{" "}
           <a href={reauthUrl(u.identities[0].provider, "/settings/security")} className={link}>
             Sign in again
@@ -435,7 +435,7 @@ export function SecurityTab({ me, save }) {
         </p>
       )}
       {notice && !needReauth && (
-        <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
+        <p role="status" className="mb-4 text-sm leading-relaxed text-ink">
           {notice}
         </p>
       )}

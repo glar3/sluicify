@@ -90,7 +90,7 @@ export function ShareFields({ value, onChange, defaultHours, keepLabel, keepNote
 // "Anyone with the link can view this report. Saved copies cannot be recalled."
 export function ShareWarning() {
   return (
-    <p role="note" className="rounded-md border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-ink">
+    <p role="note" className="pt-1 text-sm leading-relaxed text-muted">
       Anyone with the link can view this report. Saved copies cannot be recalled.
     </p>
   );

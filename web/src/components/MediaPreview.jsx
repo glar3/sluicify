@@ -117,7 +117,7 @@ function HlsVideo({ url, poster, onReady, onError, className }) {
 // is only the explanation, kept to one compact line.
 function Fallback({ children }) {
   return (
-    <p role="status" className="rounded-md border border-border bg-raised px-3 py-2 text-xs text-muted">
+    <p role="status" className="text-xs leading-relaxed text-muted">
       {children}
     </p>
   );

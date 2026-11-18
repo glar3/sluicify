@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Button, Input, Menu, TabBar } from "glisse";
-import { slots } from "./settings/ui.jsx";
+import { Button, Input } from "glisse";
+import { ActionMenu } from "./ActionMenu.jsx";
+import { ReportTabs } from "./ReportTabs.jsx";
 import {
   AlertTriangle,
   Check,
@@ -107,19 +108,6 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
   const { copied, copy } = useCopy();
   const phone = useMediaQuery("(max-width: 639px)");
   const barRef = useStickyBar();
-  const tabsRef = useRef(null);
-  // Glisse tab items carry no attributes of their own, so mark them for the tour here.
-  useEffect(() => {
-    tabsRef.current?.querySelectorAll('[role="tab"]').forEach((el, i) => {
-      el.dataset.tour = `tab-${TABS[i][0]}`;
-    });
-  });
-  const shownTab = useRef(null);
-  useEffect(() => {
-    if (shownTab.current === tab) return;
-    shownTab.current = tab; // only when the tab changes, so it never fights a manual scroll
-    tabsRef.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
-  });
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000); // keep "x min ago" fresh
@@ -207,25 +195,16 @@ export function ResultBar({ data, host, tab, setTab, tabCounts, source, signedIn
               </>
             ))}
           <div data-tour={phone && onShare ? "share-button" : undefined}>
-            <Menu aria-label="More actions" items={menuItems} />
+            <ActionMenu aria-label="More actions" items={menuItems} />
           </div>
         </div>
       </div>
-      <div ref={tabsRef} className="order-[-1] w-full sticky top-0 z-20 overflow-x-auto border-b border-border bg-desk/95 px-4 py-2 backdrop-blur [scrollbar-width:none] sm:px-6 md:static md:overflow-visible [&::-webkit-scrollbar]:hidden md:z-auto md:order-none md:mt-3 md:w-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none xl:col-start-2 xl:row-start-1 xl:mt-0 xl:justify-self-center">
-        <TabBar
+      <div className="order-[-1] w-full sticky top-0 z-20 border-b border-border bg-desk px-2 sm:px-6 md:static md:z-auto md:order-none md:mt-3 md:w-auto md:border-0 md:bg-transparent md:p-0 xl:col-start-2 xl:row-start-1 xl:mt-0 xl:justify-self-center">
+        <ReportTabs
           aria-label="Result views"
-          items={TABS.map(([key, label]) => ({
-            value: key,
-            label: (
-              <>
-                {label}
-                {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs tabular-nums text-faint">{tabCounts[key]}</span>}
-              </>
-            ),
-          }))}
+          items={TABS.map(([key, label]) => ({ value: key, label, count: tabCounts[key] }))}
           value={tab}
           onValueChange={setTab}
-          style={{ ...slots(TABS.map(([key, label]) => `${label} ${tabCounts[key] ?? ""}`), -4000), maxWidth: "none" }}
         />
       </div>
     </div>
@@ -555,9 +534,11 @@ export function ChipRow({ chips, onClearAll }) {
           </Chip>
         ))}
       </div>
-      <button type="button" onClick={onClearAll} className="h-11 fine:h-9 shrink-0 px-2 text-sm text-muted underline underline-offset-2 hover:text-ink">
-        Clear all
-      </button>
+      {onClearAll && (
+        <button type="button" onClick={onClearAll} className="h-11 fine:h-9 shrink-0 px-2 text-sm text-muted underline underline-offset-2 hover:text-ink">
+          Clear all
+        </button>
+      )}
     </div>
   );
 }

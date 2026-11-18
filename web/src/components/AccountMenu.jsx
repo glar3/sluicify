@@ -1,6 +1,6 @@
 import { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Menu } from "glisse";
+import { ActionMenu } from "./ActionMenu.jsx";
 import { Check, LogIn, LogOut, User, X } from "lucide-react";
 import { useTheme } from "../hooks/useTheme.js";
 import { api } from "../api.js";
@@ -107,7 +107,7 @@ export function AccountMenu({ me }) {
     const canSignIn = me.signIn?.available?.length > 0;
     return (
       <div data-tour="account-menu" className="shrink-0">
-        <Menu
+        <ActionMenu
           aria-label="Account menu"
           icon={<User size={16} aria-hidden />}
           items={[
@@ -124,7 +124,7 @@ export function AccountMenu({ me }) {
   const initials = initialsOf(me.user);
   return (
     <div data-tour="account-menu" className="shrink-0">
-      <Menu
+      <ActionMenu
         aria-label={`Account menu, ${label}`}
         icon={initials ? <span className="text-xs font-semibold" aria-hidden>{initials}</span> : <User size={16} aria-hidden />}
         items={[

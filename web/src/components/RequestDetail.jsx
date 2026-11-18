@@ -157,12 +157,9 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
         )}
         {shared && entry.query && <p className="mt-2 text-xs text-muted">The part after the question mark was removed for sharing.</p>}
         {risks.length > 0 && (
-          <div role="note" className="mt-4 flex gap-2 rounded-md bg-warning/10 border border-warning/30 p-4 text-xs text-ink">
-            <ShieldAlert size={14} aria-hidden className="shrink-0 mt-0.5 text-warning" />
-            <span>
-              Copying the full address may share identifiers: {risks.join("; ")}. Copy redacted drops the query and key-like parts.
-            </span>
-          </div>
+          <p role="note" className="mt-4 text-xs leading-relaxed text-muted">
+            Copying the full address may share identifiers: {risks.join("; ")}. Copy redacted drops the query and key-like parts.
+          </p>
         )}
       </Section>
 

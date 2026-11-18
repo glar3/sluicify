@@ -11,7 +11,7 @@ export function OriginNotice({ signIn }) {
   const origin = originMismatch(signIn);
   if (!origin) return null;
   return (
-    <p role="status" className="mb-4 rounded-lg border border-border bg-raised p-3 text-sm text-ink">
+    <p role="status" className="mb-4 text-sm leading-relaxed text-ink">
       This copy of Sluicify is set up for <span className="font-mono">{origin}</span>, but you opened it at <span className="font-mono">{window.location.origin}</span>. Sign-in and sharing only work at the first address, so changes here may be refused.{" "}
       <a href={`${origin}${window.location.pathname}`} className="text-accent underline underline-offset-2 hover:text-accent-hover">
         Open it there
