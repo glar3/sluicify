@@ -138,8 +138,20 @@ jsonl net < <(docker exec -i "$SCN" node --input-type=module - "$APPIP" < script
 section "Real Chromium against hostile and public destinations, and with the proxy bypassed"
 jsonl chromium < <(docker exec -i "$SCN" node --input-type=module - < scripts/isolation/chromium-probe.mjs)
 
-section "Control channel (run from the app container: it is the only caller with the socket and key)"
-jsonl handoff < <(docker exec -i "$APP" node --input-type=module - < scripts/isolation/handoff-probe.mjs)
+section "Control channel (run from the app container, playing the app with a key of its own: the app's real private key lives only in the app's memory)"
+docker exec -i "$APP" node --input-type=module - prepare < scripts/isolation/handoff-probe.mjs > "$TMP/handoff1"
+jsonl handoff < "$TMP/handoff1"
+STATE=$(grep '^{"state"' "$TMP/handoff1")
+[ -n "$STATE" ]; check "the probe produced tickets to carry across a scanner restart" $?
+section "Scanner restart: tickets from before it must all be refused (docker restart of the scanner container)"
+docker restart "$SCN" >/dev/null; check "scanner container restarts" $?
+for i in $(seq 1 60); do
+  [ "$(docker inspect -f '{{.State.Health.Status}}' "$SCN")" = healthy ] && break
+  sleep 2
+done
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$SCN")" = healthy ]; check "scanner passes its isolation self-test again after the restart" $?
+docker exec -i -e "STATE=$STATE" "$APP" node --input-type=module - after < scripts/isolation/handoff-probe.mjs > "$TMP/handoff2"
+jsonl handoff-after < "$TMP/handoff2"
 
 section "Backup and restore on the real container volume (synthetic rows, disposable volume)"
 jsonl backup < <(docker exec -i "$APP" node --input-type=module - < scripts/isolation/backup-probe.mjs)

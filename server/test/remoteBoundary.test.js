@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomBytes } from "node:crypto";
 import { startFakeProvider } from "./helpers/fakeProvider.js";
 import { fakeScanner } from "./helpers/fakeScanner.js";
 import { client, signIn, startApp } from "./helpers/harness.js";
 import { createRemoteScanner } from "../src/scanner/remoteScan.js";
+import { newTicketKeys, parsePublicKey } from "../src/scanner/protocol.js";
 import { createScannerService } from "../src/scanner/service.js";
 
 // The signed-in path through the REAL boundary: the app's client -> a socket -> the scanner's handler
@@ -21,15 +21,16 @@ before(async () => {
 });
 after(() => fake.close());
 
-const key = randomBytes(32);
+const keys = newTicketKeys();
+const pub = parsePublicKey(keys.pub);
 let n = 0;
 const socketPath = () => (process.platform === "win32" ? `\\\\.\\pipe\\sluicify-boundary-${process.pid}-${n++}` : join(mkdtempSync(join(tmpdir(), "sluicify-sock-")), "s.sock"));
 
 async function boundary() {
   const path = socketPath();
-  const server = createScannerService({ scan: fakeScanner(), ready: () => true, key: () => key, maxConcurrent: 1 });
+  const server = createScannerService({ scan: fakeScanner(), ready: () => true, publicKey: () => pub, maxConcurrent: 1 });
   await new Promise((r) => server.listen(path, r));
-  return { scanner: createRemoteScanner({ socketPath: path, key }), close: () => new Promise((r) => (server.close(r), server.closeAllConnections())) };
+  return { scanner: createRemoteScanner({ socketPath: path, privateKey: keys.privateKey }), close: () => new Promise((r) => (server.close(r), server.closeAllConnections())) };
 }
 
 // Everything that legitimately differs between two runs (ids and clocks) is dropped before comparing.

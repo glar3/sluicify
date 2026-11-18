@@ -5,7 +5,7 @@ import { openDb } from "./db/db.js";
 import { startMaintenance } from "./db/maintenance.js";
 import { createApp } from "./app.js";
 import { createProviders } from "./auth/providers.js";
-import { createRemoteScanner, provisionKey } from "./scanner/remoteScan.js";
+import { createRemoteScanner, provisionTicketKeys } from "./scanner/remoteScan.js";
 import { withScanSlot } from "./scanner/scanSlots.js";
 
 const problems = startupProblems(config);
@@ -27,7 +27,7 @@ if (config.publicUrl) {
 // Scans run in the separate scanner container. If scanning is switched off there is no key and no client.
 // Admission (how many at once, how many may wait, leaving the queue when the visitor goes) stays here.
 const remote = config.scanner.enabled
-  ? createRemoteScanner({ socketPath: config.scanner.socket, key: provisionKey(config.scanner.keyFile), scanTimeoutMs: config.scanTimeoutMs })
+  ? createRemoteScanner({ socketPath: config.scanner.socket, privateKey: provisionTicketKeys(config.scanner.pubKeyFile), scanTimeoutMs: config.scanTimeoutMs })
   : undefined;
 const scanner = remote && ((url, opts = {}) => withScanSlot(() => remote(url, opts), config, opts.signal));
 console.log(JSON.stringify({ event: "scanning", enabled: Boolean(scanner), maxConcurrent: config.maxConcurrentScans }));

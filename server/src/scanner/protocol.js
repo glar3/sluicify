@@ -1,21 +1,38 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
 
 // The one narrow channel between the app (accounts, database) and the scanner (Chromium).
 //
-//   app ── POST /scan { ticket } ──▶ scanner          over a Unix socket on a volume only these two share
-//   app ◀── { job, capture } + MAC ── scanner          the answer to that same request, nothing else
+//   app ── GET /health ──────────────▶ scanner          which scanner instance (epoch) is this?
+//   app ── POST /scan { ticket } ────▶ scanner          over a Unix socket on a volume only these two share
+//   app ◀── { job, epoch, capture } ── scanner          the answer to that same request, nothing else
 //
-// There is no callback into the app and no general proxy endpoint. A ticket names one job (a random
-// id), one URL and an expiry, and is signed with a key the scanner can only use to check tickets.
-// The scanner accepts a job id once. The app accepts one completion per job it is waiting for.
-// Everything the scanner sends back is treated as untrusted: counted while it arrives, checked
-// against a schema, and clipped, before the app redacts it and stores anything.
+// There is no callback into the app and no general proxy endpoint.
+//
+// Authority to scan flows one way. The app holds an Ed25519 PRIVATE key that exists only in its own
+// memory; the scanner is given the PUBLIC key. A ticket names one job (a random id), one scanner
+// epoch, one URL and an expiry, and carries the app's signature over all of them. So the scanner can
+// check a ticket but can never make one, and neither can Chromium, even a compromised one running as
+// the scanner's own user: there is nothing here for it to read that lets it mint authority.
+//
+// The epoch is a random value the scanner makes up at every start. The app reads it from /health and
+// signs it into each ticket, so a ticket only works on the scanner instance it was written for: after
+// a restart every earlier ticket, used or not, fails on the epoch before anything else is looked at.
+// The epoch itself is not authenticated and does not need to be: a scanner that announced a wrong one
+// would only be refusing its own tickets.
+//
+// Answers are NOT signed. The signer would be the scanner, which is exactly the party a signature
+// would have to protect against, so it would prove nothing. What the app relies on instead is where the
+// answer comes from (the one Unix socket only these two containers mount), that it is the answer to the
+// request it just made, that it names the job and epoch asked for, and that everything in it is treated
+// as untrusted: counted while it arrives, rebuilt from a schema, clipped, then redacted. None of that
+// makes what a compromised scanner reports TRUE. It limits what the report can do to the app.
 
 export const LIMITS = {
   ticketBytes: 4096, // the request body: one URL plus a signature
   ticketMaxAheadMs: 120_000, // a ticket can't be dated further ahead than this
   resultBytes: 8 * 1024 * 1024, // the whole answer, counted as it arrives
   errorBytes: 4096,
+  healthBytes: 1024,
   entries: 10_000,
   url: 8192,
   headers: 100,
@@ -30,64 +47,87 @@ export const LIMITS = {
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
 const ID = /^[A-Za-z0-9_-]{22}$/;
 export const newJobId = () => randomBytes(16).toString("base64url");
+export const newEpoch = newJobId;
+export const isId = (v) => typeof v === "string" && ID.test(v);
 
-const mac = (key, text) => createHmac("sha256", key).update(text).digest();
-const same = (a, b) => a.length === b.length && timingSafeEqual(a, b);
+// ---- Keys ----------------------------------------------------------------------------------------
+
+// A fresh pair for this app run. The private half stays a KeyObject in memory and is never written
+// anywhere; `pub` is the text the scanner is given.
+export function newTicketKeys() {
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  return { privateKey, pub: publicKey.export({ type: "spki", format: "der" }).toString("base64url") };
+}
+
+// The scanner's side: read the text back into a key it can only verify with. Null if it is not one.
+export function parsePublicKey(text) {
+  try {
+    const key = createPublicKey({ key: Buffer.from(String(text).trim(), "base64url"), format: "der", type: "spki" });
+    return key.asymmetricKeyType === "ed25519" ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+// For tests that need to hold a private key as bytes (the app never does).
+export const privateKeyFromPem = (pem) => createPrivateKey(pem);
 
 // ---- Tickets (app signs, scanner verifies) -----------------------------------------------------
 
-export function signTicket(key, { job, url, exp }) {
-  return JSON.stringify({ v: 1, job, url, exp, mac: b64(mac(key, `sluicify-ticket-v1\n${job}\n${exp}\n${url}`)) });
+const ticketText = ({ job, epoch, url, exp }) => Buffer.from(["sluicify-ticket-v2", job, epoch, exp, url].join("\n"));
+
+export function signTicket(privateKey, { job, epoch, url, exp }) {
+  return JSON.stringify({ v: 2, job, epoch, url, exp, sig: b64(sign(null, ticketText({ job, epoch, url, exp }), privateKey)) });
 }
 
-// Returns { job, url, exp } or throws an Error with .code: "bad_ticket" | "expired".
-export function verifyTicket(key, body, now = Date.now()) {
+const refuse = (code) => Object.assign(new Error(code), { code });
+
+// Returns { job, epoch, url, exp } or throws an Error with .code:
+//   "bad_ticket"   not a ticket we could have been sent: malformed, or the signature does not check
+//   "stale_epoch"  properly signed, but for another scanner instance (this one has restarted since)
+//   "expired"      properly signed for this instance, but past its time or dated too far ahead
+// The signature is checked first, so only the app's own tickets reach the epoch and time checks.
+export function verifyTicket(publicKey, body, { epoch, now = Date.now() }) {
   let t;
   try {
     t = JSON.parse(body);
   } catch {
-    throw Object.assign(new Error("malformed"), { code: "bad_ticket" });
+    throw refuse("bad_ticket");
   }
-  if (!t || t.v !== 1 || typeof t.job !== "string" || !ID.test(t.job) || typeof t.url !== "string" || t.url.length > 2048 || !Number.isInteger(t.exp) || typeof t.mac !== "string") {
-    throw Object.assign(new Error("malformed"), { code: "bad_ticket" });
+  if (!t || t.v !== 2 || !isId(t.job) || !isId(t.epoch) || typeof t.url !== "string" || t.url.length > 2048 || !Number.isInteger(t.exp) || typeof t.sig !== "string") {
+    throw refuse("bad_ticket");
   }
-  const expected = mac(key, `sluicify-ticket-v1\n${t.job}\n${t.exp}\n${t.url}`);
-  let given;
+  let ok = false;
   try {
-    given = Buffer.from(t.mac, "base64url");
+    ok = verify(null, ticketText(t), publicKey, Buffer.from(t.sig, "base64url"));
   } catch {
-    throw Object.assign(new Error("malformed"), { code: "bad_ticket" });
+    ok = false;
   }
-  if (!same(expected, given)) throw Object.assign(new Error("signature"), { code: "bad_ticket" });
-  if (t.exp <= now || t.exp > now + LIMITS.ticketMaxAheadMs) throw Object.assign(new Error("expired"), { code: "expired" });
-  return { job: t.job, url: t.url, exp: t.exp };
+  if (!ok) throw refuse("bad_ticket");
+  if (t.epoch !== epoch) throw refuse("stale_epoch");
+  if (t.exp <= now || t.exp > now + LIMITS.ticketMaxAheadMs) throw refuse("expired");
+  return { job: t.job, epoch: t.epoch, url: t.url, exp: t.exp };
 }
 
-// A job id is accepted once. Remembered until its ticket would have expired, with a hard size bound
-// (when full, the oldest entries go, and an expired ticket is refused anyway).
+// A job id is accepted once. Remembered until its ticket would have expired. The check and the
+// remembering are one synchronous step, so two identical tickets arriving together cannot both win.
+// It never forgets an entry that could still be replayed to make room: when it is full of unexpired
+// ones it says "full" and the caller refuses the job (fail closed), rather than evicting.
+// Returns "new", "replay" or "full".
 export function createSeenJobs(max = 2048) {
   const seen = new Map(); // job -> exp
   return {
     firstUse(job, exp, now = Date.now()) {
       for (const [id, until] of seen) if (until <= now) seen.delete(id);
-      if (seen.has(job)) return false;
-      while (seen.size >= max) seen.delete(seen.keys().next().value);
+      if (seen.has(job)) return "replay";
+      if (seen.size >= max) return "full";
       seen.set(job, exp);
-      return true;
+      return "new";
     },
     get size() {
       return seen.size;
     },
   };
-}
-
-// ---- Results (scanner signs, app verifies) -----------------------------------------------------
-
-export const resultMac = (key, job, body) => b64(mac(key, `sluicify-result-v1\n${job}\n${createHash("sha256").update(body).digest("hex")}`));
-
-export function verifyResultMac(key, job, body, given) {
-  if (typeof given !== "string") return false;
-  return same(Buffer.from(resultMac(key, job, body), "base64url"), Buffer.from(given, "base64url"));
 }
 
 // ---- Schema ------------------------------------------------------------------------------------

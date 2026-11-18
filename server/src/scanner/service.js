@@ -2,7 +2,7 @@ import http from "node:http";
 import { chmodSync, existsSync, readFileSync, unlinkSync } from "node:fs";
 import { browserScan, launchBrowser } from "./browserScan.js";
 import { inspectChromium } from "./isolation.js";
-import { LIMITS, createSeenJobs, resultMac, verifyTicket } from "./protocol.js";
+import { LIMITS, createSeenJobs, newEpoch, parsePublicKey, verifyTicket } from "./protocol.js";
 import { settings } from "./settings.js";
 import { parseTarget } from "../middleware/validateUrl.js";
 
@@ -39,10 +39,12 @@ async function selfTest() {
   return state.ready;
 }
 
-function readKey() {
+// The app's PUBLIC ticket key, read afresh for each job (the app writes a new one at every start).
+// It can only check tickets. Anyone who can write this file can choose which tickets THIS scanner
+// accepts, which includes this scanner itself and nothing else: the app never reads the file back.
+function readPublicKey() {
   try {
-    const key = Buffer.from(readFileSync(settings.keyFile, "utf8").trim(), "base64url");
-    return key.length >= 32 ? key : null;
+    return parsePublicKey(readFileSync(settings.pubKeyFile, "utf8"));
   } catch {
     return null;
   }
@@ -71,30 +73,30 @@ function readBody(req, max) {
 
 // Fit the answer under the result cap: request headers go first (they are the bulk), then the
 // last requests. The cap is on the encoded answer, so what the app counts is what we measured.
-export function encode(job, capture, cap = LIMITS.resultBytes) {
+export function encode(job, epoch, capture, cap = LIMITS.resultBytes) {
   let body = "";
   try {
-    body = JSON.stringify({ job, capture });
+    body = JSON.stringify({ job, epoch, capture });
   } catch {
     // a capture too large to even write as one string: fall through to trimming
   }
   if (body && Buffer.byteLength(body) <= cap) return body;
   let entries = capture.entries.map((e) => ({ ...e, headers: {} }));
   for (;;) {
-    body = JSON.stringify({ job, capture: { ...capture, entries } });
+    body = JSON.stringify({ job, epoch, capture: { ...capture, entries } });
     if (Buffer.byteLength(body) <= cap || entries.length === 0) return body;
     entries = entries.slice(0, Math.floor(entries.length * 0.8));
   }
 }
 
 // The arguments other than `scan` exist so tests can run the real handler without a browser.
-export function createScannerService({ scan = browserScan, now = Date.now, ready = () => state.ready, key: keySource = readKey, maxConcurrent = settings.maxConcurrentScans } = {}) {
+export function createScannerService({ scan = browserScan, now = Date.now, ready = () => state.ready, publicKey: keySource = readPublicKey, maxConcurrent = settings.maxConcurrentScans, epoch = newEpoch(), seenMax } = {}) {
   let running = 0;
-  const seen = createSeenJobs();
+  const seen = createSeenJobs(seenMax);
 
   const server = http.createServer(async (req, res) => {
     try {
-      if (req.method === "GET" && req.url === "/health") return json(res, ready() ? 200 : 503, { ok: ready(), reason: state.reason });
+      if (req.method === "GET" && req.url === "/health") return json(res, ready() ? 200 : 503, { ok: ready(), reason: state.reason, epoch });
       if (req.method !== "POST" || req.url !== "/scan") return json(res, 404, { error: "not_found" });
 
       if (!ready()) return json(res, 503, { error: "unavailable" });
@@ -110,30 +112,39 @@ export function createScannerService({ scan = browserScan, now = Date.now, ready
 
       let ticket;
       try {
-        ticket = verifyTicket(key, body, now());
+        ticket = verifyTicket(key, body, { epoch, now: now() });
         ticket.target = parseTarget(ticket.url); // no DNS here: the app and the egress gateway do that
       } catch (err) {
-        return json(res, 401, { error: err.code === "expired" ? "expired" : "bad_ticket" });
+        return json(res, 401, { error: ["expired", "stale_epoch"].includes(err.code) ? err.code : "bad_ticket" });
       }
-      if (!seen.firstUse(ticket.job, ticket.exp, now())) return json(res, 409, { error: "replay" });
+      // From here to the end of firstUse nothing is awaited, so two copies of one ticket that arrive
+      // together cannot both pass: the first marks the job, the second finds it marked.
+      const use = seen.firstUse(ticket.job, ticket.exp, now());
+      if (use === "replay") return json(res, 409, { error: "replay" });
+      if (use === "full") return json(res, 503, { error: "busy" });
+      // A refusal for being busy has used the job id up. That is fine: the app makes a new one each time.
       if (running >= maxConcurrent) return json(res, 503, { error: "busy" });
 
       running++;
       const gone = new AbortController();
       // The requester hung up before the answer: stop the scan and close its browser.
       res.on("close", () => !res.writableEnded && gone.abort());
+      // The ticket's expiry is the job's deadline too, not just a limit on when it may start.
+      let late = false;
+      const deadline = setTimeout(() => ((late = true), gone.abort()), Math.max(0, ticket.exp - now()));
       try {
         const capture = await scan(ticket.target, { signal: gone.signal });
+        if (late) return json(res, 504, { error: "deadline" });
         if (gone.signal.aborted) return;
-        const out = encode(ticket.job, capture);
-        res
-          .writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(out), "x-scan-mac": resultMac(key, ticket.job, out), "cache-control": "no-store" })
-          .end(out);
+        const out = encode(ticket.job, ticket.epoch, capture);
+        res.writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(out), "cache-control": "no-store" }).end(out);
       } catch (err) {
         // No detail on the wire (it could quote the page address); the app logs its own line.
-        console.log(JSON.stringify({ event: "scanner_job_failed", cancelled: gone.signal.aborted, error: String(err.name) }));
-        if (!gone.signal.aborted) json(res, 500, { error: "failed" });
+        console.log(JSON.stringify({ event: "scanner_job_failed", cancelled: gone.signal.aborted, late, error: String(err.name) }));
+        if (late) json(res, 504, { error: "deadline" });
+        else if (!gone.signal.aborted) json(res, 500, { error: "failed" });
       } finally {
+        clearTimeout(deadline);
         running--;
       }
     } catch {

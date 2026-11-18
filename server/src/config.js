@@ -60,7 +60,7 @@ export const config = {
   scanner: {
     enabled: process.env.SCANNING_ENABLED !== "0",
     socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
-    keyFile: process.env.SCANNER_KEY_FILE || "/run/scanner/key",
+    pubKeyFile: process.env.SCANNER_PUBKEY_FILE || "/run/scanner/ticket.pub",
   },
   // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
   // rate limits key on the real visitor IP. Keep 0 when nothing is in front.

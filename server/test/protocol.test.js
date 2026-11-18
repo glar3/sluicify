@@ -1,63 +1,81 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LIMITS, createSeenJobs, newJobId, resultMac, signTicket, validateCapture, verifyResultMac, verifyTicket } from "../src/scanner/protocol.js";
+import { LIMITS, createSeenJobs, isId, newEpoch, newJobId, newTicketKeys, parsePublicKey, signTicket, validateCapture, verifyTicket } from "../src/scanner/protocol.js";
 import { JPEG } from "./helpers/fakeScanner.js";
 
-const key = Buffer.alloc(32, 9);
+const keys = newTicketKeys();
+const pub = parsePublicKey(keys.pub);
+const epoch = newEpoch();
 const now = 1_700_000_000_000;
-const ticket = (over = {}) => {
-  const t = { job: newJobId(), url: "https://example.com/", exp: now + 60_000, ...over };
+const ticket = (over = {}, key = keys.privateKey) => {
+  const t = { job: newJobId(), epoch, url: "https://example.com/", exp: now + 60_000, ...over };
   return { ...t, text: signTicket(key, t) };
 };
+const code = (text, k = pub, over = {}) => {
+  try {
+    verifyTicket(k, text, { epoch, now, ...over });
+    return "accepted";
+  } catch (e) {
+    return e.code;
+  }
+};
 
-test("a ticket verifies once signed, and names exactly its job, URL and expiry", () => {
+test("a ticket verifies once signed, and names exactly its job, scanner epoch, URL and expiry", () => {
   const t = ticket();
-  assert.deepEqual(verifyTicket(key, t.text, now), { job: t.job, url: t.url, exp: t.exp });
+  assert.deepEqual(verifyTicket(pub, t.text, { epoch, now }), { job: t.job, epoch, url: t.url, exp: t.exp });
 });
 
-test("tickets are refused when tampered, unsigned, signed with another key, expired, or dated too far ahead", () => {
+test("tickets are refused when tampered, unsigned, signed by another key, expired, or dated too far ahead", () => {
   const t = ticket();
   const body = JSON.parse(t.text);
-  const code = (text, k = key) => {
-    try {
-      verifyTicket(k, text, now);
-      return "accepted";
-    } catch (e) {
-      return e.code;
-    }
-  };
   assert.equal(code(JSON.stringify({ ...body, url: "https://example.org/" })), "bad_ticket");
   assert.equal(code(JSON.stringify({ ...body, job: newJobId() })), "bad_ticket");
   assert.equal(code(JSON.stringify({ ...body, exp: body.exp + 1 })), "bad_ticket");
-  assert.equal(code(JSON.stringify({ ...body, mac: "" })), "bad_ticket");
-  assert.equal(code(JSON.stringify({ ...body, mac: undefined })), "bad_ticket");
+  assert.equal(code(JSON.stringify({ ...body, epoch: newEpoch() })), "bad_ticket", "an epoch cannot be relabelled without breaking the signature");
+  assert.equal(code(JSON.stringify({ ...body, sig: "" })), "bad_ticket");
+  assert.equal(code(JSON.stringify({ ...body, sig: undefined })), "bad_ticket");
   assert.equal(code("not json"), "bad_ticket");
   assert.equal(code("null"), "bad_ticket");
-  assert.equal(code(t.text, Buffer.alloc(32, 1)), "bad_ticket");
-  assert.equal(code(JSON.stringify({ ...body, v: 2 })), "bad_ticket");
+  assert.equal(code(JSON.stringify({ ...body, v: 1 })), "bad_ticket");
   assert.equal(code(ticket({ job: "short" }).text), "bad_ticket");
+  assert.equal(code(ticket({}, newTicketKeys().privateKey).text), "bad_ticket", "signed by someone who is not the app");
   assert.equal(code(ticket({ exp: now - 1 }).text), "expired");
   assert.equal(code(ticket({ exp: now + LIMITS.ticketMaxAheadMs + 1 }).text), "expired");
   assert.equal(code(t.text), "accepted");
 });
 
-test("a job id is accepted once, remembered until its ticket expires, and the memory is bounded", () => {
-  const seen = createSeenJobs(3);
-  assert.equal(seen.firstUse("a", now + 1000, now), true);
-  assert.equal(seen.firstUse("a", now + 1000, now), false, "replay");
-  assert.equal(seen.firstUse("a", now + 1000, now + 1001), true, "forgotten once it could no longer be used");
-  for (const id of ["b", "c", "d", "e"]) seen.firstUse(id, now + 5000, now);
-  assert.ok(seen.size <= 3, "never grows past its bound");
+test("a ticket for another scanner instance is stale, whether or not it was ever used; only the app's own tickets get that far", () => {
+  const earlier = newEpoch();
+  const old = ticket({ epoch: earlier });
+  assert.equal(code(old.text), "stale_epoch");
+  assert.equal(code(old.text, pub, { epoch: earlier }), "accepted", "it was good for the instance it was written for");
+  assert.equal(code(ticket({ epoch: earlier }, newTicketKeys().privateKey).text), "bad_ticket", "a forger learns nothing about epochs");
+  assert.equal(code(ticket({ epoch: earlier, exp: now - 1 }).text), "stale_epoch", "stale wins over expired, so the app asks again rather than giving up");
 });
 
-test("an answer's signature is bound to its job and its exact bytes", () => {
-  const body = JSON.stringify({ job: "J".repeat(22), capture: {} });
-  const mac = resultMac(key, "J".repeat(22), body);
-  assert.equal(verifyResultMac(key, "J".repeat(22), body, mac), true);
-  assert.equal(verifyResultMac(key, "K".repeat(22), body, mac), false, "another job");
-  assert.equal(verifyResultMac(key, "J".repeat(22), `${body} `, mac), false, "changed byte");
-  assert.equal(verifyResultMac(Buffer.alloc(32, 2), "J".repeat(22), body, mac), false, "another key");
-  assert.equal(verifyResultMac(key, "J".repeat(22), body, undefined), false);
+test("the scanner's side holds nothing that can make a ticket: the public key is a different, verify-only object", () => {
+  assert.equal(pub.type, "public");
+  assert.equal(pub.asymmetricKeyType, "ed25519");
+  assert.throws(() => signTicket(pub, { job: newJobId(), epoch, url: "https://example.com/", exp: now + 1 }), "a public key cannot sign");
+  assert.equal(parsePublicKey("garbage"), null);
+  assert.equal(parsePublicKey(""), null);
+  assert.equal(parsePublicKey(Buffer.alloc(32, 7).toString("base64url")), null, "random bytes (the old shared-secret format) are not a key");
+  assert.ok(!keys.pub.includes("PRIVATE"));
+  assert.ok(isId(newEpoch()) && !isId("x"));
+});
+
+test("a job id is accepted once, remembered until its ticket expires, never evicted early, and the memory is bounded", () => {
+  const seen = createSeenJobs(3);
+  assert.equal(seen.firstUse("a", now + 1000, now), "new");
+  assert.equal(seen.firstUse("a", now + 1000, now), "replay");
+  assert.equal(seen.firstUse("a", now + 1000, now + 1001), "new", "forgotten once it could no longer be used");
+  assert.equal(seen.firstUse("b", now + 5000, now), "new");
+  assert.equal(seen.firstUse("c", now + 5000, now), "new");
+  assert.equal(seen.size, 3);
+  assert.equal(seen.firstUse("d", now + 5000, now), "full", "full of live entries: refuse the new job, do not forget an old one");
+  assert.equal(seen.firstUse("b", now + 5000, now), "replay", "so nothing still valid became replayable");
+  assert.equal(seen.firstUse("d", now + 9000, now + 6000), "new", "room again once those expired");
+  assert.ok(seen.size <= 3);
 });
 
 const entry = (over = {}) => ({ url: "https://a.example/x.js", method: "GET", type: "script", status: 200, contentType: "text/javascript", size: 10, error: null, blocked: false, headers: { accept: "*/*" }, ...over });

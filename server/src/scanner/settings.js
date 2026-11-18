@@ -9,7 +9,8 @@ const publicUrl = originOf(process.env.PUBLIC_URL?.replace(/\/+$/, ""));
 
 export const settings = {
   socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
-  keyFile: process.env.SCANNER_KEY_FILE || "/run/scanner/key",
+  // The app's PUBLIC ticket key (the scanner can check tickets with it, never make one).
+  pubKeyFile: process.env.SCANNER_PUBKEY_FILE || "/run/scanner/ticket.pub",
   // The only thing Chromium may talk to: the egress gateway (a different container).
   egressProxy: process.env.EGRESS_PROXY || "",
   scanTimeoutMs: whole(process.env.SCAN_TIMEOUT_MS, 15000),
