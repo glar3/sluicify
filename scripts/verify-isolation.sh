@@ -80,6 +80,11 @@ echo "      scanner cgroup memory.max=$mm pids.max=$pm cpu.max=$cm"
 [ -n "$pm" ] && [ "$pm" != "max" ]; check "scanner process ceiling enforced by the kernel" $?
 [ -n "$cm" ] && case "$cm" in max*) false;; *) true;; esac; check "scanner CPU ceiling enforced by the kernel" $?
 
+fs=$(MSYS_NO_PATHCONV=1 docker exec "$SCN" sh -c 'df -k /run/scanner | tail -1' 2>/dev/null)
+echo "      scanner /run/scanner: $fs"
+case "$fs" in tmpfs*) ok "the shared control volume is memory-backed (tmpfs)";; *) no "shared volume is tmpfs" "$fs";; esac
+size=$(echo "$fs" | awk '{print $2}'); [ -n "$size" ] && [ "$size" -le 1024 ]; check "and capped at 1 MB, so the scanner cannot fill a disk through it" $?
+
 section "Concurrency in force (compose resolves the effective value)"
 cfg=$("${DC[@]}" config | grep -E 'MAX_CONCURRENT_SCANS' | tr -d ' ' | sort -u | tr '\n' ' ')
 echo "      $cfg"

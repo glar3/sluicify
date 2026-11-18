@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
@@ -242,4 +242,22 @@ test("a signing key is fresh at every start, private to the volume, and never re
   assert.notDeepEqual(a, b, "rotates on every start");
   assert.deepEqual(Buffer.from(readFileSync(file, "utf8"), "base64url"), b);
   if (process.platform !== "win32") assert.equal(statSync(file).mode & 0o007, 0, "no access for others");
+});
+
+test("provisioning the key never writes through a link the scanner could have planted in the shared volume", { skip: process.platform === "win32" && "symlinks need elevated rights on Windows" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "sluicify-plant-"));
+  const canary = join(dir, "canary.db");
+  writeFileSync(canary, "THE DATABASE: must stay exactly as it is");
+  const ctl = join(dir, "ctl");
+  mkdirSync(ctl);
+  const file = join(ctl, "key");
+  // links where the temporary file used to be named (and a few more guesses), and one at the key itself
+  for (const name of [`key.${process.pid}.tmp`, "key.tmp", "key.0.tmp", "key.1.tmp"]) symlinkSync(canary, join(ctl, name));
+  symlinkSync(canary, file);
+  const key = provisionKey(file);
+  assert.equal(readFileSync(canary, "utf8"), "THE DATABASE: must stay exactly as it is", "the target of every planted link is untouched");
+  assert.equal(lstatSync(file).isSymbolicLink(), false, "the link at the key was replaced, not followed");
+  assert.deepEqual(Buffer.from(readFileSync(file, "utf8"), "base64url"), key);
+  assert.ok(!readdirSync(ctl).some((f) => /\.[0-9a-f]{16}\.tmp$/.test(f)), "no temporary file left behind");
+  assert.ok(existsSync(canary));
 });

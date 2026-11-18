@@ -24,7 +24,7 @@ export const LIMITS = {
   cookies: 500,
   videos: 4,
   screenshotChars: 280_000, // a 200 KB JPEG as base64
-  thumbChars: 56_000, // a 40 KB JPEG as base64
+  thumbChars: 57_344, // what the scanner itself accepts for a thumbnail (40 KB as base64, plus 40% slack)
 };
 
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
@@ -150,7 +150,7 @@ export function validateCapture(raw) {
       expires: num(c.expires) ?? -1,
       httpOnly: c.httpOnly === true,
       secure: c.secure === true,
-      sameSite: clip(c.sameSite, 16) ?? "None",
+      sameSite: clip(c.sameSite, 16),
     });
   }
 

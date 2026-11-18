@@ -110,7 +110,7 @@ services:
     cap_add: [SYS_CHROOT]
     shm_size: 1gb # Chrome crashes on heavy pages with Docker's 64 MB default
     mem_limit: ${SCANNER_MEM_LIMIT:-4g}
-    cpus: ${SCANNER_CPUS:-2.0}
+    cpus: ${SCANNER_CPUS:-1.5} # leaves headroom for the app and gateway on a 2-CPU host
     pids_limit: 512
     # Chromium's own sandbox (user namespaces) needs Playwright's seccomp profile. Without it the
     # scanner's start-up check fails and it refuses every job: it never falls back to no sandbox.
@@ -197,4 +197,11 @@ networks:
 
 volumes:
   sluicify-data:
+  # Only the socket and the signing key live here. It is memory-backed and tiny, so the scanner (the one
+  # container that can write to it besides the app) cannot fill a disk, and nothing in it survives a restart.
   scanner-ctl:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=1001,gid=1001,mode=0770"

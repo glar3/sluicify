@@ -1,5 +1,5 @@
 import http from "node:http";
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fchmodSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { LIMITS, newJobId, signTicket, validateCapture, verifyResultMac } from "./protocol.js";
@@ -16,9 +16,25 @@ const unavailable = (message = "Scanning is unavailable right now. Try again sho
 export function provisionKey(keyFile) {
   const key = randomBytes(32);
   mkdirSync(dirname(keyFile), { recursive: true });
-  const tmp = `${keyFile}.${process.pid}.tmp`;
-  writeFileSync(tmp, key.toString("base64url"), { mode: 0o640 });
-  chmodSync(tmp, 0o640);
+  // The scanner can write into this directory, so nothing the app does here may follow a path the
+  // scanner could have prepared: a random temporary name, created exclusively (it must not already
+  // exist, as a file or a symlink), not following links, written and permissioned through the open
+  // descriptor, then renamed over the key (rename replaces a symlink at the key, it never follows it).
+  const tmp = `${keyFile}.${randomBytes(8).toString("hex")}.tmp`;
+  const fd = openSync(tmp, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | (constants.O_NOFOLLOW ?? 0), 0o640);
+  try {
+    writeSync(fd, key.toString("base64url"));
+    try {
+      fchmodSync(fd, 0o640);
+    } catch {
+      // not supported on this platform (Windows)
+    }
+  } catch (err) {
+    closeSync(fd);
+    rmSync(tmp, { force: true });
+    throw err;
+  }
+  closeSync(fd);
   renameSync(tmp, keyFile);
   return key;
 }
