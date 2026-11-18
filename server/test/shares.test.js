@@ -30,19 +30,6 @@ async function setup(config = {}) {
   return { app, scanner, clock, user, scan, share, view };
 }
 
-test("preview shows exactly what would be shared and publishes nothing", async () => {
-  const { app, user, scan } = await setup();
-  const a = await user("g-a");
-  const s = await scan(a);
-  const preview = await (await a.request(`/api/scans/${s.id}/share-preview`, { method: "POST", body: {} })).json();
-  assert.equal(preview.expiresAt, preview.snapshot.capturedAt + 7 * DAY);
-  assert.ok(preview.screenshot.startsWith("data:image/jpeg"));
-  assert.equal(app.db.prepare("SELECT count(*) n FROM shares").get().n, 0);
-  const without = await (await a.request(`/api/scans/${s.id}/share-preview`, { method: "POST", body: { screenshot: false } })).json();
-  assert.equal(without.screenshot, null);
-  await app.close();
-});
-
 test("a share link opens in a fresh browser without signing in, without scanning, and isn't indexed or cached", async () => {
   const { app, scanner, user, scan, share, view } = await setup();
   const a = await user("g-a");
@@ -151,7 +138,6 @@ test("only the owner can manage a share or share a scan", async () => {
   const made = await (await share(a, s.id)).json();
 
   assert.equal((await share(b, s.id)).status, 404);
-  assert.equal((await b.request(`/api/scans/${s.id}/share-preview`, { method: "POST", body: {} })).status, 404);
   assert.equal((await b.request(`/api/shares/${made.id}/revoke`, { method: "POST", body: {} })).status, 404);
   assert.equal((await b.request(`/api/shares/${made.id}`, { method: "DELETE", body: {} })).status, 404);
   assert.equal((await b.request(`/api/shares/${made.id}`, { method: "PATCH", body: { expiresAt: Date.now() + HOUR } })).status, 400);

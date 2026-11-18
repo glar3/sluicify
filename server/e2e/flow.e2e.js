@@ -118,21 +118,25 @@ try {
   page = await owner.newPage();
   // Cookies are per host, not per port, so the session carries over to the new port.
   await page.goto(`${app.base}/history`);
-  await page.getByRole("link", { name: "Open" }).first().click();
+  await page.getByRole("link", { name: "Open report" }).first().click();
   await page.getByText(/captured .* · (fresh|stale|reused)/).first().waitFor();
   assert.equal(scanCalls(), 1, "reopening from history never scans");
 
-  step("share: preview, warning, expiry, create, copy");
+  step("share: simple dialog, warning, create once, link ready, copy");
   await page.getByRole("button", { name: "Share" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByText("what the link shows").waitFor();
-  await dialog.getByText(/Anyone with the link can see this until/).waitFor();
-  assert.ok(!(await dialog.textContent()).includes("SECRET"), "preview shows no secrets");
+  await dialog.getByText("Share report").first().waitFor();
+  await dialog.getByText("Anyone with the link can view this report. Saved copies cannot be recalled.").waitFor();
+  assert.equal(await dialog.getByText("What the link shows").count(), 0, "no preview step");
+  assert.ok(!(await dialog.textContent()).includes("SECRET"), "the dialog shows no secrets");
   if (shots) await page.screenshot({ path: join(shots, "share-dialog.png") });
   await dialog.getByRole("button", { name: "Create link" }).click();
+  await dialog.getByRole("heading", { name: "Link ready." }).waitFor();
   const link = await dialog.getByRole("textbox", { name: "Share link" }).inputValue();
   assert.match(link, new RegExp(`^${app.base}/s#[A-Za-z0-9_-]{22}$`));
-  await page.keyboard.press("Escape");
+  assert.equal(await dialog.getByRole("link", { name: "Manage this link" }).getAttribute("href"), `/shares?link=${link.split("#")[1]}`);
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.waitFor({ state: "hidden" });
 
   step("open the link in a fresh browser: no sign-in, no scan, previews wait for a click");
   const viewer = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true });
@@ -164,10 +168,52 @@ try {
 
   step("revoke: the open link stops working at once");
   await page.goto(`${app.base}/shares`);
-  await page.getByRole("button", { name: "Revoke now" }).click();
-  await page.getByText("revoked", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /^More actions for/ }).click();
+  await page.getByRole("menuitem", { name: "Stop sharing now" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Stop sharing" }).click();
+  await page.getByText("Stopped", { exact: true }).waitFor();
   await vpage.reload();
   await vpage.getByText("this link was turned off").waitFor();
+
+  step("my scans: private name, group, search, then a link's settings change without changing its address");
+  await page.goto(`${app.base}/history`);
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Rename scan" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("Basketball event");
+  await page.getByRole("dialog").getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("heading", { name: "Basketball event" }).waitFor();
+  await page.getByRole("button", { name: "New group" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Group name" }).fill("Sports research");
+  await page.getByRole("dialog").getByRole("button", { name: "Create group" }).click();
+  await page.getByRole("button", { name: /^More actions for Basketball event/ }).click();
+  await page.getByRole("menuitem", { name: "Move to group" }).click();
+  await page.getByRole("dialog").getByRole("radio", { name: "Sports research" }).check();
+  await page.getByRole("dialog").getByRole("button", { name: "Move" }).click();
+  await page.getByRole("button", { name: "Sports research" }).waitFor();
+  const search = page.getByRole("searchbox", { name: "Search names, websites, or URLs" });
+  await search.fill("zzz-nothing");
+  await page.getByText("No saved scans match.").waitFor();
+  await search.fill("basketball");
+  await page.getByRole("heading", { name: "Basketball event" }).waitFor();
+  await search.fill("");
+
+  await page.getByRole("button", { name: /^More actions for Basketball event/ }).click();
+  await page.getByRole("menuitem", { name: "Share this scan" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Create link" }).click();
+  const second = await page.getByRole("dialog").getByRole("textbox", { name: "Share link" }).inputValue();
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  const secondId = second.split("#")[1];
+  const publicShare = () =>
+    vpage.evaluate(async (id) => (await (await fetch("/api/shared", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id }) })).json()).share, secondId);
+  assert.ok((await publicShare()).screenshot, "the screenshot is included by default");
+  await page.goto(`${app.base}/shares?link=${secondId}`);
+  const editor = page.getByRole("dialog");
+  await editor.getByRole("heading", { name: "Sharing settings" }).waitFor();
+  await editor.getByRole("switch", { name: "Include page screenshot" }).click();
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await page.getByText("Link settings saved. The link address is unchanged.").waitFor();
+  assert.equal((await publicShare()).screenshot, null, "the public copy lost its screenshot");
+  assert.equal((await page.evaluate(async () => (await (await fetch("/api/shares")).json()).find((x) => x.status === "active").url)), second, "same address");
 
   step("a bad or unknown link says so");
   await vpage.goto(`${app.base}/s#nope`);

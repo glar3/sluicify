@@ -252,7 +252,7 @@ function activeChips(filters, setFilter) {
 
 const clearAll = { group: "all", domain: null, thirdOnly: false, problemsOnly: false };
 
-function Section({ title, children }) {
+export function Section({ title, children }) {
   const id = useId();
   return (
     <section role="group" aria-labelledby={id} className="space-y-2 border-t border-border pt-4 first:border-t-0 first:pt-0">
@@ -265,7 +265,7 @@ function Section({ title, children }) {
 }
 
 // One choice among several (a real radio, so arrow keys and screen readers work as expected).
-function Radio({ name, checked, onChange, children, hint }) {
+export function Radio({ name, checked, onChange, children, hint }) {
   return (
     <label className={ROW} title={hint}>
       <input type="radio" name={name} data-menu-item checked={checked} onChange={onChange} className={CHECK} />
@@ -385,17 +385,17 @@ function Badge({ n }) {
 
 // The Filters control. Desktop: a labelled button and a panel under it. Phone: an icon button and
 // a bottom sheet (a real dialog: focus moves in, is trapped, Escape closes, focus goes back).
-function FiltersControl({ phone, counts, filters, setFilter, chips }) {
+export function FiltersControl({ phone, counts, filters, setFilter, chips, renderBody }) {
   const [open, setOpen] = useState(false);
   const [keys, setKeys] = useState(false);
   const wrap = useRef(null);
   const trigger = useRef(null);
   const n = chips.length;
-  const body = (shortcuts) => <FilterPanelBody counts={counts} filters={filters} setFilter={setFilter} chips={chips} keys={keys} setKeys={setKeys} shortcuts={shortcuts} />;
+  const body = (shortcuts) => renderBody ? renderBody() : <FilterPanelBody counts={counts} filters={filters} setFilter={setFilter} chips={chips} keys={keys} setKeys={setKeys} shortcuts={shortcuts} />;
 
   // "?" opens the panel with the shortcut list (desktop only).
   useEffect(() => {
-    if (phone) return undefined;
+    if (phone || renderBody) return undefined; // the "?" shortcut list belongs to the Requests page
     const onKey = (e) => {
       if (e.key === "?" && !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) {
         setOpen((o) => !o);
@@ -404,7 +404,7 @@ function FiltersControl({ phone, counts, filters, setFilter, chips }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [phone]);
+  }, [phone, renderBody]);
 
   useEffect(() => {
     if (!open || phone) return undefined;
@@ -504,7 +504,7 @@ function Chip({ icon: Icon, onClear, label, children }) {
 // Chips sit in one row. On a phone that row scrolls sideways (the next chip peeks in, and an edge
 // fade says which way there is more); from sm up it wraps. Clear all stays outside the scrolling
 // part, so it is always in reach.
-function ChipRow({ chips, onClearAll }) {
+export function ChipRow({ chips, onClearAll }) {
   const scroller = useRef(null);
   const [more, setMore] = useState({ left: false, right: false });
 

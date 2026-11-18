@@ -87,7 +87,7 @@ export const SORTS = ["newest", "oldest", "name", "expiring"];
 export function libraryRows(db, userId, now) {
   return db
     .prepare(
-      `SELECT s.id, s.url, s.name, s.group_id, s.captured_at, s.expires_at,
+      `SELECT s.id, s.url, s.name, s.group_id, s.captured_at, s.expires_at, s.screenshot IS NOT NULL AS has_screenshot,
               (SELECT count(*) FROM shares h WHERE h.scan_id = s.id AND h.revoked_at IS NULL AND h.expires_at > ?) AS shares
        FROM scans s WHERE s.user_id = ? AND s.expires_at > ?`,
     )

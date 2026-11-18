@@ -1,191 +1,98 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { Button, Input, SegmentedControl, Switch } from "glisse";
-import { AlertTriangle, Check, Copy, Loader2, X } from "lucide-react";
+import { Button, Input } from "glisse";
+import { Check, Copy, Loader2, X } from "lucide-react";
 import { api } from "../api.js";
-import { formatDate, plural } from "../lib.js";
+import { formatDate } from "../lib.js";
 import { useCopy } from "../hooks/useCopy.js";
-import { dialogClass, enter, overlayClass, slots } from "./settings/ui.jsx";
+import { dialogClass, enter, overlayClass } from "./settings/ui.jsx";
+import { ShareFields, ShareWarning } from "./share/ShareFields.jsx";
+import { choiceFor, hoursOf } from "./share/logic.js";
 
-const DURATIONS = [
-  [1, "1 hour"],
-  [24, "1 day"],
-  [168, "7 days"],
-  [720, "30 days"],
-];
-
-// Share a saved scan: pick how long, see exactly what goes public, then make
-// the link. Nothing is published until "Create link".
-export function ShareDialog({ scan, me, open, onOpenChange }) {
+// Share a saved scan: how long, screenshot, name. Nothing is published until "Create link",
+// and the account's saved defaults are only the starting point: they are never changed here.
+export function ShareDialog({ scan, me, open, onOpenChange, onCloseFocus }) {
   const defaultHours = me?.user?.settings?.shareHours ?? 168;
-  const [hours, setHours] = useState(defaultHours);
   const prefs = me?.user?.prefs ?? {};
   const name = me?.user?.displayName ?? null;
-  const [screenshot, setScreenshot] = useState(prefs.shareScreenshot ?? true);
-  // Off unless the person chose otherwise, and only possible with a name set.
-  const [showName, setShowName] = useState(Boolean(name && prefs.shareShowName));
-  // The preview for one choice of options; a different choice shows loading.
-  const [result, setPreview] = useState({ key: null });
-  const optionsKey = `${hours}:${screenshot}:${showName}`;
-  const preview = result.key === optionsKey ? result : { state: "loading" };
+  const hasShot = Boolean(scan.screenshot);
+  const [value, setValue] = useState(() => ({
+    ...choiceFor(defaultHours, defaultHours),
+    screenshot: prefs.shareScreenshot ?? true,
+    showName: Boolean(name && prefs.shareShowName),
+  }));
   const [link, setLink] = useState(null);
   const [creating, setCreating] = useState(false);
-  const { copied, copy } = useCopy();
-
-  useEffect(() => {
-    if (!open || link) return;
-    let live = true;
-    api
-      .sharePreview(scan.id, { hours, screenshot, showName })
-      .then((data) => live && setPreview({ key: optionsKey, state: "ready", data }))
-      .catch((err) => live && setPreview({ key: optionsKey, state: "error", error: err.message }));
-    return () => {
-      live = false;
-    };
-  }, [open, scan.id, hours, screenshot, showName, link, optionsKey]);
+  const [error, setError] = useState(null);
+  const sending = useRef(false);
+  const hours = hoursOf(value);
+  const ready = typeof hours === "number";
 
   function close(next) {
     onOpenChange(next);
     if (!next) {
       setLink(null);
-      setPreview({ key: null });
+      setError(null);
     }
   }
 
+  // One request per press, however fast the clicks come.
   async function create() {
+    if (sending.current || !ready) return;
+    sending.current = true;
     setCreating(true);
+    setError(null);
     try {
-      setLink(await api.createShare(scan.id, { hours, screenshot, showName }));
+      setLink(await api.createShare(scan.id, { hours, screenshot: hasShot && value.screenshot, showName: Boolean(name) && value.showName }));
     } catch (err) {
-      setPreview({ key: optionsKey, state: "error", error: err.message });
+      setError(err.message);
     } finally {
+      sending.current = false;
       setCreating(false);
     }
   }
-
-  const durations = DURATIONS.some(([h]) => h === defaultHours)
-    ? DURATIONS
-    : [...DURATIONS, [defaultHours, `${defaultHours} hours`]].toSorted((a, b) => a[0] - b[0]);
-  const p = preview.data;
 
   return (
     <Dialog.Root open={open} onOpenChange={close}>
       <Dialog.Portal>
         <Dialog.Overlay className={overlayClass} />
-        <Dialog.Content ref={enter} className={`${dialogClass} focus:outline-none`}>
-          <div className="win-bar sticky top-0">
-            <Dialog.Title className="truncate">Share a read-only copy</Dialog.Title>
-            <Dialog.Close aria-label="Close" className="ml-auto grid size-7 place-items-center rounded-md text-muted hover:bg-wash/5 hover:text-ink">
+        <Dialog.Content
+          ref={enter}
+          aria-describedby={undefined}
+          onCloseAutoFocus={onCloseFocus ? (e) => (e.preventDefault(), onCloseFocus()) : undefined}
+          className={`${dialogClass} max-w-lg focus:outline-none`}
+        >
+          <div className="win-bar sticky top-0 z-10">
+            <Dialog.Title className="truncate">{link ? "Link ready" : "Share report"}</Dialog.Title>
+            <Dialog.Close aria-label="Close" className="ml-auto grid size-11 fine:size-7 place-items-center rounded-md text-muted hover:bg-wash/5 hover:text-ink">
               <X size={14} />
             </Dialog.Close>
           </div>
-
           {link ? (
-            <div className="p-5 space-y-4">
-              <Dialog.Description className="text-sm text-ink">
-                Link ready. It works until <strong className="font-semibold">{formatDate(link.expiresAt)}</strong>.
-              </Dialog.Description>
-              <div className="flex gap-2">
-                <Input
-                  readOnly
-                  aria-label="Share link"
-                  value={link.url}
-                  onFocus={(e) => e.target.select()}
-                  className="flex-1 min-w-0 text-xs"
-                  style={{ maxWidth: "none" }}
-                />
-                <Button className="shrink-0"
-                  type="button"
-                  onClick={() => copy(link.url, "share")}
-                >
-                  {copied === "share" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
-                  {copied === "share" ? "Copied" : "Copy"}
-                </Button>
-              </div>
-              <a href="/shares" className="inline-block text-sm text-accent underline underline-offset-2 hover:text-accent-hover">
-                Manage or revoke your links
-              </a>
-            </div>
+            <LinkReady link={link} onDone={() => close(false)} />
           ) : (
-            <div className="p-5 space-y-5">
-              <Dialog.Description className="sr-only">Choose how long the link lasts and check what it shows.</Dialog.Description>
-              <div className="space-y-2">
-                <div id="share-hours" className="text-sm font-medium text-ink">
-                  Link lasts
-                </div>
-                <SegmentedControl
-                  aria-labelledby="share-hours"
-                  items={durations.map(([h, label]) => ({ value: String(h), label }))}
-                  value={String(hours)}
-                  onValueChange={(v) => setHours(Number(v))}
-                  style={slots(durations.map(([, label]) => label))}
-                />
-              </div>
-              <div className="flex items-center justify-between gap-3 text-sm text-ink">
-                <span id="share-shot">Include the screenshot</span>
-                <Switch aria-labelledby="share-shot" checked={screenshot} onCheckedChange={setScreenshot} />
-              </div>
-              <div className={`flex items-center justify-between gap-3 text-sm ${name ? "text-ink" : "text-muted"}`}>
-                <span id="share-name">
-                  {name ? (
-                    <>Show my name ({name})</>
-                  ) : (
-                    <>
-                      Show my name <a href="/settings/profile" className="text-accent underline underline-offset-2">(set one first)</a>
-                    </>
-                  )}
-                </span>
-                <Switch aria-labelledby="share-name" checked={showName} disabled={!name} onCheckedChange={setShowName} />
-              </div>
-
-              {preview.state === "loading" && (
-                <div className="py-6 grid place-items-center text-muted">
-                  <Loader2 className="motion-safe:animate-spin" size={18} aria-label="Loading preview" />
-                </div>
-              )}
-              {preview.state === "error" && (
+            <div className="space-y-5 p-5 sm:p-6">
+              <ShareFields
+                value={value}
+                onChange={(patch) => setValue((v) => ({ ...v, ...patch }))}
+                defaultHours={defaultHours}
+                scanExpiresAt={scan.expiresAt}
+                screenshotAvailable={hasShot}
+                name={name}
+              />
+              <ShareWarning />
+              {error && (
                 <p role="alert" className="text-sm text-danger">
-                  {preview.error}
+                  {error}
                 </p>
               )}
-              {preview.state === "ready" && (
-                <>
-                  <div className="rounded-lg border border-border bg-raised p-4 space-y-2 text-sm">
-                    <h3 className="font-display text-base font-semibold tracking-tight text-ink">What the link shows</h3>
-                    <div className="font-mono text-[13px] text-ink break-all">
-                      {p.snapshot.url?.url}
-                      {p.snapshot.url?.query ? "?…" : ""}
-                    </div>
-                    <ul className="text-muted space-y-1">
-                      <li>
-                        Grade {p.snapshot.report?.grade ?? "not reported"}, {plural(p.snapshot.report?.counts?.trackers ?? 0, "tracker")},{" "}
-                        {plural(p.snapshot.total, "request")}
-                      </li>
-                      <li>{plural(p.snapshot.cookies.total, "cookie")}, no names or values</li>
-                      <li>{p.snapshot.sharedBy ? `From ${p.snapshot.sharedBy}` : "Doesn't say who you are"}</li>
-                    </ul>
-                    {p.screenshot && <img src={p.screenshot} alt="The screenshot that will be shared" className="mt-2 w-full max-h-40 object-cover object-top rounded border border-border" />}
-                  </div>
-                  <div className="flex gap-2.5 text-sm text-ink">
-                    <AlertTriangle size={16} className="shrink-0 mt-0.5 text-warning" aria-hidden />
-                    <p>
-                      Anyone with the link can see this until <strong>{formatDate(p.expiresAt)}</strong>
-                      {p.clamped ? " (when the scan is deleted)" : ""}. Copies can&apos;t be taken back.
-                    </p>
-                  </div>
-                </>
-              )}
-
-              <div className="flex justify-end gap-2">
+              <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <Dialog.Close asChild>
-                  <Button>Cancel</Button>
+                  <Button type="button">Cancel</Button>
                 </Dialog.Close>
-                <Button variant="filled"
-                  type="button"
-                  onClick={create}
-                  disabled={preview.state !== "ready" || creating}
-                >
-                  {creating ? "Creating…" : "Create link"}
+                <Button variant="filled" type="button" onClick={create} disabled={!ready || creating}>
+                  {creating && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+                  {creating ? "Creating…" : error ? "Try again" : "Create link"}
                 </Button>
               </div>
             </div>
@@ -193,5 +100,64 @@ export function ShareDialog({ scan, me, open, onOpenChange }) {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+// The finished link. The field holds the whole address (it scrolls, and can be selected and copied by hand);
+// Copy link writes it to the clipboard only when pressed.
+function LinkReady({ link, onDone }) {
+  const { copied, copy } = useCopy();
+  const [failed, setFailed] = useState(false);
+  const field = useRef(null);
+  const copyButton = useRef(null);
+  useEffect(() => copyButton.current?.focus(), []);
+
+  async function press() {
+    const ok = await copy(link.url, "share");
+    setFailed(!ok);
+    if (!ok) field.current?.select();
+  }
+
+  return (
+    <div className="space-y-5 p-5 sm:p-6">
+      <div>
+        <h2 className="font-display text-xl font-semibold tracking-tight text-ink">Link ready.</h2>
+        <p className="mt-1 text-sm text-muted">
+          Expires {formatDate(link.expiresAt)}
+          {link.clamped ? ", when this scan is deleted" : ""}.
+        </p>
+      </div>
+      <div>
+        <Input
+          ref={field}
+          readOnly
+          aria-label="Share link"
+          value={link.url}
+          onFocus={(e) => e.target.select()}
+          className="min-w-0 font-mono text-xs"
+          style={{ maxWidth: "none" }}
+        />
+        {failed && (
+          <p role="alert" className="mt-2 text-sm text-danger">
+            Couldn&apos;t copy automatically. The link is selected: press Ctrl+C (or Cmd+C).
+          </p>
+        )}
+        <a href={`/shares?link=${encodeURIComponent(link.id)}`} className="mt-3 inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-2 hover:text-ink fine:min-h-8">
+          Manage this link
+        </a>
+      </div>
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" onClick={onDone}>
+          Done
+        </Button>
+        <Button ref={copyButton} variant="filled" type="button" onClick={press}>
+          {copied === "share" ? <Check size={14} aria-hidden /> : <Copy size={14} aria-hidden />}
+          {copied === "share" ? "Copied" : "Copy link"}
+        </Button>
+      </div>
+      <p role="status" aria-live="polite" className="sr-only">
+        {copied === "share" ? "Link copied" : ""}
+      </p>
+    </div>
   );
 }

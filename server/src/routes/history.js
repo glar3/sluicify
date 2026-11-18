@@ -87,6 +87,7 @@ export function historyRoutes({ db, now }) {
         capturedAt: r.captured_at,
         expiresAt: r.expires_at,
         shares: r.shares,
+        hasScreenshot: Boolean(r.has_screenshot),
       })),
     });
   });

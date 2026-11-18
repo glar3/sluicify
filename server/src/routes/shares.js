@@ -28,7 +28,7 @@ export function shareRoutes({ db, publicUrl, now }) {
     return { hours: h, screenshot, showName };
   }
 
-  // Exactly what would be published, before anything is.
+  // What a new link publishes, built from the saved scan.
   function prepare(req) {
     const scan = ID.test(req.params.id) && getScan(db, req.user.id, req.params.id, now());
     if (!scan) return null;
@@ -42,12 +42,6 @@ export function shareRoutes({ db, publicUrl, now }) {
       ...shareExpiry(scan.expires_at, hours, now()),
     };
   }
-
-  router.post("/scans/:id/share-preview", requireUser, (req, res) => {
-    const p = prepare(req);
-    if (!p) return notFound(res);
-    res.json({ snapshot: p.snapshot, screenshot: screenshotDataUrl(p.screenshot), expiresAt: p.expiresAt, clamped: p.clamped });
-  });
 
   router.post(
     "/scans/:id/shares",

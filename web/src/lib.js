@@ -243,6 +243,19 @@ export function timeAgo(iso) {
   return new Date(iso).toLocaleDateString();
 }
 
+// An address without its scheme and trailing slash, for showing (never for linking).
+export const trimUrl = (url) => String(url).replace(/^https?:\/\//i, "").replace(/\/$/, "");
+
+// "13 h ago", "3 days ago": the plain relative time for a saved scan (older than a month: the date).
+export function relativeAgo(ms, now = Date.now()) {
+  const s = Math.round((now - ms) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  const d = Math.floor(s / 86400);
+  return d < 31 ? `${d} ${d === 1 ? "day" : "days"} ago` : new Date(ms).toLocaleDateString();
+}
+
 export function formatBytes(n) {
   if (n == null) return "—";
   if (n < 1024) return `${n} B`;

@@ -33,10 +33,17 @@ export const api = {
   getScan: (scanId) => call("GET", `/api/scans/${id(scanId)}`),
   deleteScan: (scanId) => call("DELETE", `/api/scans/${id(scanId)}`, {}),
   clearScans: () => call("DELETE", "/api/scans", { confirm: "clear" }),
-  sharePreview: (scanId, opts) => call("POST", `/api/scans/${id(scanId)}/share-preview`, opts),
+  // query: { q, host, group ("none" or an id), sharing: "active", from, to, sort, offset, limit }
+  library: (query = {}) => call("GET", `/api/library?${new URLSearchParams(Object.entries(query).filter(([, v]) => v !== "" && v != null))}`),
+  // { name?: string|null, groupId?: string|null }: private to the account
+  updateScan: (scanId, patch) => call("PATCH", `/api/scans/${id(scanId)}`, patch),
+  createGroup: (name) => call("POST", "/api/scan-groups", { name }),
+  renameGroup: (groupId, name) => call("PATCH", `/api/scan-groups/${id(groupId)}`, { name }),
+  deleteGroup: (groupId) => call("DELETE", `/api/scan-groups/${id(groupId)}`, {}),
   createShare: (scanId, opts) => call("POST", `/api/scans/${id(scanId)}/shares`, opts),
   shares: () => call("GET", "/api/shares"),
-  shortenShare: (shareId, expiresAt) => call("PATCH", `/api/shares/${id(shareId)}`, { expiresAt }),
+  // { hours?, screenshot?, showName? }: this one link only; its address stays the same
+  updateShare: (shareId, patch) => call("PATCH", `/api/shares/${id(shareId)}`, patch),
   revokeShare: (shareId) => call("POST", `/api/shares/${id(shareId)}/revoke`, {}),
   deleteShare: (shareId) => call("DELETE", `/api/shares/${id(shareId)}`, {}),
   viewShare: (shareId) => call("POST", "/api/shared", { id: shareId }),
