@@ -1,5 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { tx } from "../db/db.js";
+import { intend, settle } from "../ledger.js";
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
@@ -79,7 +80,10 @@ export function getUser(db, userId) {
 
 // Cascades to identities, sessions, scans and shares in one statement.
 export function deleteUser(db, userId) {
-  return db.prepare("DELETE FROM users WHERE id = ?").run(userId).changes > 0;
+  intend(db, "user_purged", userId);
+  const done = db.prepare("DELETE FROM users WHERE id = ?").run(userId).changes > 0;
+  settle(db);
+  return done;
 }
 
 // ---- Sessions --------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { tx } from "../db/db.js";
+import { intend, settle } from "../ledger.js";
 import { newId } from "./scans.js";
 
 const HOUR = 60 * 60 * 1000;
@@ -108,10 +109,19 @@ export function updateShare(db, userId, id, { hours, screenshot, showName }, dis
 
 // Revoking wipes the public copy now; a tombstone stays so the link says
 // "revoked" instead of "not found".
-export const revokeShare = (db, userId, id, now) =>
-  db
+export function revokeShare(db, userId, id, now) {
+  intend(db, "share_revoked", id);
+  const done = db
     .prepare("UPDATE shares SET revoked_at = ?, snapshot = NULL, screenshot = NULL WHERE id = ? AND user_id = ? AND revoked_at IS NULL")
     .run(now, id, userId).changes > 0;
+  settle(db);
+  return done;
+}
 
-export const deleteShare = (db, userId, id) =>
-  db.prepare("DELETE FROM shares WHERE id = ? AND user_id = ?").run(id, userId).changes > 0;
+// Deleting a link removes it for good, which is a revocation too: an older backup must not bring it back.
+export function deleteShare(db, userId, id) {
+  intend(db, "share_revoked", id);
+  const done = db.prepare("DELETE FROM shares WHERE id = ? AND user_id = ?").run(id, userId).changes > 0;
+  settle(db);
+  return done;
+}

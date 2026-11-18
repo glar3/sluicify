@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { dbBytes, tx } from "../db/db.js";
+import { intend, settle } from "../ledger.js";
 import { readOnboarding, readPrefs } from "./profile.js";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -153,9 +154,19 @@ export function listScans(db, userId, now) {
 }
 
 // Deleting a scan deletes its shares with it (foreign key cascade).
-export const deleteScan = (db, userId, id) =>
-  db.prepare("DELETE FROM scans WHERE id = ? AND user_id = ?").run(id, userId).changes > 0;
-export const clearScans = (db, userId) => db.prepare("DELETE FROM scans WHERE user_id = ?").run(userId).changes;
+// Both are erasure decisions, so the ledger hears of them (its shares go with them: a scan's link is gone too).
+export function deleteScan(db, userId, id) {
+  intend(db, "scan_deleted", id);
+  const done = db.prepare("DELETE FROM scans WHERE id = ? AND user_id = ?").run(id, userId).changes > 0;
+  settle(db);
+  return done;
+}
+export function clearScans(db, userId) {
+  for (const { id } of db.prepare("SELECT id FROM scans WHERE user_id = ?").all(userId)) intend(db, "scan_deleted", id);
+  const n = db.prepare("DELETE FROM scans WHERE user_id = ?").run(userId).changes;
+  settle(db);
+  return n;
+}
 
 // ---- Settings -----------------------------------------------------------------
 

@@ -12,17 +12,20 @@ import { authRoutes } from "./auth/routes.js";
 import { createProviders } from "./auth/providers.js";
 import { loadSession, sameOriginWrites } from "./auth/session.js";
 import { plainClientIp } from "./trustedProxies.js";
+import { lockGate } from "./recovery.js";
 
 const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 // Everything but the listening socket, so tests can build an app around a
 // temporary database, a fake scanner and a fake sign-in provider.
-export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner }) {
+export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner, recovery }) {
   const app = express();
   app.disable("x-powered-by");
   // Only the listed peers may supply the client IP (see trustedProxies.js); with none listed, req.ip is the peer.
   app.set("trust proxy", config.trustedProxies?.length ? config.trustedProxies : false);
   app.use(plainClientIp);
+  // A database waiting for its decision ledger to be re-applied serves nothing but /health (see recovery.js).
+  if (recovery) app.use(lockGate(recovery));
   // Previews load images/video straight from the scanned site in the visitor's
   // browser (we never proxy media), so media sources must be allowed anywhere.
   const anywhere = ["'self'", "https:", "http:", "data:", "blob:"];
@@ -42,7 +45,7 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   );
   app.use(express.json({ limit: "10kb" }));
 
-  app.get("/health", (_req, res) => res.json({ ok: true }));
+  app.get("/health", (_req, res) => res.json({ ok: true, ...(recovery?.status().locked ? { locked: true, reason: recovery.status().code } : {}) }));
 
   // Account data and capability links must never sit in a shared or CDN cache.
   app.use(["/api", "/auth"], (_req, res, next) => {

@@ -41,6 +41,11 @@ export const config = {
   dataDir,
   backupDir: process.env.BACKUP_DIR || join(dataDir, "backups"),
   backupKeep: Number(process.env.BACKUP_KEEP ?? 7), // daily copies; 0 turns backups off
+  // The decision ledger (deleted accounts and scans, revoked links), kept apart from the database and its backups
+  // so a restore cannot undo them. In Docker this is its own volume. Records are kept at least as long as the
+  // oldest backup that could still be restored (and never fewer than 60 days).
+  ledgerDir: process.env.LEDGER_DIR || join(dataDir, "..", "ledger"),
+  ledgerKeepDays: whole(process.env.LEDGER_KEEP_DAYS, 60),
   dbMaxMb: Number(process.env.DB_MAX_MB ?? 2048), // past this, new scans aren't saved
   scanTimeoutMs: whole(process.env.SCAN_TIMEOUT_MS, 15000),
   // One scan at a time until load tests show the host can do more. Raise it with MAX_CONCURRENT_SCANS

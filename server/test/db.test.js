@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openDb } from "../src/db/db.js";
+import { openDb, schemaVersion } from "../src/db/db.js";
 import { backup, cleanup } from "../src/db/maintenance.js";
 
 const tempDir = () => mkdtempSync(join(tmpdir(), "sluicify-"));
@@ -25,7 +25,7 @@ test("data survives closing and reopening the database file", () => {
   seed(db, { scanExpires: 100, shareExpires: 50 });
   db.close();
   db = openDb(file); // a restart: migrations don't rerun or wipe anything
-  assert.equal(db.prepare("PRAGMA user_version").get().user_version, 4);
+  assert.equal(db.prepare("PRAGMA user_version").get().user_version, schemaVersion());
   assert.equal(db.prepare("SELECT count(*) n FROM scans").get().n, 1);
   assert.equal(db.prepare("PRAGMA foreign_keys").get().foreign_keys, 1);
   db.close();

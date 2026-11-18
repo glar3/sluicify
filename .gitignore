@@ -171,3 +171,6 @@ server/data/
 
 # Claude's local map of the code, never tracked
 /CODEBASE_INDEX.md
+
+# Decision ledger (local dev default location)
+server/ledger/

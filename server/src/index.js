@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { config, startupProblems } from "./config.js";
 import { openDb } from "./db/db.js";
 import { startMaintenance } from "./db/maintenance.js";
+import { attachLedger, bootstrapLedger, openLedger, settle } from "./ledger.js";
+import { createRecovery } from "./recovery.js";
 import { createApp } from "./app.js";
 import { createProviders } from "./auth/providers.js";
 import { createRemoteScanner, provisionTicketKeys } from "./scanner/remoteScan.js";
@@ -16,7 +18,18 @@ if (problems.length) {
 
 mkdirSync(config.dataDir, { recursive: true });
 const db = openDb(join(config.dataDir, "sluicify.db"));
-startMaintenance(db, config);
+
+// The decision ledger lives outside the database and its backups. A database that is out of step with it (restored
+// from an older backup, or the ledger is missing or damaged) is LOCKED: it serves only /health until
+// scripts/reconcile.js has re-applied the decisions and verified the result.
+const ledger = openLedger(config.ledgerDir);
+attachLedger(db, ledger);
+bootstrapLedger(db, ledger);
+settle(db); // decisions made just before the last stop
+const recovery = createRecovery(db, ledger);
+setInterval(recovery.refresh, 60 * 1000).unref();
+if (recovery.status().locked) console.error(JSON.stringify({ event: "recovery_locked", code: recovery.status().code, reason: recovery.status().reason }));
+startMaintenance(db, config, recovery.isLocked);
 
 // The exact addresses each sign-in app must have registered (nothing secret): a mismatch with what
 // the provider has on file is what shows up as redirect_uri_mismatch.
@@ -32,7 +45,7 @@ const remote = config.scanner.enabled
 const scanner = remote && ((url, opts = {}) => withScanSlot(() => remote(url, opts), config, opts.signal));
 console.log(JSON.stringify({ event: "scanning", enabled: Boolean(scanner), maxConcurrent: config.maxConcurrentScans }));
 
-const server = createApp({ db, scanner }).listen(config.port, () => console.log(`Listening on :${config.port}`));
+const server = createApp({ db, scanner, recovery }).listen(config.port, () => console.log(`Listening on :${config.port}`));
 
 // docker stop sends SIGTERM: stop taking requests, let in-flight ones finish, close the
 // database cleanly, and give up after 10 s (Docker kills the process at 15 s).

@@ -3,6 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { join } from "node:path";
 import { tx } from "./db.js";
 import { purgeDeletedUsers } from "../store/profile.js";
+import { ledgerOf, settle } from "../ledger.js";
 
 // Every read already checks expiry, so this only reclaims space: expired data
 // is unreachable the moment it expires, whether or not this has run.
@@ -21,6 +22,7 @@ export function cleanup(db, now = Date.now()) {
       .run(now, now).changes,
     flows: db.prepare("DELETE FROM login_flows WHERE expires_at <= ?").run(now).changes,
   }));
+  settle(db); // the purges above are decisions: into the ledger now that they have committed
   db.exec("PRAGMA wal_checkpoint(TRUNCATE)"); // so deleted pages don't linger in the WAL file
   return removed;
 }
@@ -89,9 +91,18 @@ export function restoreBackup(file, target, { overwrite = false, maxVersion = In
   renameSync(tmp, target);
 }
 
-export function startMaintenance(db, { backupDir, backupKeep }) {
+// isLocked: () => reason or null. While the database is waiting for a reconcile nothing is purged, backed up
+// or written: a backup of unreconciled data would be a fresh copy of what was meant to be gone.
+export function startMaintenance(db, { backupDir, backupKeep, ledgerKeepDays = 60 }, isLocked = () => null) {
   const run = () => {
     try {
+      if (isLocked()) return console.error(JSON.stringify({ event: "maintenance_skipped", reason: "recovery_lock" }));
+      const ledger = ledgerOf(db);
+      if (ledger) {
+        settle(db);
+        // Records only matter while a backup that predates them can still be restored.
+        ledger.prune(Date.now() - Math.max(ledgerKeepDays, backupKeep + 1) * 24 * 60 * 60 * 1000);
+      }
       const removed = cleanup(db);
       if (backupKeep > 0) backup(db, backupDir, backupKeep);
       console.log(JSON.stringify({ event: "maintenance", ...removed }));

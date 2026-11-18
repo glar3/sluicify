@@ -1,4 +1,5 @@
 import { tx } from "../db/db.js";
+import { intend, settle } from "../ledger.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 export const RECOVERY_DAYS = 7;
@@ -153,19 +154,27 @@ export function deletePreview(db, userId, now) {
 // after RECOVERY_DAYS unless the person signs in again first.
 export function scheduleDeletion(db, userId, now) {
   tx(db, () => {
+    intend(db, "deletion_requested", userId, { purgeAt: now + RECOVERY_DAYS * DAY });
     db.prepare("UPDATE users SET deleted_at = ?, purge_at = ? WHERE id = ?").run(now, now + RECOVERY_DAYS * DAY, userId);
     db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
     db.prepare(
       "UPDATE shares SET revoked_at = coalesce(revoked_at, ?), snapshot = NULL, screenshot = NULL WHERE user_id = ?",
     ).run(now, userId);
   });
+  settle(db);
 }
 
 // Signing in during the recovery window brings the account back (its share
 // links stay off: they were revoked, and revoking is final).
 export function restoreIfPending(db, userId) {
-  return db.prepare("UPDATE users SET deleted_at = NULL, purge_at = NULL WHERE id = ? AND deleted_at IS NOT NULL").run(userId).changes > 0;
+  if (db.prepare("SELECT 1 FROM users WHERE id = ? AND deleted_at IS NOT NULL").get(userId)) intend(db, "deletion_cancelled", userId);
+  const restored = db.prepare("UPDATE users SET deleted_at = NULL, purge_at = NULL WHERE id = ? AND deleted_at IS NOT NULL").run(userId).changes > 0;
+  settle(db);
+  return restored;
 }
 
-export const purgeDeletedUsers = (db, now) =>
-  db.prepare("DELETE FROM users WHERE purge_at IS NOT NULL AND purge_at <= ?").run(now).changes;
+// Called inside cleanup()'s transaction, which settles the ledger once it has committed.
+export function purgeDeletedUsers(db, now) {
+  for (const { id } of db.prepare("SELECT id FROM users WHERE purge_at IS NOT NULL AND purge_at <= ?").all(now)) intend(db, "user_purged", id);
+  return db.prepare("DELETE FROM users WHERE purge_at IS NOT NULL AND purge_at <= ?").run(now).changes;
+}
