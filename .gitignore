@@ -168,3 +168,6 @@ server/data/
 /PRODUCT.md
 !CLAUDE.md
 !**/CLAUDE.md
+
+# Claude's local map of the code, never tracked
+/CODEBASE_INDEX.md
