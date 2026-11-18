@@ -43,6 +43,7 @@ jsonl() { # print probe lines as PASS/FAIL and count them
   while IFS= read -r line; do
     case "$line" in
       *'"summary":true'*) ;;
+      *'"residual":true'*) echo "RESID $(node -e 'const r=JSON.parse(process.argv[1]);console.log(r.name+"  ->  "+r.got)' "$line")" ;;
       *'"skipped":true'*) echo "SKIP  $(node -e 'console.log(JSON.parse(process.argv[1]).name)' "$line")" ;;
       *'"ok":true'*) pass=$((pass+1)); echo "PASS  $(node -e 'console.log(JSON.parse(process.argv[1]).name)' "$line")" ;;
       *'"ok":false'*) fail=$((fail+1)); echo "FAIL  $(node -e 'const r=JSON.parse(process.argv[1]);console.log(r.name+"  (expected "+r.expect+", got "+r.got+")")' "$line")" ;;
@@ -50,7 +51,7 @@ jsonl() { # print probe lines as PASS/FAIL and count them
     esac
   done
 }
-cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; docker rm -f p1-failclosed-a p1-failclosed-b >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 section "Build and start (project $PROJ, fake secrets, scanner env deliberately polluted with fake secrets)"
@@ -89,6 +90,10 @@ section "Concurrency in force (compose resolves the effective value)"
 cfg=$("${DC[@]}" config | grep -E 'MAX_CONCURRENT_SCANS' | tr -d ' ' | sort -u | tr '\n' ' ')
 echo "      $cfg"
 [ "$cfg" = 'MAX_CONCURRENT_SCANS:"1" ' ]; check "app and scanner both resolve MAX_CONCURRENT_SCANS to 1 (no override undoes it)" $?
+
+qcfg=$("${DC[@]}" config | grep -E 'MAX_QUEUE_(LENGTH|WAIT_MS)' | tr -d ' ' | sort -u | tr '\n' ' ')
+echo "      $qcfg"
+[ "$qcfg" = 'MAX_QUEUE_LENGTH:"3"MAX_QUEUE_WAIT_MS:"30000" ' ]; check "the queue resolves to 3 waiting scans and a 30 s wait (separate from the one running scan)" $?
 
 section "Environment isolation: fake secrets in the scanner's own env must not reach any Chromium process"
 curl -s -m 90 -X POST "localhost:$PORT/api/scan" -H 'content-type: application/json' -H "origin: http://localhost:$PORT" -d '{"url":"https://example.com"}' -o "$TMP/scan.json" &
@@ -131,10 +136,20 @@ for c in a b; do
   [ $rc -ne 0 ]; check "variant $c: healthcheck fails, so no scans are taken" $?
   echo "      reason: $(echo "$r" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).reason.slice(0,140))}catch{console.log(s.slice(0,140))}})')"
 done
-docker rm -f p1-failclosed-a p1-failclosed-b >/dev/null 2>&1
+docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1
 
 section "Network enforcement from inside the scanner (what a compromised browser could try)"
-jsonl net < <(docker exec -i "$SCN" node --input-type=module - "$APPIP" < scripts/isolation/net-probe.mjs)
+# A stand-in for "any private host": a disposable server on the gateway's own OUTBOUND network.
+OUTNET="${PROJ}_outbound"
+docker run -d --name p1-victim --network "$OUTNET" node:24-slim node -e 'require("http").createServer((q,r)=>r.end("PRIVATE-VICTIM")).listen(80)' >/dev/null
+sleep 2
+VICTIM=$(docker inspect p1-victim --format "{{(index .NetworkSettings.Networks \"$OUTNET\").IPAddress}}")
+SCNIP=$(docker inspect "$SCN" --format "{{(index .NetworkSettings.Networks \"${PROJ}_scan\").IPAddress}}")
+echo "      stand-in private host on the outbound network: $VICTIM; scanner address: $SCNIP"
+jsonl net < <(docker exec -i "$SCN" node --input-type=module - "$APPIP" "$VICTIM" < scripts/isolation/net-probe.mjs)
+
+section "Compromised GATEWAY (separately from a compromised scanner): what it holds and what Docker still stops, then the limits, shown not hidden"
+jsonl gateway < <(docker exec -i "$EGR" node --input-type=module - "$APPIP" "$VICTIM" "$SCNIP" "$FAKE1" "$FAKE2" "$FAKE3" < scripts/isolation/gateway-probe.mjs)
 section "Real Chromium against hostile and public destinations, and with the proxy bypassed"
 jsonl chromium < <(docker exec -i "$SCN" node --input-type=module - < scripts/isolation/chromium-probe.mjs)
 

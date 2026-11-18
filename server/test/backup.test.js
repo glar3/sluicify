@@ -127,3 +127,43 @@ test("the restore script verifies, refuses bad input, and restores a good backup
   assert.equal(run(join(d, "b", name), join(d, "t.db")), 1, "does not overwrite without --replace");
   assert.equal(run(join(d, "b", name), join(d, "t.db"), "--replace"), 0);
 });
+
+// ---- deletion and revocation versus an older backup ------------------------------------------------
+
+test("KNOWN GAP (documented, not fixed): restoring an older backup brings back deleted accounts, purged scans and revoked links", async () => {
+  const { scheduleDeletion, purgeDeletedUsers } = await import("../src/store/profile.js");
+  const { revokeShare } = await import("../src/store/shares.js");
+  const d = dir();
+  const live = join(d, "live.db");
+  const db = openDb(live);
+  seed(db); // u1 (scans s1, s2, share h1) and u2 (scan s3)
+  db.prepare("INSERT INTO shares (id, scan_id, user_id, created_at, expires_at, snapshot) VALUES ('h2', 's3', 'u2', ?, ?, '{\"public\":\"copy of s3\"}')").run(T0, T0 + 30 * DAY);
+  db.prepare("UPDATE shares SET snapshot = '{\"public\":\"copy of s1\"}' WHERE id = 'h1'").run();
+  const name = backup(db, join(d, "b"), 7, T0);
+
+  // After the backup, the owners ask for the things they care about: u1 deletes their account (and it is purged),
+  // and u2 revokes their link.
+  scheduleDeletion(db, "u1", T0 + DAY);
+  assert.equal(purgeDeletedUsers(db, T0 + 40 * DAY), 1, "u1 is purged for good");
+  assert.ok(revokeShare(db, "u2", "h2", T0 + 2 * DAY));
+  const gone = (id, table) => db.prepare(`SELECT count(*) n FROM ${table} WHERE id = ?`).get(id).n === 0;
+  assert.ok(gone("u1", "users") && gone("s1", "scans") && gone("s2", "scans") && gone("h1", "shares"), "live: u1, their scans and their link are gone");
+  const h2live = db.prepare("SELECT revoked_at, snapshot FROM shares WHERE id = 'h2'").get();
+  assert.ok(h2live.revoked_at && h2live.snapshot === null, "live: h2 is revoked and its public copy is wiped");
+  db.close();
+
+  // Disaster recovery from the older backup.
+  restoreBackup(join(d, "b", name), live, { overwrite: true, maxVersion: schemaVersion() });
+  const r = openDb(live);
+  const row = (sql, ...a) => r.prepare(sql).get(...a);
+  assert.equal(row("SELECT count(*) n FROM users WHERE id = 'u1'").n, 1, "the deleted, purged account is back");
+  assert.equal(row("SELECT count(*) n FROM scans WHERE user_id = 'u1'").n, 2, "and its scans");
+  const h1 = row("SELECT revoked_at, snapshot FROM shares WHERE id = 'h1'");
+  assert.deepEqual({ revoked: h1.revoked_at, hasCopy: h1.snapshot !== null }, { revoked: null, hasCopy: true }, "and its share link is live again, with its public copy");
+  const h2 = row("SELECT revoked_at, snapshot FROM shares WHERE id = 'h2'");
+  assert.deepEqual({ revoked: h2.revoked_at, hasCopy: h2.snapshot !== null }, { revoked: null, hasCopy: true }, "the REVOKED link works again");
+  r.close();
+  // Nothing in the schema records a deletion or a revocation outside the rows themselves, so a restore has
+  // nothing to reconcile against. This test passes only while that is true; building reconciliation (a
+  // tombstone list kept outside the backup and replayed after a restore) means changing it on purpose.
+});

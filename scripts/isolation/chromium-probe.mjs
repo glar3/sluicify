@@ -2,6 +2,7 @@
 // would, and reports what the network actually did. One JSON line per check: { name, expect, got, ok }.
 // A public page that must load is included, so blocking everything cannot pass.
 import { chromium } from "/app/server/node_modules/playwright/index.mjs";
+import { readFileSync } from "node:fs";
 import { launchBrowser } from "/app/server/src/scanner/browserScan.js";
 
 const results = [];
@@ -29,6 +30,10 @@ try {
   const ctx = await browser.newContext({ serviceWorkers: "block" });
   const page = await ctx.newPage();
   const seen = watch(page);
+
+  // A running browser must not be reachable over TCP either (its debugging port would be a way in for anything on the network).
+  const listening = ["/proc/net/tcp", "/proc/net/tcp6"].flatMap((f) => readFileSync(f, "utf8").split(String.fromCharCode(10)).slice(1).filter((l) => l.trim().split(/\s+/)[3] === "0A"));
+  note("with Chromium running, the scanner container still has no TCP listening socket (no debugging port)", 0, listening.length);
 
   // positive controls
   await page.goto("http://example.com/", { timeout: 20000 }).catch(() => {});
