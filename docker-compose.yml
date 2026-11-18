@@ -1,10 +1,20 @@
-# Production stack: the app plus a Cloudflare Tunnel. The app publishes no
-# ports, so the only way in is through Cloudflare (HTTPS, real client IPs).
-# Settings go in a .env file next to this one. See docs/devel/deployment.md.
+# The app, plus an optional Cloudflare Tunnel for the internet. The app is published on this
+# machine's loopback only (127.0.0.1), so nothing outside the machine can reach it except
+# through the tunnel (HTTPS, real client IPs).
+# Settings go in a .env file next to this one.
 #
-# Pick how it's reachable with a profile:
+# Test it the way it runs for real, on a public trycloudflare.com address (preferred):
+#   bash scripts/test-tunnel.sh          # builds, starts, prints the address to open
+#
+# Or run it on your own computer only (no tunnel, no domain):
+#   put these in .env:   TRUST_PROXY=0   PUBLIC_URL=http://localhost:3000
+#   docker compose up -d --build         # then open http://localhost:3000
+#   (APP_PORT=3001 in .env if 3000 is taken; DAILY_SCAN_LIMIT / DAILY_USER_SCAN_LIMIT raise the limits)
+#
+# Put it on the internet with a profile:
 #   docker compose --profile quick up -d    # no domain yet: temporary trycloudflare.com address
 #   docker compose --profile domain up -d   # your own domain (needs TUNNEL_TOKEN)
+# Leave TRUST_PROXY at its default (1) there: the tunnel supplies the real client IPs.
 
 services:
   app:
@@ -21,6 +31,8 @@ services:
       # (seccomp=./seccomp_profile.json) plus CHROMIUM_SANDBOX=1 below. Until then it runs unsandboxed.
     pids_limit: 512
     stop_grace_period: 15s
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
     # Also block this container from private and link-local addresses on the host
     # (169.254.0.0/16, 10/8, 172.16/12, 192.168/16) with a DOCKER-USER firewall rule.
     healthcheck:
@@ -30,13 +42,13 @@ services:
       retries: 3
       start_period: 20s
     environment:
-      TRUST_PROXY: 1
+      TRUST_PROXY: ${TRUST_PROXY:-1} # 1 behind the tunnel; 0 when you open it directly on localhost
       SCAN_TIMEOUT_MS: 15000
       MAX_CONCURRENT_SCANS: 3
       MAX_QUEUE_LENGTH: 8
       CHROMIUM_SANDBOX: ${CHROMIUM_SANDBOX:-0}
-      DAILY_SCAN_LIMIT: 10
-      DAILY_USER_SCAN_LIMIT: 30
+      DAILY_SCAN_LIMIT: ${DAILY_SCAN_LIMIT:-10}
+      DAILY_USER_SCAN_LIMIT: ${DAILY_USER_SCAN_LIMIT:-30}
       # From .env: the site's https address (sign-in and share links need it)
       # and a public contact.
       PUBLIC_URL: ${PUBLIC_URL:-}
