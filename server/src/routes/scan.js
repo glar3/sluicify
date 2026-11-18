@@ -2,7 +2,6 @@ import { Router } from "express";
 import rateLimit from "express-rate-limit";
 import { ipKey } from "../rateKey.js";
 import { validateUrl } from "../middleware/validateUrl.js";
-import { browserScan } from "../scanner/browserScan.js";
 import { groupEntries } from "../analysis/categorize.js";
 import { redactHeaders, redactUrl } from "../analysis/redact.js";
 import { trackerInfo } from "../analysis/trackers.js";
@@ -84,7 +83,9 @@ export function savedResponse(row, extra = {}) {
   };
 }
 
-export function scanRoutes({ db, config, now, scanner = browserScan }) {
+// scanner: (url, { signal }) -> raw capture. In production it is the client for the isolated scanner
+// container; without one (or with SCANNING_ENABLED=0) scans are refused and everything else keeps working.
+export function scanRoutes({ db, config, now, scanner }) {
   const router = Router();
   const inflight = new Map(); // one scan per account and page at a time; repeats wait for it
   const limited = { error: "Daily scan limit reached, try again tomorrow" };
@@ -122,6 +123,11 @@ export function scanRoutes({ db, config, now, scanner = browserScan }) {
       log("scan_reused", { host: new URL(hit.url).hostname, ip: req.ip });
       res.json(savedResponse(hit, { cached: true }));
     },
+    // The off switch (and the state when no scanner is configured): refused before it can use up anyone's allowance.
+    (req, res, next) =>
+      scanner && config.scanner?.enabled !== false
+        ? next()
+        : res.status(503).json({ error: "Scanning is switched off for now. Your saved reports and shared links still work." }),
     ...limits,
     validateUrl,
     async (req, res, next) => {

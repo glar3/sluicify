@@ -1,22 +1,9 @@
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
-// Optional public settings, shown to visitors. Invalid values are ignored
-// rather than published.
-// The site's own origin: https, or http on localhost for development. Sign-in
-// callbacks and share links are built from it, never from the Host header.
-export function originOf(v) {
-  try {
-    const url = new URL(v);
-    const local = url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
-    if ((url.protocol !== "https:" && !local) || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
-      return null;
-    }
-    return url.origin;
-  } catch {
-    return null;
-  }
-}
+import { originOf } from "./origin.js";
+
+export { originOf };
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
 
 // An OAuth app given as one value: base64url of the JSON the provider hands
@@ -37,6 +24,10 @@ function oauthApp(name, raw) {
 const googleApp = oauthApp("SLUICIFY_GOOGLE_OAUTH", process.env.SLUICIFY_GOOGLE_OAUTH);
 const githubApp = oauthApp("SLUICIFY_GITHUB_OAUTH", process.env.SLUICIFY_GITHUB_OAUTH);
 
+// A whole number of at least 1, or the default: a typo in an environment variable must not turn a
+// limit into NaN (which would silently disable it).
+const whole = (v, fallback) => (Number.isInteger(Number(v)) && Number(v) >= 1 ? Number(v) : fallback);
+
 const dataDir = process.env.DATA_DIR || fileURLToPath(new URL("../data", import.meta.url));
 
 export const config = {
@@ -46,22 +37,26 @@ export const config = {
   backupDir: process.env.BACKUP_DIR || join(dataDir, "backups"),
   backupKeep: Number(process.env.BACKUP_KEEP ?? 7), // daily copies; 0 turns backups off
   dbMaxMb: Number(process.env.DB_MAX_MB ?? 2048), // past this, new scans aren't saved
-  scanTimeoutMs: Number(process.env.SCAN_TIMEOUT_MS ?? 15000),
-  maxConcurrentScans: Number(process.env.MAX_CONCURRENT_SCANS ?? 2),
-  maxQueueLength: Number(process.env.MAX_QUEUE_LENGTH ?? 20),
+  scanTimeoutMs: whole(process.env.SCAN_TIMEOUT_MS, 15000),
+  // One scan at a time until load tests show the host can do more. Raise it with MAX_CONCURRENT_SCANS
+  // (docker-compose.yml passes the same variable to the app and the scanner, so they cannot disagree).
+  maxConcurrentScans: whole(process.env.MAX_CONCURRENT_SCANS, 1),
+  maxQueueLength: whole(process.env.MAX_QUEUE_LENGTH, 20),
   dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10), // per IP, signed out
   dailyUserScanLimit: Number(process.env.DAILY_USER_SCAN_LIMIT ?? 30), // per account (and twice that per IP)
   // Every scan from everyone in a day, a cap on cost and abuse however many addresses a visitor
   // has. Rolling and in memory, so a restart resets it. Raise it as the server proves it can cope.
   globalDailyScanLimit: Number(process.env.GLOBAL_DAILY_SCAN_LIMIT ?? 2000),
   maxEntriesPerScan: 10000,
-  // "chrome" uses an installed Google Chrome; unset uses Playwright's bundled
-  // Chromium (the only option on ARM Linux, e.g. Oracle Ampere).
-  browserChannel: process.env.BROWSER_CHANNEL || undefined,
-  // Chromium's own sandbox. Playwright turns it off by default (--no-sandbox). Inside Docker it
-  // needs Playwright's seccomp profile (security_opt in docker-compose.yml), or every scan fails
-  // with "No usable sandbox". Set CHROMIUM_SANDBOX=1 once that profile is in place.
-  chromiumSandbox: process.env.CHROMIUM_SANDBOX === "1",
+  // Scanning happens in a separate, isolated scanner container, reached over a Unix socket on a
+  // volume shared with it alone. SCANNING_ENABLED=0 is the safe off switch (the rollback): scans are
+  // refused with a 503 while saved reports, shares and accounts carry on. There is no setting that
+  // brings back an in-process browser.
+  scanner: {
+    enabled: process.env.SCANNING_ENABLED !== "0",
+    socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
+    keyFile: process.env.SCANNER_KEY_FILE || "/run/scanner/key",
+  },
   // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
   // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),

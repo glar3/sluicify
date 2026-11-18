@@ -40,3 +40,21 @@ test("a queued scan leaves the queue when its visitor goes away, and frees the p
   await first;
   assert.equal(await next, "ran");
 });
+
+test("with scanning switched off a scan is refused with a 503 before it uses anyone's allowance, and the rest keeps working", async () => {
+  const scanner = fakeScanner();
+  for (const off of [{ config: { scanner: { enabled: false } }, scanner }, { scanner: undefined }]) {
+    const app = await startApp({ fake, config: { dailyScanLimit: 1, ...(off.config ?? {}) }, scanner: off.scanner });
+    const b = client(app.base);
+    for (let i = 0; i < 3; i++) {
+      const res = await b.request("/api/scan", { method: "POST", body: { url: "https://93.184.215.14/page" } });
+      assert.equal(res.status, 503, "never 429: the allowance was not used");
+      assert.match((await res.json()).error, /switched off/);
+    }
+    assert.equal(scanner.calls, 0);
+    assert.equal((await b.request("/health")).status, 200);
+    assert.equal((await b.request("/api/me")).status, 200);
+    assert.equal((await b.request("/")).status, 200);
+    await app.close();
+  }
+});

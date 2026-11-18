@@ -1,0 +1,175 @@
+import http from "node:http";
+import { chmodSync, existsSync, readFileSync, unlinkSync } from "node:fs";
+import { browserScan, launchBrowser } from "./browserScan.js";
+import { inspectChromium } from "./isolation.js";
+import { LIMITS, createSeenJobs, resultMac, verifyTicket } from "./protocol.js";
+import { settings } from "./settings.js";
+import { parseTarget } from "../middleware/validateUrl.js";
+
+// The scanner: the only process in the system that runs Chromium. It listens on a Unix socket on a
+// volume that only it and the app mount, and it holds no sign-in secrets, no database and no way to
+// reach the app. It does one thing: given a signed ticket for one URL, scan it and answer on the same
+// connection. It is not a proxy and has no other endpoint than /scan and /health.
+
+const json = (res, status, body) => {
+  const text = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(text), "cache-control": "no-store" }).end(text);
+};
+
+// Whether this scanner may take jobs. Fails closed: until a sandboxed, secret-free browser has been
+// seen with its own eyes (/proc), the answer is no.
+const state = { ready: false, reason: "starting" };
+
+async function selfTest() {
+  let browser;
+  try {
+    browser = await launchBrowser();
+    const page = await browser.newPage();
+    await page.goto("about:blank");
+    const seen = inspectChromium();
+    state.ready = seen.ok;
+    state.reason = seen.ok ? "ok" : seen.problems.join("; ").slice(0, 500);
+  } catch (err) {
+    state.ready = false;
+    state.reason = `browser could not start in isolation: ${String(err.message).split("\n")[0].slice(0, 200)}`;
+  } finally {
+    await browser?.close().catch(() => {});
+  }
+  console.log(JSON.stringify({ event: "scanner_selftest", ready: state.ready, reason: state.reason }));
+  return state.ready;
+}
+
+function readKey() {
+  try {
+    const key = Buffer.from(readFileSync(settings.keyFile, "utf8").trim(), "base64url");
+    return key.length >= 32 ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+// Read at most `max` bytes of the request body, refusing early on a declared or actual overrun.
+function readBody(req, max) {
+  return new Promise((resolve, reject) => {
+    const declared = Number(req.headers["content-length"]);
+    if (Number.isFinite(declared) && declared > max) return reject(Object.assign(new Error("too large"), { code: "too_large" }));
+    const chunks = [];
+    let size = 0;
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > max) {
+        reject(Object.assign(new Error("too large"), { code: "too_large" }));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+// Fit the answer under the result cap: request headers go first (they are the bulk), then the
+// last requests. The cap is on the encoded answer, so what the app counts is what we measured.
+export function encode(job, capture, cap = LIMITS.resultBytes) {
+  let body = "";
+  try {
+    body = JSON.stringify({ job, capture });
+  } catch {
+    // a capture too large to even write as one string: fall through to trimming
+  }
+  if (body && Buffer.byteLength(body) <= cap) return body;
+  let entries = capture.entries.map((e) => ({ ...e, headers: {} }));
+  for (;;) {
+    body = JSON.stringify({ job, capture: { ...capture, entries } });
+    if (Buffer.byteLength(body) <= cap || entries.length === 0) return body;
+    entries = entries.slice(0, Math.floor(entries.length * 0.8));
+  }
+}
+
+// The arguments other than `scan` exist so tests can run the real handler without a browser.
+export function createScannerService({ scan = browserScan, now = Date.now, ready = () => state.ready, key: keySource = readKey, maxConcurrent = settings.maxConcurrentScans } = {}) {
+  let running = 0;
+  const seen = createSeenJobs();
+
+  const server = http.createServer(async (req, res) => {
+    try {
+      if (req.method === "GET" && req.url === "/health") return json(res, ready() ? 200 : 503, { ok: ready(), reason: state.reason });
+      if (req.method !== "POST" || req.url !== "/scan") return json(res, 404, { error: "not_found" });
+
+      if (!ready()) return json(res, 503, { error: "unavailable" });
+      const key = keySource();
+      if (!key) return json(res, 503, { error: "unavailable" });
+
+      let body;
+      try {
+        body = await readBody(req, LIMITS.ticketBytes);
+      } catch {
+        return json(res, 413, { error: "too_large" });
+      }
+
+      let ticket;
+      try {
+        ticket = verifyTicket(key, body, now());
+        ticket.target = parseTarget(ticket.url); // no DNS here: the app and the egress gateway do that
+      } catch (err) {
+        return json(res, 401, { error: err.code === "expired" ? "expired" : "bad_ticket" });
+      }
+      if (!seen.firstUse(ticket.job, ticket.exp, now())) return json(res, 409, { error: "replay" });
+      if (running >= maxConcurrent) return json(res, 503, { error: "busy" });
+
+      running++;
+      const gone = new AbortController();
+      // The requester hung up before the answer: stop the scan and close its browser.
+      res.on("close", () => !res.writableEnded && gone.abort());
+      try {
+        const capture = await scan(ticket.target, { signal: gone.signal });
+        if (gone.signal.aborted) return;
+        const out = encode(ticket.job, capture);
+        res
+          .writeHead(200, { "content-type": "application/json", "content-length": Buffer.byteLength(out), "x-scan-mac": resultMac(key, ticket.job, out), "cache-control": "no-store" })
+          .end(out);
+      } catch (err) {
+        // No detail on the wire (it could quote the page address); the app logs its own line.
+        console.log(JSON.stringify({ event: "scanner_job_failed", cancelled: gone.signal.aborted, error: String(err.name) }));
+        if (!gone.signal.aborted) json(res, 500, { error: "failed" });
+      } finally {
+        running--;
+      }
+    } catch {
+      if (!res.headersSent) json(res, 500, { error: "failed" });
+    }
+  });
+  server.requestTimeout = 15_000;
+  server.headersTimeout = 10_000;
+  server.maxConnections = 8;
+  server.idle = () => running === 0;
+  return server;
+}
+
+// Start listening on the socket, then keep trying the self-test until it passes.
+export async function startScanner() {
+  if (!settings.egressProxy) {
+    console.error("EGRESS_PROXY is not set. The scanner will not run a browser that has direct network access.");
+    process.exit(1);
+  }
+  if (existsSync(settings.socket)) unlinkSync(settings.socket);
+  const server = createScannerService();
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(settings.socket, resolve);
+  });
+  chmodSync(settings.socket, 0o660);
+  console.log(JSON.stringify({ event: "scanner_listening" }));
+
+  (async function loop() {
+    while (!(await selfTest())) await new Promise((r) => setTimeout(r, 30_000));
+    // Keep proving it, but only between jobs (the check looks at every Chromium process in the
+    // container). A failure turns the scanner off until a later check passes.
+    setInterval(() => server.idle() && selfTest(), 5 * 60_000).unref();
+  })();
+
+  const stop = () => server.close(() => process.exit(0));
+  process.on("SIGTERM", stop);
+  process.on("SIGINT", stop);
+}

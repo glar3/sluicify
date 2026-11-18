@@ -44,3 +44,22 @@ test("a public https site refuses to start without a contact address", async () 
   assert.equal(startupProblems({ publicUrl: "http://localhost:3000", contactEmail: null }).length, 0, "local development is exempt");
   assert.equal(startupProblems({ publicUrl: null, contactEmail: null }).length, 0);
 });
+
+test("one scan at a time by default, and a mistyped limit falls back instead of turning into NaN", async () => {
+  const dflt = await load({});
+  assert.equal(dflt.config.maxConcurrentScans, 1);
+  const typo = await load({ MAX_CONCURRENT_SCANS: "three", MAX_QUEUE_LENGTH: "-4", SCAN_TIMEOUT_MS: "" });
+  assert.equal(typo.config.maxConcurrentScans, 1);
+  assert.equal(typo.config.maxQueueLength, 20);
+  assert.equal(typo.config.scanTimeoutMs, 15000);
+  const raised = await load({ MAX_CONCURRENT_SCANS: "3" });
+  assert.equal(raised.config.maxConcurrentScans, 3, "tunable");
+});
+
+test("there is no setting that runs a browser in the app or removes the sandbox", async () => {
+  const { config } = await load({ CHROMIUM_SANDBOX: "0", BROWSER_CHANNEL: "chrome" });
+  assert.equal("chromiumSandbox" in config, false);
+  assert.equal("browserChannel" in config, false);
+  assert.equal(config.scanner.enabled, true);
+  assert.equal((await load({ SCANNING_ENABLED: "0" })).config.scanner.enabled, false);
+});

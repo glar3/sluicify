@@ -1,34 +1,52 @@
+import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
-import { config, userAgent } from "../config.js";
-import { egressProxyPort } from "./egressProxy.js";
-import { withScanSlot } from "./scanSlots.js";
+import { settings } from "./settings.js";
 
-// signal: aborts a scan whose visitor has left (it leaves the queue, or its browser is closed).
+// Where Chromium keeps its profile and caches: a scratch directory, never anywhere with data in it.
+const HOME = "/tmp/chromium-home";
+
+// Chromium gets this and nothing else from the scanner's own environment. The scanner process holds
+// only non-secret settings, but an explicit list means a variable added to the container later
+// (a key, a token) can never reach a page's renderer by accident.
+export function chromiumEnv() {
+  mkdirSync(HOME, { recursive: true });
+  return { PATH: "/usr/local/bin:/usr/bin:/bin", HOME, LANG: "C.UTF-8", TZ: "UTC" };
+}
+
+// The one place Chromium is started. The sandbox is always on: there is no setting to turn it off,
+// and if the host cannot provide it the launch fails (nothing falls back to an unsandboxed browser).
+export function launchBrowser() {
+  if (!settings.egressProxy) throw new Error("EGRESS_PROXY is not set: refusing to start a browser with direct network access");
+  return chromium.launch({
+    chromiumSandbox: true,
+    env: chromiumEnv(),
+    // Playwright also forces loopback through the proxy (<-loopback>). The scanner's network has no
+    // other way out, so this is a convenience for Chromium, not the enforcement. WebRTC UDP would
+    // skip a proxy, so it is disabled as well.
+    proxy: { server: settings.egressProxy },
+    args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+  });
+}
+
+// signal: aborts a scan whose requester has gone (its browser is closed at once).
 export function browserScan(targetUrl, { signal } = {}) {
-  return withScanSlot(() => runScan(targetUrl, signal), config, signal);
+  return runScan(targetUrl, signal);
 }
 
 async function runScan(targetUrl, signal) {
-  const port = await egressProxyPort();
-  const browser = await chromium.launch({
-    channel: config.browserChannel,
-    chromiumSandbox: config.chromiumSandbox,
-    // Playwright also forces loopback through the proxy (<-loopback>), so
-    // nothing skips the SSRF check. WebRTC UDP would bypass it, so disable that.
-    proxy: { server: `http://127.0.0.1:${port}` },
-    args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
-  });
+  if (signal?.aborted) throw Object.assign(new Error("cancelled"), { name: "AbortError" });
+  const browser = await launchBrowser();
   signal?.addEventListener("abort", () => browser.close().catch(() => {}), { once: true });
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
-    config.scanTimeoutMs + 15000,
+    settings.scanTimeoutMs + 15000,
   );
 
   try {
     const context = await browser.newContext({
       acceptDownloads: false,
       serviceWorkers: "block",
-      userAgent,
+      userAgent: settings.userAgent,
       viewport: { width: 1280, height: 720 },
     });
 
@@ -43,7 +61,7 @@ async function runScan(targetUrl, signal) {
     const entries = new Map();
 
     page.on("request", (req) => {
-      if (entries.size >= config.maxEntriesPerScan) return;
+      if (entries.size >= settings.maxEntriesPerScan) return;
       entries.set(req, {
         url: req.url(),
         method: req.method(),
@@ -76,7 +94,7 @@ async function runScan(targetUrl, signal) {
     try {
       await page.goto(targetUrl.href, {
         waitUntil: "domcontentloaded",
-        timeout: config.scanTimeoutMs,
+        timeout: settings.scanTimeoutMs,
       });
       // Streaming pages never go idle, so cap this instead of the 30s default.
       await page.waitForLoadState("networkidle", { timeout: 8000 }).catch(() => {});
@@ -92,7 +110,8 @@ async function runScan(targetUrl, signal) {
       screenshot: await captureScreenshot(page),
       videos: await captureVideoThumbs(page),
       // Includes cookies set by JavaScript, not just Set-Cookie headers.
-      cookies: await context.cookies().catch(() => []),
+      // Names, domains and flags only: the values are never needed, so they never leave the browser.
+      cookies: (await context.cookies().catch(() => [])).map(({ value: _value, ...cookie }) => cookie),
     };
   } finally {
     clearTimeout(deadline);

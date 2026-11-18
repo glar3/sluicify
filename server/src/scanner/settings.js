@@ -1,0 +1,19 @@
+import { originOf } from "../origin.js";
+
+// Everything the scanner reads from its environment. It never imports the app's config.js: that
+// file reads sign-in secrets, and the scanner container is not given any (or the database, or the
+// app's address). The few values here are not secret.
+
+const whole = (v, fallback) => (Number.isInteger(Number(v)) && Number(v) >= 1 ? Number(v) : fallback);
+const publicUrl = originOf(process.env.PUBLIC_URL?.replace(/\/+$/, ""));
+
+export const settings = {
+  socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
+  keyFile: process.env.SCANNER_KEY_FILE || "/run/scanner/key",
+  // The only thing Chromium may talk to: the egress gateway (a different container).
+  egressProxy: process.env.EGRESS_PROXY || "",
+  scanTimeoutMs: whole(process.env.SCAN_TIMEOUT_MS, 15000),
+  maxConcurrentScans: whole(process.env.MAX_CONCURRENT_SCANS, 1),
+  maxEntriesPerScan: 10000,
+  userAgent: publicUrl?.startsWith("https:") ? `Sluicify/0.1 (+${publicUrl}/about)` : "Sluicify/0.1",
+};

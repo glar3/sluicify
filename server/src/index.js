@@ -5,6 +5,8 @@ import { openDb } from "./db/db.js";
 import { startMaintenance } from "./db/maintenance.js";
 import { createApp } from "./app.js";
 import { createProviders } from "./auth/providers.js";
+import { createRemoteScanner, provisionKey } from "./scanner/remoteScan.js";
+import { withScanSlot } from "./scanner/scanSlots.js";
 
 const problems = startupProblems(config);
 if (problems.length) {
@@ -22,7 +24,15 @@ if (config.publicUrl) {
   for (const name of Object.keys(createProviders(config))) console.log(`Sign-in callback for ${name}: ${config.publicUrl}/auth/${name}/callback`);
 }
 
-const server = createApp({ db }).listen(config.port, () => console.log(`Listening on :${config.port}`));
+// Scans run in the separate scanner container. If scanning is switched off there is no key and no client.
+// Admission (how many at once, how many may wait, leaving the queue when the visitor goes) stays here.
+const remote = config.scanner.enabled
+  ? createRemoteScanner({ socketPath: config.scanner.socket, key: provisionKey(config.scanner.keyFile), scanTimeoutMs: config.scanTimeoutMs })
+  : undefined;
+const scanner = remote && ((url, opts = {}) => withScanSlot(() => remote(url, opts), config, opts.signal));
+console.log(JSON.stringify({ event: "scanning", enabled: Boolean(scanner), maxConcurrent: config.maxConcurrentScans }));
+
+const server = createApp({ db, scanner }).listen(config.port, () => console.log(`Listening on :${config.port}`));
 
 // docker stop sends SIGTERM: stop taking requests, let in-flight ones finish, close the
 // database cleanly, and give up after 10 s (Docker kills the process at 15 s).
