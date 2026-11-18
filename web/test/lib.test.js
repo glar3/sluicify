@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { activeFilterKeys, countEntries, filterEntries, problemKind, samplePoster, scanDelta, withoutThumbs, DEFAULT_FILTERS } from "../src/lib.js";
+import { companyPurpose, activeFilterKeys, countEntries, filterEntries, problemKind, samplePoster, scanDelta, withoutThumbs, DEFAULT_FILTERS } from "../src/lib.js";
 
 const e = (over) => ({ url: "https://a.test/x.js", type: "script", group: "script", status: 200, error: null, blocked: false, ...over });
 
@@ -48,4 +48,16 @@ test("video stills are dropped from copies kept in the browser", () => {
 test("sort, layout and search do not count as active filters", () => {
   assert.deepEqual(activeFilterKeys({ ...DEFAULT_FILTERS, sort: "size", view: "grid", groupSegments: false, query: "x" }), []);
   assert.deepEqual(activeFilterKeys({ ...DEFAULT_FILTERS, group: "script", thirdOnly: true, domain: "a.test", problemsOnly: "http" }), ["group", "domain", "third", "problems"]);
+});
+
+test("companyPurpose rewords known categories, shows others as listed, and never invents one", () => {
+  assert.equal(companyPurpose(["analytics"]), "Visitor statistics");
+  assert.equal(companyPurpose(["advertising"]), "Advertising");
+  assert.equal(companyPurpose(["audience measurement"]), "Audience measurement");
+  assert.equal(companyPurpose(["session recording"]), "Session-recording tools");
+  assert.equal(companyPurpose(["social tracking"]), "Social tracking");
+  assert.equal(companyPurpose(["advertising", "analytics"]), "Advertising, Visitor statistics");
+  assert.equal(companyPurpose(["tracking"]), "Tracking, purpose not listed");
+  assert.equal(companyPurpose(["embedded content"]), "Embedded content", "unknown categories are shown as given");
+  assert.equal(companyPurpose([]), "Purpose not listed");
 });

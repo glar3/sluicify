@@ -243,6 +243,25 @@ export function timeAgo(iso) {
   return new Date(iso).toLocaleDateString();
 }
 
+// What a company is for, in plain words, from the categories the tracker list gives it. Only categories we recognise
+// are reworded; any other category is shown as the list gave it, and no category at all says so.
+const PURPOSES = [
+  [/session|replay|recording/i, "Session-recording tools"],
+  [/audience/i, "Audience measurement"],
+  [/analytics/i, "Visitor statistics"],
+  [/advertis|ad motivated|ad fraud|action pixel|retarget/i, "Advertising"],
+  [/social/i, "Social tracking"],
+];
+export function companyPurpose(categories = []) {
+  const found = [];
+  for (const category of categories) {
+    const known = PURPOSES.find(([re]) => re.test(category))?.[1];
+    const text = known ?? (/^tracking$/i.test(category) ? "Tracking, purpose not listed" : category[0]?.toUpperCase() + category.slice(1));
+    if (text && !found.includes(text)) found.push(text);
+  }
+  return found.length ? found.slice(0, 2).join(", ") : "Purpose not listed";
+}
+
 // An address without its scheme and trailing slash, for showing (never for linking).
 export const trimUrl = (url) => String(url).replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
