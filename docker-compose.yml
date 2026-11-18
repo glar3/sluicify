@@ -17,14 +17,14 @@
 #   bash scripts/test-tunnel.sh          # builds, starts, prints the address to open
 #
 # Or run it on your own computer only (no tunnel, no domain):
-#   put these in .env:   TRUST_PROXY=0   PUBLIC_URL=http://localhost:3000
+#   put this in .env:   PUBLIC_URL=http://localhost:3000
 #   docker compose up -d --build         # then open http://localhost:3000
 #   (APP_PORT=3001 in .env if 3000 is taken; DAILY_SCAN_LIMIT / DAILY_USER_SCAN_LIMIT raise the limits)
 #
 # Put it on the internet with a profile:
 #   docker compose --profile quick up -d    # no domain yet: temporary trycloudflare.com address
 #   docker compose --profile domain up -d   # your own domain (needs TUNNEL_TOKEN)
-# Leave TRUST_PROXY at its default (1) there: the tunnel supplies the real client IPs.
+# Leave TRUSTED_PROXIES at its default there: only the tunnel containers' fixed addresses may supply client IPs.
 #
 # Safe rollback: SCANNING_ENABLED=0 (in .env) and `docker compose up -d app`. Scans are then refused with
 # a 503 while accounts, saved reports and shared links keep working. There is no setting that runs a
@@ -61,7 +61,11 @@ services:
       retries: 3
       start_period: 20s
     environment:
-      TRUST_PROXY: ${TRUST_PROXY:-1} # 1 behind the tunnel; 0 when you open it directly on localhost
+      # Only these addresses (the tunnel containers, fixed on the `front` network below) are believed when they
+      # say who the visitor is. Anyone else who reaches the app directly is just a caller: their X-Forwarded-For
+      # is ignored. There is no hop count. Override all of TRUSTED_PROXIES, FRONT_SUBNET, FRONT_RANGE, TUNNEL_IP
+      # and QUICK_TUNNEL_IP together, or none.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.29.77.10,172.29.77.11}
       SCAN_TIMEOUT_MS: 15000
       # One scan at a time until load tests say otherwise. The same variable feeds the scanner below,
       # so the two cannot disagree. (Check what is in force: docker compose config | grep MAX_)
@@ -173,7 +177,9 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
-    networks: [front]
+    networks:
+      front:
+        ipv4_address: ${TUNNEL_IP:-172.29.77.10} # fixed: the app trusts exactly this address
     depends_on:
       - app
 
@@ -185,12 +191,20 @@ services:
     image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
     restart: unless-stopped
     command: tunnel --no-autoupdate --url http://app:3000
-    networks: [front]
+    networks:
+      front:
+        ipv4_address: ${QUICK_TUNNEL_IP:-172.29.77.11} # fixed: the app trusts exactly this address
     depends_on:
       - app
 
 networks:
-  front: {}
+  # The app and the tunnels. The tunnels have fixed addresses below .128; everything else (the app) is handed an
+  # address from the upper half, so no other container can be given a trusted address by chance.
+  front:
+    ipam:
+      config:
+        - subnet: ${FRONT_SUBNET:-172.29.77.0/24}
+          ip_range: ${FRONT_RANGE:-172.29.77.128/25}
   # No gateway, no outside route, no outside DNS: the scanner's whole world is itself and the egress gateway.
   scan:
     internal: true

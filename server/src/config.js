@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 
 import { originOf } from "./origin.js";
+import { parseTrustedProxies } from "./trustedProxies.js";
 
 export { originOf };
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
@@ -29,6 +30,10 @@ const githubApp = oauthApp("SLUICIFY_GITHUB_OAUTH", process.env.SLUICIFY_GITHUB_
 const whole = (v, fallback) => (Number.isInteger(Number(v)) && Number(v) >= 1 ? Number(v) : fallback);
 
 const dataDir = process.env.DATA_DIR || fileURLToPath(new URL("../data", import.meta.url));
+
+const trustedProxies = parseTrustedProxies(process.env.TRUSTED_PROXIES);
+if (trustedProxies.rejected.length) console.error(`TRUSTED_PROXIES: ignoring ${trustedProxies.rejected.length} entry(ies) that are not a single IP or a narrow range`);
+if (Number(process.env.TRUST_PROXY) > 0) console.error("TRUST_PROXY (a hop count) is no longer used: set TRUSTED_PROXIES to the tunnel addresses instead");
 
 export const config = {
   port: Number(process.env.PORT ?? 3000),
@@ -62,9 +67,10 @@ export const config = {
     socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
     pubKeyFile: process.env.SCANNER_PUBKEY_FILE || "/run/scanner/ticket.pub",
   },
-  // Number of reverse proxies in front of the app (Cloudflare Tunnel = 1), so
-  // rate limits key on the real visitor IP. Keep 0 when nothing is in front.
-  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  // The direct peers (the tunnel containers, by fixed address) allowed to supply the visitor's IP through
+  // X-Forwarded-For. Nobody else is believed, however many hops away, so a caller that reaches the app
+  // directly cannot pick its own IP for the per-IP limits. Empty (the default) trusts no one.
+  trustedProxies: trustedProxies.trusted,
   // Where the site lives, e.g. https://sluicify.example (no path). Sign-in and
   // share links need it; the scanner's user agent names it so site owners can
   // find out who visited. http://localhost:3000 works for local development.

@@ -24,8 +24,8 @@ for _ in $(seq 1 45); do
 done
 [ -n "$url" ] || { echo "No tunnel address yet. Look at: docker compose logs quick-tunnel" >&2; exit 1; }
 
-# Recreate the app with the tunnel address (TRUST_PROXY=1: the tunnel supplies real client IPs).
-PUBLIC_URL="$url" TRUST_PROXY=1 docker compose --profile quick up -d app
+# Recreate the app with the tunnel address (the app believes client IPs only from the tunnel's fixed address, see docker-compose.yml).
+PUBLIC_URL="$url" docker compose --profile quick up -d app
 
 for _ in $(seq 1 30); do
   [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q app)")" = healthy ] && break

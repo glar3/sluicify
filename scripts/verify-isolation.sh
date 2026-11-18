@@ -21,8 +21,13 @@ OVERRIDE="scripts/isolation/compose.verify.yml"
 FAKE1="FAKE-SECRET-app-only-7f3a91c2"
 FAKE2="FAKE-SECRET-scanner-env-c41d08aa"
 FAKE3="FAKE-TOKEN-scanner-env-9be2d7e5"
+TUNNEL_IP=172.29.98.10 # the address the app trusts in this disposable stack (a stand-in tunnel sits here)
 cat > "$ENVF" <<EOF
-TRUST_PROXY=0
+TRUSTED_PROXIES=172.29.98.10,172.29.98.11
+FRONT_SUBNET=172.29.98.0/24
+FRONT_RANGE=172.29.98.128/25
+TUNNEL_IP=$TUNNEL_IP
+QUICK_TUNNEL_IP=172.29.98.11
 PUBLIC_URL=http://localhost:$PORT
 APP_PORT=$PORT
 GOOGLE_CLIENT_ID=fake-client-id
@@ -167,6 +172,24 @@ done
 [ "$(docker inspect -f '{{.State.Health.Status}}' "$SCN")" = healthy ]; check "scanner passes its isolation self-test again after the restart" $?
 docker exec -i -e "STATE=$STATE" "$APP" node --input-type=module - after < scripts/isolation/handoff-probe.mjs > "$TMP/handoff2"
 jsonl handoff-after < "$TMP/handoff2"
+
+section "Client-IP attribution: only the tunnel's fixed address is believed (disposable stand-in tunnel; never the real tunnel)"
+STANDIN=$("${DC[@]}" ps -q tunnel-standin)
+logs_ips() { docker logs "$APP" 2>&1 | grep '"event":"sign_in_failed"' | tail -n "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(s.trim().split("\n").map(l=>JSON.parse(l).ip.replace(/^::ffff:/,"")).join(",")))'; }
+# positive control: the stand-in tunnel (the trusted address) is believed, and a non-address falls back to its own address
+jsonl identity-trusted < <(docker exec -i "$STANDIN" node --input-type=module - "app:3000" trusted < scripts/isolation/identity-probe.mjs)
+[ "$(logs_ips 5)" = "203.0.113.50,203.0.113.51,$TUNNEL_IP,2001:db8::77,203.0.113.50" ]; check "app attributes forwarded visitors from the trusted tunnel address correctly (and a non-address to the tunnel itself)" $?
+# negative control 1: the gateway, a different container whose route to the app is Docker forwarding between bridges
+jsonl identity-gateway < <(docker exec -i "$EGR" node --input-type=module - "$APPIP:3000" untrusted < scripts/isolation/identity-probe.mjs)
+ips=$(logs_ips 5)
+case "$ips" in *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) no "the gateway's forged X-Forwarded-For was believed" "$ips";; *) [ "$(echo "$ips" | tr ',' '\n' | sort -u | wc -l)" = 1 ] && ok "the gateway cannot choose its IP: all five forged requests were attributed to its one real address ($ips)" || no "gateway requests attributed inconsistently" "$ips";; esac
+# negative control 2: a direct caller on the host's published loopback port
+for v in "203.0.113.50" "198.51.100.7, 203.0.113.51" "garbage" "2001:db8::77" "203.0.113.50"; do
+  curl -s -o /dev/null -H "x-forwarded-for: $v" "localhost:$PORT/auth/google/callback?state=probe"
+done
+ips=$(logs_ips 5)
+case "$ips" in *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) no "a direct caller's forged X-Forwarded-For was believed" "$ips";; *) [ "$(echo "$ips" | tr ',' '\n' | sort -u | wc -l)" = 1 ] && ok "a direct caller on the published port cannot choose its IP ($ips)" || no "direct caller attributed inconsistently" "$ips";; esac
+# the same forged requests, aimed at the gateway-to-app path, must also count against ONE bucket (the probe checked the counts)
 
 section "Backup and restore on the real container volume (synthetic rows, disposable volume)"
 jsonl backup < <(docker exec -i "$APP" node --input-type=module - < scripts/isolation/backup-probe.mjs)

@@ -75,3 +75,28 @@ test("the Compose defaults for concurrency and the queue are the same as the cod
   assert.deepEqual(dflt("MAX_QUEUE_WAIT_MS"), [config.maxQueueWaitMs]);
   assert.ok(!/MAX_CONCURRENT_SCANS:\s*["']?\d/.test(compose), "no hard-coded override that would undo the variable");
 });
+
+test("a hop count is never trusted: TRUST_PROXY no longer does anything, and TRUSTED_PROXIES is read strictly", async () => {
+  assert.deepEqual((await load({ TRUST_PROXY: "1" })).config.trustedProxies, []);
+  assert.deepEqual((await load({ TRUST_PROXY: "5", TRUSTED_PROXIES: "" })).config.trustedProxies, []);
+  assert.deepEqual((await load({ TRUSTED_PROXIES: "172.29.77.10,0.0.0.0/0,nonsense" })).config.trustedProxies, ["172.29.77.10"]);
+  assert.deepEqual((await load({})).config.trustedProxies, [], "nobody is trusted by default");
+});
+
+test("the Compose tunnel addresses, the trusted list and the network agree, and the trusted entries are fixed addresses in the lower half", async () => {
+  const { readFileSync } = await import("node:fs");
+  const compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
+  const def = (name) => compose.match(new RegExp(String.raw`${name}:-([^}]+)\}`))?.[1];
+  const trusted = def("TRUSTED_PROXIES").split(",");
+  assert.deepEqual(trusted, [def("TUNNEL_IP"), def("QUICK_TUNNEL_IP")], "the app trusts exactly the two tunnel addresses");
+  const [net, bits] = def("FRONT_SUBNET").split("/");
+  const [rangeNet, rangeBits] = def("FRONT_RANGE").split("/");
+  assert.equal(net.split(".").slice(0, 3).join("."), rangeNet.split(".").slice(0, 3).join("."));
+  assert.ok(Number(rangeBits) > Number(bits), "the dynamic range is a part of the subnet");
+  for (const ip of trusted) {
+    assert.equal(ip.split(".").slice(0, 3).join("."), net.split(".").slice(0, 3).join("."), `${ip} is in the subnet`);
+    assert.ok(Number(ip.split(".")[3]) < Number(rangeNet.split(".")[3]), `${ip} is outside the range Docker hands out`);
+  }
+  assert.ok(!/TRUST_PROXY\b/.test(compose.replace(/TRUST_PROXY\b[^\n]*hop count[^\n]*/g, "")), "no hop-count setting is passed to the app");
+  assert.ok(!/networks:\s*\[front\]\n\s*depends_on:\n\s*- app/.test(compose), "the tunnels have fixed addresses, not a bare network entry");
+});

@@ -6,3 +6,12 @@ services:
     environment:
       GOOGLE_CLIENT_SECRET: ${FAKE2}
       SLUICIFY_FAKE_TOKEN: ${FAKE3}
+
+  # Stands in for the tunnel: a plain container at the address the app trusts. Used to prove that the trusted
+  # path is believed and that nothing else is. It never connects to anything outside.
+  tunnel-standin:
+    image: node:24-slim
+    command: ["sleep", "infinity"]
+    networks:
+      front:
+        ipv4_address: ${TUNNEL_IP}

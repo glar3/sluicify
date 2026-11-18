@@ -13,7 +13,7 @@ export async function startApp({ db = openDb(":memory:"), fake, config = {}, clo
   const base = `http://127.0.0.1:${server.address().port}`;
   const cfg = {
     ...baseConfig,
-    trustProxy: 0,
+    trustedProxies: [],
     publicUrl: base,
     google: fake ? { clientId: fake.clientId, clientSecret: fake.clientSecret, issuer: fake.issuer } : {},
     github: fake ? { clientId: fake.clientId, clientSecret: fake.clientSecret, baseUrl: fake.issuer, apiUrl: fake.issuer } : {},

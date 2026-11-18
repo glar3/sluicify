@@ -11,6 +11,7 @@ import { accountRoutes } from "./routes/account.js";
 import { authRoutes } from "./auth/routes.js";
 import { createProviders } from "./auth/providers.js";
 import { loadSession, sameOriginWrites } from "./auth/session.js";
+import { plainClientIp } from "./trustedProxies.js";
 
 const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
@@ -19,7 +20,9 @@ const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner }) {
   const app = express();
   app.disable("x-powered-by");
-  app.set("trust proxy", config.trustProxy);
+  // Only the listed peers may supply the client IP (see trustedProxies.js); with none listed, req.ip is the peer.
+  app.set("trust proxy", config.trustedProxies?.length ? config.trustedProxies : false);
+  app.use(plainClientIp);
   // Previews load images/video straight from the scanned site in the visitor's
   // browser (we never proxy media), so media sources must be allowed anywhere.
   const anywhere = ["'self'", "https:", "http:", "data:", "blob:"];
