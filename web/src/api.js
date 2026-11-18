@@ -14,6 +14,9 @@ async function call(method, path, body, signal) {
     throw Object.assign(new Error("Can't reach Sluicify. Check your connection."), { offline: true });
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
+  // 401 means the session itself is gone (not the 403 "sign in again recently" of a sensitive change):
+  // tell the page, which re-asks the server who is signed in instead of trusting what it cached.
+  if (res.status === 401) window.dispatchEvent(new Event("sluicify:session-ended"));
   if (!res.ok) {
     const fallback = res.status >= 500 ? "Something went wrong on our side." : "That didn't work.";
     throw Object.assign(new Error(data?.error ?? fallback), { status: res.status, data });

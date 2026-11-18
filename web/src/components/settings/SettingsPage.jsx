@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Window } from "../Window.jsx";
 import { SignInDialog } from "../AccountMenu.jsx";
+import { OriginNotice } from "../OriginNotice.jsx";
 import { DeleteAccount } from "./DeleteAccount.jsx";
 import { DataTab, ExperienceTab, ProfileTab, ScansTab, SecurityTab, SharingTab } from "./tabs.jsx";
-import { Spinner } from "./ui.jsx";
+import { Spinner, heading } from "./ui.jsx";
 import { Button } from "glisse";
 
 // /settings/<tab>: one panel with side tabs (a scrolling row on phones).
@@ -30,18 +31,23 @@ const TONE = { busy: "text-faint", ok: "text-muted", error: "text-danger" };
 export function SettingsPage({ me, tab, reload }) {
   const current = TABS.find((t) => t.id === tab) ?? TABS[0];
   const [status, setStatus] = useState(null);
+  const clear = useRef(0);
 
   // Run a change, report it in the window's live region, refetch `me` on success.
   const save = useCallback(
-    async (fn, { done = "Saved", reload: refetch = true } = {}) => {
-      setStatus({ tone: "busy", text: "Saving…" });
+    async (fn, { done = "Saved", reload: refetch = true, header = true } = {}) => {
+      if (header) setStatus({ tone: "busy", text: "Saving…" });
       try {
         await fn();
       } catch (err) {
-        setStatus({ tone: "error", text: `Not saved: ${err.message}` });
+        if (header) setStatus({ tone: "error", text: `Not saved: ${err.message}` });
         return err;
       }
-      setStatus({ tone: "ok", text: done });
+      if (header) {
+        setStatus({ tone: "ok", text: done });
+        clearTimeout(clear.current);
+        clear.current = setTimeout(() => setStatus((s) => (s?.tone === "ok" ? null : s)), 5000); // a saved note fades
+      }
       if (refetch) reload?.();
       return null;
     },
@@ -55,20 +61,22 @@ export function SettingsPage({ me, tab, reload }) {
         <Spinner />
       </Window>,
     );
-  if (!me.user) return page(<SignedOut available={me.signIn?.available ?? []} />);
+  if (!me.user) return page(<SignedOut available={me.signIn?.available ?? []} signIn={me.signIn} />);
 
-  const live = (
-    <span aria-live="polite" title={status?.text} className={`block max-w-[45vw] truncate lg:max-w-md ${TONE[status?.tone] ?? ""}`}>
-      {status?.text ?? ""}
-    </span>
-  );
   const { Body } = current;
   return page(
-    <Window title="Settings" right={live} bodyClassName="lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
+    <Window title="Settings" bodyClassName="lg:grid lg:grid-cols-[200px_minmax(0,1fr)]">
       <TabNav active={current.id} />
       <div className="min-w-0 p-4 sm:p-6">
-        <h1 className="sr-only">{current.title}</h1>
-        <div>
+        {/* One heading per panel; the save status sits beside it and is announced politely. */}
+        <div className="mb-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 className={heading}>{current.title}</h1>
+          <span aria-live="polite" className={`text-sm ${TONE[status?.tone] ?? ""}`}>
+            {status?.text ?? ""}
+          </span>
+        </div>
+        <div className="max-w-2xl">
+          <OriginNotice signIn={me.signIn} />
           <Body me={me} save={save} reload={reload} />
         </div>
       </div>
@@ -129,7 +137,7 @@ function TabNav({ active }) {
   );
 }
 
-function SignedOut({ available }) {
+function SignedOut({ available, signIn }) {
   const [open, setOpen] = useState(false);
   return (
     <Window title="Settings" bodyClassName="p-6 sm:p-8 space-y-4">
@@ -142,7 +150,7 @@ function SignedOut({ available }) {
       ) : (
         <p className="text-sm text-muted">Sign-in isn&apos;t set up on this server.</p>
       )}
-      <SignInDialog available={available} open={open} onOpenChange={setOpen} />
+      <SignInDialog available={available} signIn={signIn} open={open} onOpenChange={setOpen} />
     </Window>
   );
 }

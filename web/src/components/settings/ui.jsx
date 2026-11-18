@@ -1,6 +1,8 @@
-import { useId } from "react";
+import { useCallback, useId, useRef, useState } from "react";
+import * as Dialog from "@radix-ui/react-dialog";
 import { Loader2 } from "lucide-react";
-import { Input, SegmentedControl, Switch } from "glisse";
+import { Button, Input, SegmentedControl, Switch } from "glisse";
+import { presetKey, rangeNote, wholeNumberProblem } from "./logic.js";
 
 // Shared pieces for the settings tabs and the dialogs: button styles, a setting
 // row (label + one-sentence help + control), and the form controls, all on the
@@ -9,6 +11,8 @@ import { Input, SegmentedControl, Switch } from "glisse";
 export const btn = "btn-secondary";
 export const primary = "btn-primary";
 export const danger = "btn bg-surface border border-danger/50 text-danger hover:bg-danger/10";
+// A text-weight action for things that should not compete with the main one (Remove name, Back).
+export const quiet = "inline-flex h-11 fine:h-8 items-center rounded-md px-2 text-sm text-muted underline underline-offset-2 hover:text-ink";
 export const link = "text-accent underline underline-offset-2 hover:text-accent-hover rounded-sm";
 export const heading = "font-display text-lg font-semibold tracking-tight text-ink";
 
@@ -65,11 +69,16 @@ export function Row({ id, label, help, stack, children }) {
   );
 }
 
+// The switch alone, for a Row that supplies the label and help text.
+export function SwitchControl({ id, checked, onChange, disabled, describedBy }) {
+  return <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-describedby={describedBy} />;
+}
+
 export function Toggle({ label, help, checked, onChange, disabled }) {
   const id = useId();
   return (
     <Row id={id} label={label} help={help}>
-      <Switch id={id} checked={checked} disabled={disabled} onCheckedChange={onChange} aria-describedby={help ? `${id}-help` : undefined} />
+      <SwitchControl id={id} checked={checked} disabled={disabled} onChange={onChange} describedBy={help ? `${id}-help` : undefined} />
     </Row>
   );
 }
@@ -103,27 +112,153 @@ export function Choice({ label, help, value, options, onChange }) {
   );
 }
 
-export function NumberRow({ label, help, value, onChange, min, max, unit }) {
+// A titled group inside a panel: a quiet heading, then rows. Groups are separated by a divider.
+export function Section({ title, help, children }) {
   const id = useId();
   return (
-    <Row id={id} label={label} help={help}>
-      <Input
-        id={id}
-        type="number"
-        inputMode="numeric"
-        min={min}
-        max={max}
-        step={1}
-        required
-        value={String(value)}
-        onValueChange={onChange}
-        aria-describedby={help ? `${id}-help` : undefined}
-        className="tabular-nums"
-        style={{ width: "6rem" }}
-      />
-      <span className="text-sm text-muted tabular-nums">
-        {unit} ({min}–{max})
-      </span>
-    </Row>
+    <section aria-labelledby={id} className="border-t border-border pt-6 first:border-t-0 first:pt-0">
+      <h2 id={id} className="font-mono text-xs uppercase tracking-wider text-faint">
+        {title}
+      </h2>
+      {help && <p className="mt-2 max-w-prose text-sm text-muted">{help}</p>}
+      <div className="mt-3">{children}</div>
+    </section>
   );
 }
+
+// One short sentence of feedback under a control: errors are announced at once, the rest politely.
+export function Feedback({ tone = "ok", id, children }) {
+  if (!children) return null;
+  const colour = { ok: "text-muted", busy: "text-faint", error: "text-danger" }[tone];
+  return (
+    <p id={id} role={tone === "error" ? "alert" : "status"} className={`text-sm ${colour}`}>
+      {children}
+    </p>
+  );
+}
+
+// The one Save button of a form that saves explicitly. Disabled until there is a valid change,
+// so "Save changes" always means something. `status` is { tone, text } or null.
+export function SaveRow({ canSave, saving, status, label = "Save changes", onReset, resettable }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 border-t border-border pt-5">
+      <Button variant="filled" type="submit" disabled={!canSave}>
+        {saving && <Loader2 size={14} className="animate-spin motion-reduce:animate-none" aria-hidden />}
+        {saving ? "Saving" : label}
+      </Button>
+      {resettable && (
+        <button type="button" onClick={onReset} className={quiet}>
+          Discard changes
+        </button>
+      )}
+      <Feedback tone={status?.tone}>{status?.text}</Feedback>
+    </div>
+  );
+}
+
+// A number with presets: [value, label] buttons plus "Custom", and a number field with its unit
+// beside them. Choosing a preset writes its number; typing a number that equals a preset selects
+// that preset, any other valid number selects Custom. `value` is the field's text, so a half-typed
+// number is never thrown away. Range and problems are announced with the field.
+export function PresetNumber({ label, help, value, onChange, presets, unit, unitLabel, min, max, problem }) {
+  const id = useId();
+  const field = useRef(null);
+  const selected = presetKey(value, presets);
+  const note = rangeNote(min, max, unitLabel ?? unit);
+  const described = [help && `${id}-help`, `${id}-range`, problem && `${id}-err`].filter(Boolean).join(" ");
+  const items = [...presets.map(([v, text]) => ({ value: String(v), label: text })), { value: "custom", label: "Custom" }];
+  return (
+    <div className="py-5 border-t border-border first:border-t-0 first:pt-0">
+      <label htmlFor={id} className="text-sm font-medium text-ink">
+        {label}
+      </label>
+      {help && (
+        <p id={`${id}-help`} className="mt-1 max-w-prose text-sm text-muted">
+          {help}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
+        <SegmentedControl
+          aria-label={`${label}: presets`}
+          items={items}
+          value={selected}
+          onValueChange={(v) => {
+            if (v === "custom") field.current?.focus();
+            else onChange(v);
+          }}
+          style={slots(items.map((i) => i.label), 48)}
+        />
+        <div className="flex items-center gap-2">
+          <Input
+            ref={field}
+            id={id}
+            type="number"
+            inputMode="numeric"
+            min={min}
+            max={max}
+            step={1}
+            value={String(value)}
+            onValueChange={onChange}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={described}
+            className="tabular-nums"
+            style={{ width: "8.5rem" }}
+          />
+          <span className="text-sm text-muted">{unit}</span>
+        </div>
+      </div>
+      <p id={`${id}-range`} className="mt-2 text-xs text-muted">
+        {note}
+      </p>
+      {problem && (
+        <p id={`${id}-err`} role="alert" className="mt-1 text-sm text-danger">
+          {problem}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// Ask first, then act. Returns [ask, dialog]: render `dialog` once, and `await ask({...})` gives
+// true or false. A real dialog: focus moves in, Escape cancels, focus returns to the button.
+export function useConfirm() {
+  const [req, setReq] = useState(null);
+  const ask = useCallback((options) => new Promise((resolve) => setReq({ ...options, resolve, opener: document.activeElement })), []);
+  const finish = (answer) => {
+    req.resolve(answer);
+    setReq(null);
+  };
+  const dialog = req && (
+    <Dialog.Root open onOpenChange={(open) => !open && finish(false)}>
+      <Dialog.Portal>
+        <Dialog.Overlay className={overlayClass} />
+        <Dialog.Content
+          ref={enter}
+          onCloseAutoFocus={(e) => {
+            e.preventDefault(); // there is no trigger to return to: go back to the control that asked
+            req.opener?.focus?.();
+          }}
+          className={`${dialogClass} focus:outline-none`}
+        >
+          <div className="space-y-3 p-5">
+            <Dialog.Title className="font-display text-lg font-semibold text-ink">{req.title}</Dialog.Title>
+            <Dialog.Description className="text-sm text-muted">{req.body}</Dialog.Description>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Dialog.Close asChild>
+                <button type="button" className={btn}>
+                  Cancel
+                </button>
+              </Dialog.Close>
+              <button type="button" onClick={() => finish(true)} className={req.destructive ? danger : primary}>
+                {req.confirm}
+              </button>
+            </div>
+          </div>
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+  return [ask, dialog];
+}
+
+export { wholeNumberProblem };
