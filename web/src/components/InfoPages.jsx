@@ -119,7 +119,7 @@ function Privacy({ contactEmail }) {
         </li>
         <li>
           <strong>Your browser keeps</strong> your last 8 scans in full for 30 days, so a refresh or a click on a
-          recent scan doesn&apos;t scan again. &ldquo;Clear recent scans&rdquo; deletes them. It also keeps your
+          recent scan doesn&apos;t scan again. &ldquo;Clear&rdquo; under &ldquo;Recent on this device&rdquo; deletes all of them. It also keeps your
           theme and tour choices, and the tab you were on until you close it.
         </li>
       </ul>

@@ -301,7 +301,7 @@ function Scanner({ me, reload }) {
   // The account's recent scans for the start page.
   useEffect(() => {
     if (!user || status !== "idle") return;
-    api.scans().then(setRecent, () => setRecent([]));
+    api.scans().then(setRecent, () => setRecent(null)); // on failure show nothing rather than a false "no saved scans"
   }, [user, status]);
 
   // A new result: saved to the account (the server did that) or kept on this device.
@@ -402,18 +402,6 @@ function Scanner({ me, reload }) {
   const idle = !infoPath && !booting && status === "idle";
   const tabCounts = { requests: entries.length, media: media.length, cookies: data?.cookies?.length ?? 0 };
 
-  const recentCards = user
-    ? (recent ?? []).map((r) => ({
-        key: r.id,
-        url: r.url,
-        at: r.capturedAt,
-        total: r.total,
-        grade: r.grade,
-        trackers: r.trackers,
-        thumb: `/api/scans/${encodeURIComponent(r.id)}/screenshot`,
-      }))
-    : history;
-
   return (
     <Shell
       me={me}
@@ -433,10 +421,9 @@ function Scanner({ me, reload }) {
             onSample={showSample}
             signedIn={Boolean(user)}
             onOpen={(key) => (user ? openSaved(key) : openLocal(key))}
-            history={recentCards}
-            onClearHistory={user ? null : () => setHistory(clearHistory())}
-            deviceOnly={user ? history : []}
-            onForgetDevice={() => setHistory(clearHistory())}
+            saved={user ? recent : null}
+            device={history}
+            onClearDevice={() => setHistory(clearHistory())}
           />
         )}
 

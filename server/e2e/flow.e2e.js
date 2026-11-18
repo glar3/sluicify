@@ -88,7 +88,7 @@ try {
 
   step("scan a page; it is saved to the account");
   await page.getByRole("textbox", { name: "Website address" }).fill("https://93.184.215.14/page");
-  await page.getByRole("button", { name: "Go look" }).click();
+  await page.getByRole("button", { name: "Scan website" }).click();
   await page.getByText(/captured just now · /).waitFor();
   assert.match(page.url(), /\/\?scan=[A-Za-z0-9_-]{22}$/);
   assert.equal(scanCalls(), 1);
@@ -189,7 +189,7 @@ try {
   await page.getByRole("menuitem", { name: "Move to group" }).click();
   await page.getByRole("dialog").getByRole("radio", { name: "Sports research" }).check();
   await page.getByRole("dialog").getByRole("button", { name: "Move" }).click();
-  await page.getByRole("button", { name: "Sports research" }).waitFor();
+  await page.getByRole("button", { name: "Sports research", exact: true }).waitFor();
   const search = page.getByRole("searchbox", { name: "Search names, websites, or URLs" });
   await search.fill("zzz-nothing");
   await page.getByText("No saved scans match.").waitFor();

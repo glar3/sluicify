@@ -1,32 +1,23 @@
-import { GradeTile } from "./GradeSticker.jsx";
+import { ChevronDown } from "lucide-react";
 import { UrlForm } from "./UrlForm.jsx";
-import { hostOf, normalizeUrl, timeAgo } from "../lib.js";
+import { hostOf, normalizeUrl, relativeAgo, trimUrl } from "../lib.js";
 
-const EXAMPLES = ["cnn.com", "bbc.com", "wikipedia.org"];
-
-// What a scan records and what it doesn't. Facts from the About and Privacy pages.
-const TRUST = [
-  ["What we capture", "The address, type, size and status of every request. Cookie values, login headers and common token parameters are hidden."],
-  ["What we never do", "Click cookie banners, store signed-out scans on our server, keep media files (a video thumbnail lasts only as long as the result is on your screen) or ask for logins."],
-  ["What we can't tell", "One visit from our server. Ads and trackers change by visit and country, and the grade is not a security audit."],
-];
-
-// Sample rows for the fragment panel. Decorative, and captioned as a sample.
-const SAMPLE = [
-  ["example.com/", "document", "200", false],
-  ["cdn.example.net/app.js", "script", "200", true],
-  ["ads.example.org/pixel.gif", "image", "200", true],
+// Three short facts about a scan, each with its detail folded away. Every claim is in the About and Privacy pages.
+const FACTS = [
+  ["Captured data", "Request details", "The address, type, size and status of every request the page makes, and which ones go to other companies."],
+  ["Privacy protections", "Sensitive values hidden", "Cookie values, login headers and common token parameters are hidden. Scans you make signed out are not stored on our server."],
+  ["Scan limits", "One visit, results vary", "Our server visits the page once. Ads and trackers change by visit and country, and the grade is not a security audit."],
 ];
 
 const link = "text-accent underline underline-offset-2 hover:text-accent-hover";
+const quiet = "inline-flex min-h-11 items-center text-sm text-muted hover:text-ink";
+const rowButton = "flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left transition-colors duration-150 hover:bg-wash/5";
 
-// history: recent cards ({ key, url, at, total, grade, trackers, thumb }); key is a
-// scan id when signed in, else the URL. onClearHistory is null when signed in
-// (manage saved scans on /history). deviceOnly: signed-out scans still kept on
-// this device, which are never uploaded into the account.
-export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, signedIn, history, onClearHistory, deviceOnly = [], onForgetDevice }) {
-  const recent = history.slice(0, 4);
+// saved: the account's recent scans ({ id, url, name, capturedAt }), null while loading. device: scans kept on this
+// browser only (never uploaded); signed out, that is the only history there is.
+export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, signedIn, saved, device, onClearDevice }) {
   const willScan = normalizeUrl(input);
+  const recent = (saved ?? []).slice(0, 3);
   return (
     <div className="flex-1">
       <style>{`@keyframes start-rise{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
@@ -34,163 +25,130 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, s
 .start-rise{animation:start-rise 250ms cubic-bezier(.2,0,0,1) both}
 @media (prefers-reduced-motion:reduce){.start-rise{animation-name:start-fade}}`}</style>
 
-      <div className="start-rise mx-auto grid max-w-6xl gap-12 px-4 py-12 sm:px-6 lg:grid-cols-[minmax(0,640px)_minmax(0,1fr)] lg:gap-12 lg:py-24">
-        <div className="min-w-0">
-          <h1 className="font-display text-[40px] font-semibold leading-none tracking-[-0.04em] text-ink sm:text-[56px] sm:tracking-[-0.05em]">
-            Give me a link.
-            <span className="block text-faint [text-wrap:balance]">I&apos;ll find who&apos;s watching.</span>
+      <div className="start-rise mx-auto max-w-3xl px-4 pb-10 pt-12 sm:px-6 sm:pt-20">
+        <section className="text-center" aria-labelledby="hero">
+          <h1 id="hero" className="font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.04em] text-ink [text-wrap:balance] sm:text-[52px] sm:tracking-[-0.05em]">
+            See who a website connects to.
           </h1>
-          <p className="mt-4 max-w-xl text-[15px] leading-relaxed text-muted [text-wrap:balance]">
-            Sluicify opens the page in a real browser, records every request and grades the tracking.
+          <p className="mx-auto mt-4 max-w-xl text-[15px] leading-relaxed text-muted [text-wrap:balance] sm:text-base">
+            Explore requests, third-party companies, and tracking signals.
           </p>
-
-          <div className="mt-6">
-            <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Go look" />
-          </div>
-          {/* One line, always reserved: what the field will scan while typing, else the no-account note. */}
-          <p className="mt-2 min-h-5 truncate text-xs text-faint">
-            {willScan ? (
-              <>
-                Will scan <span className="font-mono text-muted">{willScan}</span>
-              </>
-            ) : signedIn ? null : (
-              "No account needed. Signed-out scans stay on this device."
-            )}
-          </p>
-          <p className="flex flex-wrap items-center font-mono text-xs text-faint">
-            Try
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => onScan(ex)}
-                className="inline-flex min-h-11 items-center rounded-sm px-2 text-muted underline underline-offset-2 hover:text-ink"
-              >
-                {ex}
-              </button>
-            ))}
-          </p>
-          <p className="text-sm text-muted">
-            or{" "}
+          <div className="mx-auto mt-8 max-w-xl">
+            <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Scan website" />
+            {/* One line, always reserved so nothing shifts while typing. */}
+            <p className="mt-2 min-h-5 truncate text-left text-xs text-faint">
+              {willScan && (
+                <>
+                  Will scan <span className="font-mono text-muted">{willScan}</span>
+                </>
+              )}
+            </p>
             <a
               href="/?sample=1"
               onClick={(e) => {
                 e.preventDefault();
                 onSample();
               }}
-              className={`inline-flex min-h-11 items-center ${link}`}
+              className={`mt-1 ${quiet} underline underline-offset-2`}
             >
-              See a sample report
+              Explore a sample report
             </a>
-            <span className="block text-xs text-faint">A made-up site, so it costs no scan.</span>
-          </p>
+          </div>
+        </section>
 
-          {recent.length > 0 && (
-            <section className="mt-6" aria-labelledby="recent-scans">
-              <div className="flex items-center justify-between border-b border-border pb-2">
-                <h2 id="recent-scans" className="font-mono text-xs uppercase tracking-wider text-faint">
-                  Recent scans
-                </h2>
-                {onClearHistory ? (
-                  <button type="button" onClick={onClearHistory} className="inline-flex min-h-11 items-center text-xs text-muted hover:text-ink">
-                    Clear recent scans
-                  </button>
-                ) : (
-                  <a href="/history" className="inline-flex min-h-11 items-center text-xs text-muted hover:text-ink">
-                    All saved scans
-                  </a>
-                )}
-              </div>
+        {/* What is actually here for this visitor: history is shown only where it exists. */}
+        {!signedIn && (
+          <p className="mx-auto mt-10 max-w-xl text-center text-sm text-muted">
+            Sluicify opens the site once in a real browser and lists every request it makes. No account needed; scans you make signed out stay on this device.
+          </p>
+        )}
+
+        {signedIn && saved !== null && (
+          <section className="mt-10" aria-labelledby="recent-scans">
+            <div className="flex items-center justify-between border-b border-border pb-1">
+              <h2 id="recent-scans" className="font-display text-base font-semibold text-ink">
+                Recent scans
+              </h2>
+              {recent.length > 0 && (
+                <a href="/history" className={quiet}>
+                  All saved scans
+                </a>
+              )}
+            </div>
+            {recent.length === 0 ? (
+              <p className="py-3 text-sm text-muted">No saved scans yet. Scans you make while signed in are saved here.</p>
+            ) : (
               <ul>
-                {recent.map((h) => (
-                  <li key={h.key ?? h.url} className="border-b border-border">
-                    <button
-                      type="button"
-                      onClick={() => onOpen(h.key ?? h.url)}
-                      title={`Open ${h.url}`}
-                      className="flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left transition-colors duration-150 hover:bg-wash/5"
-                    >
-                      <GradeTile grade={h.grade} size="size-8 text-sm font-medium" />
+                {recent.map((r) => (
+                  <li key={r.id} className="border-b border-border">
+                    <button type="button" onClick={() => onOpen(r.id)} title={r.url} className={rowButton}>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-mono text-[13px] text-ink">{hostOf(h.url) || h.url}</span>
-                        <span className="block font-mono text-xs tabular-nums text-faint">
-                          {h.total} requests
-                          {typeof h.trackers === "number" && ` · ${h.trackers} trackers`}
-                        </span>
+                        <span className="block truncate text-[15px] font-medium text-ink">{r.name ?? (hostOf(r.url).replace(/^www\./, "") || r.url)}</span>
+                        <span className="block truncate font-mono text-xs text-muted">{trimUrl(r.url)}</span>
                       </span>
-                      <span className="shrink-0 text-xs text-faint">{timeAgo(new Date(h.at).toISOString())}</span>
+                      <span className="shrink-0 text-xs text-faint">{relativeAgo(r.capturedAt)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
-            </section>
-          )}
+            )}
+          </section>
+        )}
 
-          {deviceOnly.length > 0 && (
-            <p className="mt-6 text-xs text-muted">
-              On this device:{" "}
-              {deviceOnly.slice(0, 4).map((h) => (
-                <button
-                  key={h.url}
-                  type="button"
-                  onClick={() => onScan(h.url)}
-                  title={`Scan ${h.url} into your account`}
-                  className="mx-1 inline-flex min-h-11 items-center font-mono text-ink underline underline-offset-2 hover:text-accent"
-                >
-                  {hostOf(h.url) || h.url}
-                </button>
-              ))}
-              <button type="button" onClick={onForgetDevice} className="ml-2 inline-flex min-h-11 items-center hover:text-ink">
-                Forget these
+        {device.length > 0 && (
+          <section className="mt-6" aria-labelledby="device-scans">
+            <div className="flex items-center justify-between border-b border-border pb-1">
+              <h2 id="device-scans" className="font-display text-base font-semibold text-ink">
+                {signedIn ? "On this device only" : "Recent on this device"}
+              </h2>
+              <button type="button" onClick={onClearDevice} className={quiet}>
+                {signedIn ? "Forget these" : "Clear"}
               </button>
-            </p>
-          )}
-        </div>
-
-        {/* Real UI fragment: request rows and a grade tile. Decorative, cropped by the container edge. */}
-        <div aria-hidden="true" className="hidden lg:block lg:-mr-6 lg:pt-24 xl:-mr-16">
-          <figure>
-            <div className="win rounded-r-none border-r-0 shadow-[0_8px_24px_-4px_rgb(16_23_25/0.14),0_1px_2px_rgb(16_23_25/0.1)] [:root:not([data-theme=light])_&]:shadow-none">
-              <div className="win-bar">
-                <span className="truncate">example.com</span>
-                <GradeTile grade="C" size="size-6 text-xs font-medium" className="ml-auto" />
-              </div>
-              <ul>
-                {SAMPLE.map(([name, type, status, third]) => (
-                  <li key={name} className="flex h-11 items-center gap-4 border-b border-border px-3 font-mono text-[13px] last:border-b-0">
-                    <span className="min-w-0 flex-1 truncate text-ink">{name}</span>
-                    <span className="w-16 text-faint">{type}</span>
-                    <span className="w-10 text-success">{status}</span>
-                    <span className="w-20 text-right text-xs text-faint">{third ? "other site" : "same site"}</span>
-                  </li>
-                ))}
-              </ul>
             </div>
-            <figcaption className="mt-2 text-xs text-faint">Sample report, not a real scan.</figcaption>
-          </figure>
-        </div>
+            <ul>
+              {device.slice(0, 3).map((h) => (
+                <li key={h.url} className="border-b border-border">
+                  <button
+                    type="button"
+                    onClick={() => (signedIn ? onScan(h.url) : onOpen(h.url))}
+                    title={signedIn ? `Scan ${h.url} into your account` : `Open ${h.url}`}
+                    className={rowButton}
+                  >
+                    <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-ink">{hostOf(h.url) || h.url}</span>
+                    <span className="shrink-0 text-xs text-faint">{relativeAgo(h.at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        <section className="mt-10" aria-label="What a scan does">
+          <ul className="grid gap-3 sm:grid-cols-3">
+            {FACTS.map(([label, value, detail]) => (
+              <li key={label}>
+                <details className="group h-full rounded-xl border border-border bg-surface">
+                  <summary className="flex min-h-11 cursor-pointer list-none flex-col gap-0.5 rounded-xl px-4 py-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+                    <span className="flex items-center justify-between gap-2 font-mono text-xs text-faint">
+                      {label}
+                      <ChevronDown size={14} aria-hidden className="transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+                    </span>
+                    <span className="font-display text-[15px] font-medium text-ink">{value}</span>
+                  </summary>
+                  <p className="px-4 pb-4 text-sm leading-relaxed text-muted">{detail}</p>
+                </details>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-4 text-center text-xs text-muted">
+            One server-side visit, not a security audit. Using Sluicify means agreeing to the{" "}
+            <a href="/acceptable-use" className={link}>
+              acceptable use
+            </a>{" "}
+            terms.
+          </p>
+        </section>
       </div>
-
-      <section className="mx-auto max-w-6xl px-4 pb-12 sm:px-6 lg:pb-24" aria-labelledby="trust">
-        <h2 id="trust" className="border-b border-border pb-2 font-mono text-xs uppercase tracking-wider text-faint">
-          What a scan does
-        </h2>
-        <dl>
-          {TRUST.map(([label, text]) => (
-            <div key={label} className="grid gap-1 border-b border-border py-4 md:grid-cols-[220px_minmax(0,1fr)] md:gap-6">
-              <dt className="font-display text-base font-medium text-ink">{label}</dt>
-              <dd className="max-w-2xl text-[15px] leading-relaxed text-muted">{text}</dd>
-            </div>
-          ))}
-        </dl>
-        <p className="mt-4 text-sm text-muted">
-          Using Sluicify means agreeing to the{" "}
-          <a href="/acceptable-use" className={link}>
-            acceptable use
-          </a>{" "}
-          terms.
-        </p>
-      </section>
     </div>
   );
 }
