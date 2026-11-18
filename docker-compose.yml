@@ -1,6 +1,16 @@
-# The app, plus an optional Cloudflare Tunnel for the internet. The app is published on this
-# machine's loopback only (127.0.0.1), so nothing outside the machine can reach it except
-# through the tunnel (HTTPS, real client IPs).
+# Sluicify: the app, an isolated scanner, an egress gateway, and an optional Cloudflare Tunnel.
+#
+#   internet ──▶ (tunnel) ──▶ app ──(Unix socket, shared volume)──▶ scanner ──(internal network)──▶ egress ──▶ internet
+#
+# app      Accounts, database, sign-in secrets. Has no browser. Published on this machine's loopback only.
+# scanner  Runs Chromium (sandboxed, non-root, seccomp, read-only root). It has NO secrets, NO database or
+#          backup mount, and NO route to the app or the internet: its only network is `scan`, which is
+#          `internal` (no gateway), so the one thing it can reach is the egress gateway. Chromium cannot
+#          go around the gateway because there is nothing to go around it with, and it cannot change that:
+#          the network belongs to Docker, not to the container.
+# egress   The only way out. Resolves each name itself, refuses anything that is not a public address,
+#          allows ports 80 and 443 only, and connects to the address it checked. No secrets, no volumes.
+#
 # Settings go in a .env file next to this one.
 #
 # Test it the way it runs for real, on a public trycloudflare.com address (preferred):
@@ -15,26 +25,35 @@
 #   docker compose --profile quick up -d    # no domain yet: temporary trycloudflare.com address
 #   docker compose --profile domain up -d   # your own domain (needs TUNNEL_TOKEN)
 # Leave TRUST_PROXY at its default (1) there: the tunnel supplies the real client IPs.
+#
+# Safe rollback: SCANNING_ENABLED=0 (in .env) and `docker compose up -d app`. Scans are then refused with
+# a 503 while accounts, saved reports and shared links keep working. There is no setting that runs a
+# browser inside the app container, and none that removes the scanner's sandbox or its network limits.
+
+x-hardening: &hardening
+  restart: unless-stopped
+  init: true # reaps orphaned child processes (node would be PID 1 otherwise)
+  read_only: true # the root filesystem is not writable; only the listed tmpfs and volumes are
+  cap_drop: [ALL]
+  stop_grace_period: 15s
 
 services:
   app:
-    build: .
-    restart: unless-stopped
-    shm_size: 1gb # Chrome crashes on heavy pages with Docker's 64 MB default
-    mem_limit: 8g
-    # The scanner opens pages chosen by strangers, so keep the container small and plain:
-    init: true # reaps Chromium's orphaned child processes (node would be PID 1 otherwise)
-    cap_drop: [ALL]
+    <<: *hardening
+    build:
+      context: .
+      target: app
+    mem_limit: 1g
+    cpus: 1.0
+    pids_limit: 256
     security_opt:
       - no-new-privileges:true
-      # Chromium's own sandbox needs Playwright's seccomp profile here
-      # (seccomp=./seccomp_profile.json) plus CHROMIUM_SANDBOX=1 below. Until then it runs unsandboxed.
-    pids_limit: 512
-    stop_grace_period: 15s
+    tmpfs:
+      - /tmp:size=64m
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
-    # Also block this container from private and link-local addresses on the host
-    # (169.254.0.0/16, 10/8, 172.16/12, 192.168/16) with a DOCKER-USER firewall rule.
+    depends_on:
+      - scanner # started, not healthy: if the scanner is off the site stays up and scans answer 503
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 30s
@@ -44,9 +63,11 @@ services:
     environment:
       TRUST_PROXY: ${TRUST_PROXY:-1} # 1 behind the tunnel; 0 when you open it directly on localhost
       SCAN_TIMEOUT_MS: 15000
-      MAX_CONCURRENT_SCANS: 3
-      MAX_QUEUE_LENGTH: 8
-      CHROMIUM_SANDBOX: ${CHROMIUM_SANDBOX:-0}
+      # One scan at a time until load tests say otherwise. The same variable feeds the scanner below,
+      # so the two cannot disagree. (Check what is in force: docker compose config | grep MAX_)
+      MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-1}
+      MAX_QUEUE_LENGTH: ${MAX_QUEUE_LENGTH:-8}
+      SCANNING_ENABLED: ${SCANNING_ENABLED:-1} # 0 = the safe off switch
       DAILY_SCAN_LIMIT: ${DAILY_SCAN_LIMIT:-10}
       DAILY_USER_SCAN_LIMIT: ${DAILY_USER_SCAN_LIMIT:-30}
       # From .env: the site's https address (sign-in and share links need it)
@@ -54,6 +75,7 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-}
       CONTACT_EMAIL: ${CONTACT_EMAIL:-}
       # Sign-in apps, from .env (docs/devel/accounts-setup.md). Unset = not offered.
+      # These exist in the app container only: the scanner is never given them.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
@@ -62,11 +84,80 @@ services:
       SLUICIFY_GOOGLE_OAUTH: ${SLUICIFY_GOOGLE_OAUTH:-}
       SLUICIFY_GITHUB_OAUTH: ${SLUICIFY_GITHUB_OAUTH:-}
     # Accounts, saved scans, shares and nightly backups. Survives rebuilds and
-    # `docker compose down`; only `docker compose down -v` deletes it.
+    # `docker compose down`; only `docker compose down -v` deletes it. scanner-ctl holds only the
+    # socket and the signing key shared with the scanner.
     volumes:
       - sluicify-data:/data
+      - scanner-ctl:/run/scanner
+    networks: [front]
     # The privacy page promises logs are capped: one line per scan (host, timing,
     # request count, IP), at most 3 × 10 MB, oldest deleted first.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  scanner:
+    <<: *hardening
+    build:
+      context: .
+      target: scanner
+    # The one capability Chromium's sandbox asks the container for: Playwright's seccomp profile only
+    # allows chroot() when CAP_SYS_CHROOT is in the container's set, and the sandbox chroots into an
+    # empty directory inside its own user namespace. The scanner's processes run as a normal user, so
+    # their effective capabilities stay empty (the start-up check reads and records this).
+    cap_add: [SYS_CHROOT]
+    shm_size: 1gb # Chrome crashes on heavy pages with Docker's 64 MB default
+    mem_limit: ${SCANNER_MEM_LIMIT:-4g}
+    cpus: ${SCANNER_CPUS:-2.0}
+    pids_limit: 512
+    # Chromium's own sandbox (user namespaces) needs Playwright's seccomp profile. Without it the
+    # scanner's start-up check fails and it refuses every job: it never falls back to no sandbox.
+    security_opt:
+      - no-new-privileges:true
+      - seccomp=./docker/seccomp-scanner.json
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    # Nothing here but non-secret settings. No sign-in secrets, no DATA_DIR, no app address.
+    environment:
+      EGRESS_PROXY: http://egress:3128
+      SCAN_TIMEOUT_MS: 15000
+      MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-1}
+      PUBLIC_URL: ${PUBLIC_URL:-} # only so the scanner's user agent can name the site
+    volumes:
+      - scanner-ctl:/run/scanner
+    networks: [scan] # internal: no route out and no route to the app
+    depends_on:
+      - egress
+    healthcheck:
+      test: ["CMD", "node", "src/scanner/healthcheck.js"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+
+  egress:
+    <<: *hardening
+    build:
+      context: .
+      target: egress
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    security_opt:
+      - no-new-privileges:true
+    networks: [scan, outbound] # the only container that is on both
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(3128, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 3
     logging:
       driver: json-file
       options:
@@ -81,6 +172,7 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    networks: [front]
     depends_on:
       - app
 
@@ -92,8 +184,17 @@ services:
     image: cloudflare/cloudflared:2026.11.0 # pinned; bump deliberately
     restart: unless-stopped
     command: tunnel --no-autoupdate --url http://app:3000
+    networks: [front]
     depends_on:
       - app
 
+networks:
+  front: {}
+  # No gateway, no outside route, no outside DNS: the scanner's whole world is itself and the egress gateway.
+  scan:
+    internal: true
+  outbound: {}
+
 volumes:
   sluicify-data:
+  scanner-ctl:

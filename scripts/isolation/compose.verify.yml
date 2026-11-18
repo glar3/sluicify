@@ -1,0 +1,8 @@
+# Used only by scripts/verify-isolation.sh. Plants FAKE secrets in the scanner container's own
+# environment, the way a variable added to it by mistake later would be, to prove Chromium never
+# inherits them. These are test strings, not credentials.
+services:
+  scanner:
+    environment:
+      GOOGLE_CLIENT_SECRET: ${FAKE2}
+      SLUICIFY_FAKE_TOKEN: ${FAKE3}

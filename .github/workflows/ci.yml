@@ -1,5 +1,6 @@
 # Checks every push: server tests, web lint + build, then builds the Docker
-# image natively on amd64 and arm64 (Oracle Ampere) and runs a real scan in it.
+# images natively on amd64 and arm64 (Oracle Ampere), starts the app, scanner and egress gateway, and
+# runs scripts/verify-isolation.sh: a real scan plus the isolation, egress and handoff checks.
 # `npm ci` on Linux also catches a lockfile written on Windows that's missing
 # Linux-only packages (it broke the Docker build twice).
 #
@@ -96,30 +97,10 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          tags: sluicify:ci
-          cache-from: type=gha,scope=${{ matrix.arch }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
-      - name: Start the container
-        run: |
-          docker run -d --name sluicify -p 3000:3000 --shm-size=1g sluicify:ci
-          for i in $(seq 1 60); do curl -fs localhost:3000/health && exit 0; sleep 1; done
-          exit 1
-      - name: Scan a real page
-        run: |
-          curl -fsS -m 120 -X POST localhost:3000/api/scan \
-            -H 'content-type: application/json' -d '{"url":"https://example.com"}' -o scan.json
-          jq -e '.report.grade and .total > 0 and (.screenshot | startswith("data:image/jpeg"))' scan.json
-          jq -r '"grade \(.report.grade), \(.total) requests, \(.cookies | length) cookies"' scan.json
-      - name: Private addresses are refused
-        run: |
-          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:3000/api/scan \
-            -H 'content-type: application/json' -d '{"url":"http://127.0.0.1"}')
-          test "$code" = 400
-      - name: Container logs
-        if: always()
-        run: docker logs sluicify 2>&1 | tail -40
+      # Ubuntu 24.04 runners can block the unprivileged user namespaces Chromium's sandbox needs.
+      # This lifts that for the CI VM only. The scanner never runs without its sandbox: if this is not
+      # enough, it reports itself unhealthy and the check below fails, which is the intended outcome.
+      - name: Allow user namespaces on the runner
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      - name: Build and verify the three-container stack
+        run: bash scripts/verify-isolation.sh
