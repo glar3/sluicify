@@ -192,7 +192,7 @@ try {
   await page.getByRole("button", { name: "Sports research", exact: true }).waitFor();
   const search = page.getByRole("searchbox", { name: "Search names, websites, or URLs" });
   await search.fill("zzz-nothing");
-  await page.getByText("No saved scans match.").waitFor();
+  await page.getByRole("heading", { name: "No scans match your filters" }).waitFor();
   await search.fill("basketball");
   await page.getByRole("heading", { name: "Basketball event" }).waitFor();
   await search.fill("");
@@ -215,6 +215,29 @@ try {
   assert.equal((await publicShare()).screenshot, null, "the public copy lost its screenshot");
   assert.equal((await page.evaluate(async () => (await (await fetch("/api/shares")).json()).find((x) => x.status === "active").url)), second, "same address");
 
+  step("share links: inherited group, private name, address on demand, menus reachable at the page edge");
+  await page.goto(`${app.base}/shares`);
+  await page.getByRole("heading", { name: "Sports research", exact: true }).waitFor();
+  await page.getByRole("button", { name: /^More actions for/ }).first().click();
+  await page.getByRole("menuitem", { name: "Rename link" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Link name" }).fill("For security review");
+  await page.getByRole("dialog").getByRole("button", { name: "Save name" }).click();
+  await page.getByRole("heading", { name: "For security review" }).waitFor();
+  assert.ok(!JSON.stringify(await publicShare()).includes("security review"), "the private name never reaches the public copy");
+  await page.getByRole("button", { name: "View share link" }).first().click();
+  assert.match(await page.getByRole("textbox", { name: "Share link" }).first().inputValue(), /\/s#[A-Za-z0-9_-]{22}$/);
+  assert.equal(await page.getByRole("link", { name: "Open shared report" }).first().getAttribute("target"), "_blank");
+  const last = page.getByRole("button", { name: /^More actions for/ }).last();
+  await last.scrollIntoViewIfNeeded();
+  await last.click();
+  const del = page.getByRole("menuitem", { name: "Delete link" });
+  const box = await del.boundingBox();
+  const view = page.viewportSize();
+  assert.ok(box.y >= 0 && box.y + box.height <= view.height && box.x >= 0 && box.x + box.width <= view.width, "the last menu item is inside the viewport");
+  assert.ok(await del.evaluate((el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return el === t || el.contains(t); }), "the last menu item receives the click");
+  await page.keyboard.press("Escape");
+  await del.waitFor({ state: "hidden" });
+
   step("a bad or unknown link says so");
   await vpage.goto(`${app.base}/s#nope`);
   await vpage.getByText("this link isn't complete").waitFor();
@@ -236,7 +259,7 @@ try {
   await opage.goto(`${app.base}/?scan=${scanId}`);
   await opage.getByText("This scan was deleted or has expired").waitFor();
   await opage.goto(`${app.base}/history`);
-  await opage.getByText("Nothing saved yet.").waitFor();
+  await opage.getByRole("heading", { name: "No saved scans yet" }).waitFor();
 
   step("the tour runs on the sample scan, never a real one, and closes with Esc");
   const callsBefore = scanCalls();
