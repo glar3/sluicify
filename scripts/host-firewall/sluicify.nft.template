@@ -1,0 +1,75 @@
+# Sluicify host firewall: a drop-only nftables table for traffic that ENTERS from the three Docker bridges.
+#
+# NOT APPLIED ANYWHERE. Written, never loaded or syntax-checked on any machine yet. Read
+# docs/devel/plans/host-firewall-boundary-design.md first. apply.sh renders this file (filling in the
+# @PLACEHOLDERS@), checks it with `nft -c`, and loads it only when you tell it to.
+#
+# It never matches the physical interface or loopback, so it cannot affect SSH or any other host traffic.
+# It only ever DROPS: Docker's own rules still apply after it. A packet it accepts is merely "not dropped here".
+#
+# Bridge names are fixed in docker-compose.yml (FRONT_BRIDGE, SCAN_BRIDGE, OUT_BRIDGE).
+
+table inet sluicify_fw {
+  # Addresses a container must never reach: not public. Includes the Docker bridges themselves (172.16/12),
+  # the host's bridge addresses, link-local (the cloud metadata service) and carrier-grade NAT.
+  set deny4 {
+    type ipv4_addr
+    flags interval
+    elements = {
+      0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12,
+      192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4
+    }
+  }
+
+  # The only DNS servers a container may ask (UDP/TCP 53). Filled in by apply.sh from RESOLVERS; there is no default.
+  set resolvers4 {
+    type ipv4_addr
+    elements = { @RESOLVERS@ }
+  }
+
+  # What the tunnel needs to reach Cloudflare's edge (TCP 443 and TCP/UDP 7844).
+  set tunnel_tcp { type inet_service; elements = { 443, 7844 } }
+
+  chain forward_guard {
+    type filter hook forward priority -10; policy accept;
+
+    # Replies to connections a container started.
+    ct state established,related accept
+
+    # Traffic inside one bridge (app <-> tunnel, scanner <-> gateway). With br_netfilter on, Docker's own
+    # bridge traffic is visible here with the bridge as both in and out interface; it must not be dropped.
+    iifname "@FRONT_BRIDGE@" oifname "@FRONT_BRIDGE@" accept
+    iifname "@SCAN_BRIDGE@"  oifname "@SCAN_BRIDGE@"  accept
+    iifname "@OUT_BRIDGE@"   oifname "@OUT_BRIDGE@"   accept
+
+    # Docker's IPv6 is off for these networks. Make that a fact, not a default.
+    iifname { "@FRONT_BRIDGE@", "@SCAN_BRIDGE@", "@OUT_BRIDGE@" } meta nfproto ipv6 counter drop comment "v6-drop"
+
+    # The three networks never talk to each other, and the internal scan network never routes anywhere.
+    iifname "@OUT_BRIDGE@"   oifname { "@FRONT_BRIDGE@", "@SCAN_BRIDGE@" } counter drop comment "out-to-other-bridge-drop"
+    iifname "@FRONT_BRIDGE@" oifname { "@OUT_BRIDGE@", "@SCAN_BRIDGE@" }   counter drop comment "front-to-other-bridge-drop"
+    iifname "@SCAN_BRIDGE@"  oifname != "@SCAN_BRIDGE@"                   counter drop comment "scan-routed-drop"
+
+    # DNS to the chosen resolvers only. This sits BEFORE the deny set: on some clouds the resolver is link-local.
+    iifname { "@OUT_BRIDGE@", "@FRONT_BRIDGE@" } ip daddr @resolvers4 meta l4proto { udp, tcp } th dport 53 counter accept comment "dns-accept"
+
+    # Gateway: public web servers on 80 and 443, nothing else.
+    iifname "@OUT_BRIDGE@" ip daddr @deny4 counter drop comment "out-private-drop"
+    iifname "@OUT_BRIDGE@" tcp dport { 80, 443 } counter accept comment "out-web-accept"
+    iifname "@OUT_BRIDGE@" counter drop comment "out-other-drop"
+
+    # App and tunnel: public HTTPS, and the tunnel's own port.
+    iifname "@FRONT_BRIDGE@" ip daddr @deny4 counter drop comment "front-private-drop"
+    iifname "@FRONT_BRIDGE@" tcp dport @tunnel_tcp counter accept comment "front-tcp-accept"
+    iifname "@FRONT_BRIDGE@" udp dport 7844 counter accept comment "front-udp-accept"
+    iifname "@FRONT_BRIDGE@" counter drop comment "front-other-drop"
+  }
+
+  chain input_guard {
+    type filter hook input priority -10; policy accept;
+    ct state established,related accept
+    # A container asking the HOST itself for anything (its own bridge address, the host's other addresses): no.
+    # SSH and everything else arrives on the physical interface and is not matched here.
+    iifname { "@FRONT_BRIDGE@", "@SCAN_BRIDGE@", "@OUT_BRIDGE@" } counter drop comment "input-from-bridge-drop"
+  }
+}

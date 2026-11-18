@@ -204,7 +204,11 @@ services:
 networks:
   # The app and the tunnels. The tunnels have fixed addresses below .128; everything else (the app) is handed an
   # address from the upper half, so no other container can be given a trusted address by chance.
+  # The bridge interfaces have fixed names so a host firewall can match them (scripts/host-firewall/, not applied by
+  # default). The names are overridable only so two stacks (the real one and the isolation suite) can coexist.
   front:
+    driver_opts:
+      com.docker.network.bridge.name: ${FRONT_BRIDGE:-sluic-front}
     ipam:
       config:
         - subnet: ${FRONT_SUBNET:-172.29.77.0/24}
@@ -212,7 +216,11 @@ networks:
   # No gateway, no outside route, no outside DNS: the scanner's whole world is itself and the egress gateway.
   scan:
     internal: true
-  outbound: {}
+    driver_opts:
+      com.docker.network.bridge.name: ${SCAN_BRIDGE:-sluic-scan}
+  outbound:
+    driver_opts:
+      com.docker.network.bridge.name: ${OUT_BRIDGE:-sluic-out}
 
 volumes:
   sluicify-data:

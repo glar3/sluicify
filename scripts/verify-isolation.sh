@@ -25,6 +25,9 @@ TUNNEL_IP=172.29.98.10 # the address the app trusts in this disposable stack (a 
 cat > "$ENVF" <<EOF
 TRUSTED_PROXIES=172.29.98.10,172.29.98.11
 FRONT_SUBNET=172.29.98.0/24
+FRONT_BRIDGE=sluicv-front
+SCAN_BRIDGE=sluicv-scan
+OUT_BRIDGE=sluicv-out
 FRONT_RANGE=172.29.98.128/25
 TUNNEL_IP=$TUNNEL_IP
 QUICK_TUNNEL_IP=172.29.98.11
@@ -56,7 +59,7 @@ jsonl() { # print probe lines as PASS/FAIL and count them
     esac
   done
 }
-cleanup() { "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1; "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 section "Build and start (project $PROJ, fake secrets, scanner env deliberately polluted with fake secrets)"
