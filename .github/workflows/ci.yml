@@ -56,8 +56,10 @@ jobs:
       - run: npm ci
       - run: npx oxlint
       - run: npm run build
-      - name: Audit dependencies
-        run: npm audit --audit-level=high
+      # Production dependencies only, like the server job. The web build tooling (vite, tailwind)
+      # does not ship; GHSA-fc5q-39xc-vjpf (picomatch, every published version) has no fix yet.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
 
   # Sign-in, scan, refresh, share, view, revoke in a real Chromium, against a
   # LOCAL FAKE sign-in provider and a fake scanner (no Google/GitHub needed).
