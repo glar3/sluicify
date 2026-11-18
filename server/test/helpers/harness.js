@@ -27,10 +27,11 @@ export async function startApp({ db = openDb(":memory:"), fake, config = {}, clo
 // A browser-ish client: keeps cookies, sends Origin and JSON on writes.
 export function client(base) {
   const jar = new Map();
-  async function request(path, { method = "GET", body, origin = base, headers = {} } = {}) {
+  async function request(path, { method = "GET", body, origin = base, headers = {}, signal } = {}) {
     const res = await fetch(new URL(path, base), {
       method,
       redirect: "manual",
+      signal,
       headers: {
         ...(jar.size ? { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
         ...(method !== "GET" && origin ? { origin } : {}),

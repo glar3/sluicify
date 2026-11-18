@@ -66,7 +66,8 @@ services:
       # One scan at a time until load tests say otherwise. The same variable feeds the scanner below,
       # so the two cannot disagree. (Check what is in force: docker compose config | grep MAX_)
       MAX_CONCURRENT_SCANS: ${MAX_CONCURRENT_SCANS:-1}
-      MAX_QUEUE_LENGTH: ${MAX_QUEUE_LENGTH:-8}
+      MAX_QUEUE_LENGTH: ${MAX_QUEUE_LENGTH:-3}
+      MAX_QUEUE_WAIT_MS: ${MAX_QUEUE_WAIT_MS:-30000}
       SCANNING_ENABLED: ${SCANNING_ENABLED:-1} # 0 = the safe off switch
       DAILY_SCAN_LIMIT: ${DAILY_SCAN_LIMIT:-10}
       DAILY_USER_SCAN_LIMIT: ${DAILY_USER_SCAN_LIMIT:-30}

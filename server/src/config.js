@@ -41,7 +41,12 @@ export const config = {
   // One scan at a time until load tests show the host can do more. Raise it with MAX_CONCURRENT_SCANS
   // (docker-compose.yml passes the same variable to the app and the scanner, so they cannot disagree).
   maxConcurrentScans: whole(process.env.MAX_CONCURRENT_SCANS, 1),
-  maxQueueLength: whole(process.env.MAX_QUEUE_LENGTH, 20),
+  // Scans waiting for the one running slot (the running scan is not counted), and how long one may
+  // wait. The route is synchronous: wait + the scan (at most about 60 s, the hard limit in remoteScan)
+  // should stay under the ~100 s a Cloudflare-style proxy waits for a response, so 30 s of waiting
+  // leaves about 90 s worst case. That is a bound on what we do, not a guarantee about the proxy.
+  maxQueueLength: whole(process.env.MAX_QUEUE_LENGTH, 3),
+  maxQueueWaitMs: whole(process.env.MAX_QUEUE_WAIT_MS, 30_000),
   dailyScanLimit: Number(process.env.DAILY_SCAN_LIMIT ?? 10), // per IP, signed out
   dailyUserScanLimit: Number(process.env.DAILY_USER_SCAN_LIMIT ?? 30), // per account (and twice that per IP)
   // Every scan from everyone in a day, a cap on cost and abuse however many addresses a visitor

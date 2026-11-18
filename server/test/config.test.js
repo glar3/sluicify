@@ -50,7 +50,8 @@ test("one scan at a time by default, and a mistyped limit falls back instead of 
   assert.equal(dflt.config.maxConcurrentScans, 1);
   const typo = await load({ MAX_CONCURRENT_SCANS: "three", MAX_QUEUE_LENGTH: "-4", SCAN_TIMEOUT_MS: "" });
   assert.equal(typo.config.maxConcurrentScans, 1);
-  assert.equal(typo.config.maxQueueLength, 20);
+  assert.equal(typo.config.maxQueueLength, 3);
+  assert.equal(typo.config.maxQueueWaitMs, 30000);
   assert.equal(typo.config.scanTimeoutMs, 15000);
   const raised = await load({ MAX_CONCURRENT_SCANS: "3" });
   assert.equal(raised.config.maxConcurrentScans, 3, "tunable");
@@ -62,4 +63,15 @@ test("there is no setting that runs a browser in the app or removes the sandbox"
   assert.equal("browserChannel" in config, false);
   assert.equal(config.scanner.enabled, true);
   assert.equal((await load({ SCANNING_ENABLED: "0" })).config.scanner.enabled, false);
+});
+
+test("the Compose defaults for concurrency and the queue are the same as the code's, and one variable feeds app and scanner", async () => {
+  const { readFileSync } = await import("node:fs");
+  const compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
+  const dflt = (name) => [...compose.matchAll(new RegExp(String.raw`${name}: \$\{${name}:-(\d+)\}`, "g"))].map((m) => Number(m[1]));
+  const { config } = await load({});
+  assert.deepEqual(dflt("MAX_CONCURRENT_SCANS"), [config.maxConcurrentScans, config.maxConcurrentScans], "app and scanner, same default");
+  assert.deepEqual(dflt("MAX_QUEUE_LENGTH"), [config.maxQueueLength]);
+  assert.deepEqual(dflt("MAX_QUEUE_WAIT_MS"), [config.maxQueueWaitMs]);
+  assert.ok(!/MAX_CONCURRENT_SCANS:\s*["']?\d/.test(compose), "no hard-coded override that would undo the variable");
 });

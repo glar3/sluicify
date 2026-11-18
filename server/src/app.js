@@ -88,7 +88,10 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   });
 
   app.use((err, _req, res, _next) => {
-    if (err.status) return res.status(err.status).json({ error: err.message });
+    if (err.status) {
+      if (err.retryAfter) res.set("Retry-After", String(err.retryAfter));
+      return res.status(err.status).json({ error: err.message });
+    }
     console.error(err.message);
     res.status(500).json({ error: "Something went wrong" });
   });
