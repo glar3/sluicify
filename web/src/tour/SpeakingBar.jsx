@@ -15,7 +15,7 @@ const SHAPE = Array.from({ length: BARS }, (_, i) => 0.3 + 0.6 * Math.abs(Math.s
 const SPEEDS = [0.9, 1, 1.1];
 
 const focusRing = ""; // the global :focus-visible ring (2px, offset 2px) applies
-const menuRow = `w-full h-11 sm:h-9 px-2 flex items-center gap-2 rounded-md text-left hover:bg-wash/5 ${focusRing}`;
+const menuRow = `w-full h-11 fine:h-9 px-2 flex items-center gap-2 rounded-md text-left hover:bg-wash/5 ${focusRing}`;
 
 // Is the shared element loaded with this step's clip (not still the last one)?
 const holds = (audio, clipId) => decodeURIComponent(audio.src).endsWith(`/${clipId}.mp3`);

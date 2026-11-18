@@ -11,6 +11,8 @@ export default {
   content: ["./index.html", "./src/**/*.{js,ts,jsx,tsx}"],
   theme: {
     extend: {
+      // Mouse and trackpad only: compact sizes there, 44px targets for touch at any width.
+      screens: { fine: { raw: "(pointer: fine)" } },
       colors: {
         // semantic (new work)
         ink: v("ink"),

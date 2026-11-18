@@ -13,7 +13,7 @@ export const ACCOUNT_PAGES = {
   "/shares": { title: "Share links", Body: SharesPage },
 };
 
-const button = "inline-flex h-11 sm:h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
+const button = "inline-flex h-11 fine:h-8 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-3 text-xs font-medium text-ink transition-colors duration-150 hover:bg-raised disabled:pointer-events-none disabled:opacity-45";
 
 export function AccountShell({ path, me }) {
   const { title, Body } = ACCOUNT_PAGES[path];

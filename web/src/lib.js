@@ -54,8 +54,21 @@ export function scanDelta(before, after) {
   return `Since the last scan: ${parts.length ? parts.join(", ") : "no change"}.`;
 }
 
-// The sample report's made-up hosts end in .test, which never resolves: don't try to load them.
-export const isSampleHost = (url) => hostOf(url).endsWith(".test");
+// The sample report's made-up hosts never resolve, so its images come from small illustrations
+// bundled with the app (web/public/sample). Entries carry `sample` from the scan data, not from
+// the host name. Returns null for anything without an illustration (video, audio, trackers).
+const POSTERS = [
+  [/masthead/i, "masthead"],
+  [/poster/i, "brief"],
+  [/harbour/i, "harbour"],
+  [/market/i, "market"],
+  [/council/i, "council"],
+];
+export function samplePoster(entry) {
+  if (!entry.sample || previewKind(entry) !== "image") return null;
+  const hit = POSTERS.find(([re]) => re.test(entry.url));
+  return hit ? `/sample/${hit[1]}.svg` : null;
+}
 
 export function hostOf(url) {
   try {
@@ -157,6 +170,12 @@ export const DEFAULT_FILTERS = {
   problemsOnly: false,
 };
 
+// Which filtering restrictions are on. Sort, layout and grouping arrange the list rather than
+// narrow it, and the search text is visible in its own field, so none of those count here.
+export function activeFilterKeys({ group, domain, thirdOnly, problemsOnly }) {
+  return [group && group !== "all" && "group", domain && "domain", thirdOnly && "third", problemsOnly && "problems"].filter(Boolean);
+}
+
 export function filterEntries(entries, filters) {
   const { group, query, thirdOnly, domain, problemsOnly, sort } = filters;
   const q = query.trim().toLowerCase();
@@ -166,7 +185,7 @@ export function filterEntries(entries, filters) {
         (group === "all" || e.group === group) &&
         (!thirdOnly || e.thirdParty) &&
         (!domain || hostOf(e.url) === domain) &&
-        (!problemsOnly || isProblem(e)) &&
+        matchesProblem(e, problemsOnly) &&
         (!q ||
           e.url.toLowerCase().includes(q) ||
           e.type.includes(q) ||
@@ -176,11 +195,28 @@ export function filterEntries(entries, filters) {
     .toSorted(SORTS[sort]?.fn ?? SORTS.order.fn);
 }
 
-// Failed, blocked, or an error status. Cancelled requests (ERR_ABORTED) are normal page behaviour.
-export function isProblem(e) {
-  if (e.blocked) return true;
-  if (e.status == null) return Boolean(e.error) && !e.error.includes("ERR_ABORTED");
-  return e.status >= 400;
+// What went wrong with a request: "http" (the server answered 4xx/5xx), "network" (no answer at
+// all: blocked, refused, DNS, timeout), or null. Cancelled requests (ERR_ABORTED) are normal page behaviour.
+export function problemKind(e) {
+  if (e.blocked) return "network";
+  if (e.status == null) return e.error && !e.error.includes("ERR_ABORTED") ? "network" : null;
+  return e.status >= 400 ? "http" : null;
+}
+
+export const isProblem = (e) => problemKind(e) !== null;
+
+// problemsOnly is false, true (any problem), "http" or "network".
+const matchesProblem = (e, want) => !want || (want === true ? isProblem(e) : problemKind(e) === want);
+
+// Request counts per group plus how many failed each way, for the toolbar.
+export function countEntries(entries) {
+  const c = { all: entries.length, http: 0, network: 0 };
+  for (const e of entries) {
+    c[e.group] = (c[e.group] ?? 0) + 1;
+    const k = problemKind(e);
+    if (k) c[k]++;
+  }
+  return c;
 }
 
 export const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
@@ -332,10 +368,16 @@ export async function loadLocal(partition, key) {
   return rec.data;
 }
 
+// Video stills belong to the live result only; they are not kept in the browser either.
+export const withoutThumbs = (data) =>
+  data?.groups
+    ? { ...data, groups: Object.fromEntries(Object.entries(data.groups).map(([g, list]) => [g, list.map(({ thumb: _thumb, ...e }) => e)])) }
+    : data;
+
 // Save a copy and keep only the newest `keep` in this partition.
 export const saveLocal = (partition, key, data, expiresAt, keep = 10) =>
   withScans("readwrite", (s) => {
-    s.put({ data, expiresAt, savedAt: Date.now() }, `${partition}|${key}`);
+    s.put({ data: withoutThumbs(data), expiresAt, savedAt: Date.now() }, `${partition}|${key}`);
     const keys = s.getAllKeys(range(partition));
     const recs = s.getAll(range(partition));
     recs.addEventListener("success", () => {

@@ -18,8 +18,8 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#070b0c",
-  "background_color": "#070b0c",
+  "theme_color": "#101419",
+  "background_color": "#101419",
   "display": "standalone",
   "short_name": "Sluicify",
   "description": "See every request a web page makes."

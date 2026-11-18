@@ -117,7 +117,7 @@ function CompanyRows({ company, rank, share, onRequests }) {
             aria-expanded={open}
             aria-controls={panel}
             onClick={() => setOpen((o) => !o)}
-            className={`inline-flex max-w-full items-center gap-1.5 rounded-sm text-left font-medium text-ink ${ring}`}
+            className={`inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-sm text-left font-medium text-ink fine:min-h-0 ${ring}`}
           >
             <ChevronDown size={14} aria-hidden className={`shrink-0 text-faint transition-transform motion-reduce:transition-none ${open ? "" : "-rotate-90"}`} />
             <span className="truncate">{company.name}</span>
@@ -195,7 +195,7 @@ function SortTh({ children, k, sort, setSort, className = "" }) {
       <button
         type="button"
         onClick={() => setSort({ key: k, dir: active && sort.dir === "desc" ? "asc" : "desc" })}
-        className={`inline-flex items-center gap-1 rounded-sm hover:text-ink ${active ? "text-ink" : ""} ${ring}`}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-sm px-1 hover:text-ink fine:min-h-0 ${active ? "text-ink" : ""} ${ring}`}
       >
         {children}
         {active && <ArrowDown size={12} aria-hidden className={sort.dir === "asc" ? "rotate-180" : ""} />}
@@ -255,7 +255,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
 
   return (
     <div className="flex-1 bg-desk">
-      <div className="mx-auto w-full max-w-[960px] space-y-6 px-4 py-6 sm:space-y-12 sm:px-8 sm:py-12">
+      <div className="mx-auto w-full max-w-[960px] space-y-6 px-4 py-6 sm:space-y-12 sm:px-6 sm:py-12">
         {/* 1. The verdict */}
         <section aria-labelledby="verdict-title">
           {tag}
@@ -364,7 +364,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                       <button
                         type="button"
                         onClick={() => onRequests({ domain: d })}
-                        className={`inline-flex h-8 items-center gap-2 rounded-md border border-border bg-surface px-2 font-mono text-xs text-muted hover:bg-raised hover:text-ink ${press} ${ring}`}
+                        className={`inline-flex h-11 fine:h-8 items-center gap-2 rounded-md border border-border bg-surface px-2 font-mono text-xs text-muted hover:bg-raised hover:text-ink ${press} ${ring}`}
                       >
                         {d} <span className="text-faint tabular-nums">{count}</span>
                       </button>
@@ -372,7 +372,7 @@ export function Verdict({ data, entries, host, onRequests, onTab, title, tag }) 
                   ))}
                   {unclassified.length > 24 && (
                     <li>
-                      <button type="button" onClick={() => onRequests({ thirdOnly: true })} className={`h-8 rounded-md px-2 text-xs text-muted hover:text-ink ${ring}`}>
+                      <button type="button" onClick={() => onRequests({ thirdOnly: true })} className={`h-11 fine:h-8 rounded-md px-2 text-xs text-muted hover:text-ink ${ring}`}>
                         +{unclassified.length - 24} more
                       </button>
                     </li>

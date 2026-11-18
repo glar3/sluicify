@@ -20,7 +20,7 @@ const resolve = (p) => (p === "dark" || (p !== "light" && !mq.matches) ? "dark" 
 function apply() {
   const theme = resolve(pref);
   document.documentElement.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#070b0c" : "#f5f7f8");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#101419" : "#F4F6F8");
   listeners.forEach((l) => l());
 }
 

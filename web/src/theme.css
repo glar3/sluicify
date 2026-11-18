@@ -1,49 +1,49 @@
-/* Theme tokens (DESIGN.md). Values are space-separated RGB so Tailwind can add alpha.
+/* Theme tokens (the 2026-11 results redesign; DESIGN.md still lists the older palette). Values are space-separated RGB so Tailwind can add alpha.
    Dark is the default; light is set by data-theme="light" (see index.html). */
 :root {
-  --c-desk: 7 11 12;
-  --c-surface: 14 20 21;
-  --c-raised: 21 28 29;
-  --c-border: 39 47 50;
-  --c-strong: 96 107 110;
-  --c-ink: 239 242 243;
-  --c-z200: 218 223 224;
-  --c-z300: 198 204 205;
-  --c-z400: 180 188 190;
-  --c-muted: 163 173 175;
-  --c-faint: 132 142 145;
-  --c-accent: 169 246 255;
-  --c-accent-hover: 208 255 255;
-  --c-accent-soft: 12 51 60;
-  --c-accent-fg: 0 31 38;
-  --c-focus: 95 226 255;
-  --c-success: 74 212 150;
-  --c-warning: 247 184 61;
-  --c-danger: 253 114 115;
+  --c-desk: 16 20 25; /* page #101419 */
+  --c-surface: 24 30 38; /* panels #181E26 */
+  --c-raised: 34 43 54; /* inputs, popovers, hover #222B36 */
+  --c-border: 53 65 81; /* decorative dividers #354151 */
+  --c-strong: 110 127 148; /* boundaries a control needs to be seen by: 3:1 on surface and raised */
+  --c-ink: 243 245 247; /* primary text */
+  --c-z200: 222 228 234;
+  --c-z300: 205 213 222;
+  --c-z400: 190 199 210;
+  --c-muted: 184 194 206; /* secondary text */
+  --c-faint: 154 168 184; /* readable metadata and placeholders, 4.5:1 on every surface */
+  --c-accent: 255 128 117; /* coral: the primary action, active tab, selection edge */
+  --c-accent-hover: 255 160 150;
+  --c-accent-soft: 48 35 41; /* selected background */
+  --c-accent-fg: 16 20 25; /* text on a filled coral button */
+  --c-focus: 143 199 255; /* keyboard focus, never used for selection */
+  --c-success: 125 211 168;
+  --c-warning: 242 204 120;
+  --c-danger: 255 156 156;
   --c-wash: 255 255 255;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --c-desk: 245 247 248;
+  --c-desk: 244 246 248; /* #F4F6F8 */
   --c-surface: 255 255 255;
-  --c-raised: 239 242 243;
-  --c-border: 211 216 218;
-  --c-strong: 126 136 139;
-  --c-ink: 16 23 25;
-  --c-z200: 32 40 42;
-  --c-z300: 49 58 60;
-  --c-z400: 65 73 76;
-  --c-muted: 78 87 89;
-  --c-faint: 98 107 109;
-  --c-accent: 0 103 122;
-  --c-accent-hover: 0 82 100;
-  --c-accent-soft: 221 243 249;
-  --c-accent-fg: 245 254 255;
-  --c-focus: 0 103 122;
-  --c-success: 0 103 63;
-  --c-warning: 135 88 20;
-  --c-danger: 175 41 52;
-  --c-wash: 16 23 25;
+  --c-raised: 232 237 242; /* #E8EDF2 */
+  --c-border: 213 221 229; /* #D5DDE5 decorative */
+  --c-strong: 118 134 154; /* control boundaries, 3:1 on white and raised */
+  --c-ink: 23 33 43; /* #17212B */
+  --c-z200: 38 50 62;
+  --c-z300: 54 68 80;
+  --c-z400: 69 83 96;
+  --c-muted: 82 97 112; /* #526170 */
+  --c-faint: 90 105 120; /* #5A6978, 4.5:1 on desk, surface, raised and selected */
+  --c-accent: 184 63 54; /* #B83F36 */
+  --c-accent-hover: 158 52 44;
+  --c-accent-soft: 251 237 235; /* selected background, dark text stays readable */
+  --c-accent-fg: 255 255 255;
+  --c-focus: 29 85 184; /* #1D55B8 */
+  --c-success: 27 122 74;
+  --c-warning: 138 86 0;
+  --c-danger: 179 38 30;
+  --c-wash: 23 33 43;
   color-scheme: light;
 }
 
@@ -101,5 +101,74 @@
 @media (max-width: 639px) {
   .lg-input input {
     font-size: 16px;
+  }
+}
+
+/* Result tabs: the active tab is marked by a coral underline, not a filled pill. */
+.lg-tab-bar [role="tab"][aria-selected="true"] {
+  position: relative;
+  color: rgb(var(--c-ink));
+}
+.lg-tab-bar [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 18% 3px;
+  height: 2px;
+  border-radius: 2px;
+  background: rgb(var(--c-accent));
+}
+
+/* Text fields get a visible edge (3:1 or better) instead of Glisse's near-invisible glass rim. */
+.lg-input.lg-glass,
+.lg-input.lg-glass[data-rim] {
+  box-shadow: inset 0 0 0 1px rgb(var(--c-strong));
+}
+
+/* Menu rows that only label a group ("Theme", the account name) stay readable, not dimmed. */
+[role="menuitem"]:disabled {
+  opacity: 1;
+  color: rgb(var(--c-muted));
+}
+
+/* Touch: tabs reach the 44px target size. */
+@media (pointer: coarse) {
+  .lg-tab-bar [role="tab"] {
+    min-height: 44px;
+  }
+}
+
+/* Forced colours: backgrounds and shadows vanish, so selection and the active tab need real edges. */
+@media (forced-colors: active) {
+  [aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  .lg-tab-bar [role="tab"][aria-selected="true"]::after {
+    background: Highlight;
+  }
+  .lg-input {
+    outline: 1px solid ButtonText;
+  }
+}
+
+/* Tab labels and their counts never wrap; a narrow strip scrolls instead. */
+.lg-tab-bar {
+  white-space: nowrap;
+}
+
+/* Touch: segmented choices, text fields and our own buttons reach the 44px target size. */
+@media (pointer: coarse) {
+  .lg-segmented,
+  .lg-segmented .lg-tab,
+  .lg-input,
+  .btn,
+  .btn-primary,
+  .btn-secondary {
+    min-height: 44px;
+  }
+  /* The selected pill follows the taller control instead of staying 32px tall. */
+  .lg-segmented .lg-segmented-thumb {
+    bottom: 2px;
+    height: auto;
   }
 }

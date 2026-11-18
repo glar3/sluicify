@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Copy, ExternalLink, LoaderCircle } from "lucide-react";
-import { hostOf, isSampleHost, previewKind, safeHref } from "../lib.js";
-import { useCopy } from "../hooks/useCopy.js";
-import { Button } from "glisse";
+import { LoaderCircle } from "lucide-react";
+import { hostOf, previewKind, samplePoster } from "../lib.js";
 
 // Media loads straight from the original host in the visitor's browser.
 // Some hosts block that (hotlink protection / CORS), some formats can't play
@@ -20,12 +18,20 @@ export function MediaPreview({ entry }) {
   );
   const ready = useCallback(() => setState((s) => (s === "loading" ? "ready" : s)), []);
   if (!kind) return null;
-  if (isSampleHost(entry.url)) return <Fallback entry={entry}>Sample only: this made-up site has no real media to show.</Fallback>;
+  if (entry.sample) {
+    const poster = samplePoster(entry);
+    if (!poster) return <Fallback>Sample data: this made-up site has no real media to play.</Fallback>;
+    return (
+      <div className="checker flex min-h-32 items-center justify-center rounded-md border border-border p-3">
+        <img src={poster} alt="Illustration standing in for the sample image" className="max-h-80 max-w-full object-contain" />
+      </div>
+    );
+  }
 
   if (kind === "dash") {
-    return <Fallback entry={entry}>DASH streams (.mpd) can't play here yet. Copy the address into a player like VLC.</Fallback>;
+    return <Fallback>DASH streams (.mpd) can't play here yet. Copy the address above into a player like VLC.</Fallback>;
   }
-  if (state.error) return <Fallback entry={entry}>{state.error}</Fallback>;
+  if (state.error) return <Fallback>{state.error}</Fallback>;
 
   const frame = "w-full rounded-md border border-border bg-black";
   return (
@@ -52,6 +58,7 @@ export function MediaPreview({ entry }) {
         {kind === "video" && (
           <video
             src={entry.url}
+            poster={entry.thumb}
             controls
             playsInline
             preload="metadata"
@@ -69,13 +76,13 @@ export function MediaPreview({ entry }) {
             className="w-full"
           />
         )}
-        {kind === "hls" && <HlsVideo url={entry.url} onReady={ready} onError={fail} className={`${frame} max-h-80`} />}
+        {kind === "hls" && <HlsVideo url={entry.url} poster={entry.thumb} onReady={ready} onError={fail} className={`${frame} max-h-80`} />}
       </div>
     </div>
   );
 }
 
-function HlsVideo({ url, onReady, onError, className }) {
+function HlsVideo({ url, poster, onReady, onError, className }) {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -103,27 +110,15 @@ function HlsVideo({ url, onReady, onError, className }) {
     };
   }, [url, onReady, onError]);
 
-  return <video ref={ref} controls playsInline onLoadedMetadata={onReady} onError={() => onError("host")} className={className} />;
+  return <video ref={ref} poster={poster} controls playsInline onLoadedMetadata={onReady} onError={() => onError("host")} className={className} />;
 }
 
-function Fallback({ entry, children }) {
-  const { copied, copy } = useCopy();
-  const href = safeHref(entry.url);
-  const btn = "inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5";
+// Why there is no preview. The inspector's top action group already has Open and Copy, so this
+// is only the explanation, kept to one compact line.
+function Fallback({ children }) {
   return (
-    <div role="status" className="rounded-md border border-border bg-raised px-4 py-4 space-y-3">
-      <p className="text-xs text-muted">{children}</p>
-      <div className="flex flex-wrap gap-2">
-        {href && (
-          <a href={href} target="_blank" rel="noopener noreferrer" className={btn}>
-            <ExternalLink size={13} aria-hidden /> Open in new tab
-          </a>
-        )}
-        <Button type="button" onClick={() => copy(entry.url, "fallback")}>
-          {copied === "fallback" ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}
-          {copied === "fallback" ? "Copied" : "Copy address"}
-        </Button>
-      </div>
-    </div>
+    <p role="status" className="rounded-md border border-border bg-raised px-3 py-2 text-xs text-muted">
+      {children}
+    </p>
   );
 }

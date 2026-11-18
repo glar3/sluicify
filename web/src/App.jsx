@@ -14,10 +14,11 @@ import { MiniFace, Window } from "./components/Window.jsx";
 import { Logo } from "./components/Logo.jsx";
 import { InfoPage, PAGES } from "./components/InfoPages.jsx";
 import { NotFound } from "./components/NotFound.jsx";
+import { DetailPanel } from "./components/DetailPanel.jsx";
 import { AccountMenu, SignInDialog } from "./components/AccountMenu.jsx";
-import { ThemeToggle } from "./components/ThemeToggle.jsx";
-import * as Dialog from "@radix-ui/react-dialog";
+import { MobileScan } from "./components/MobileScan.jsx";
 import { useMediaQuery } from "./hooks/useMediaQuery.js";
+import * as Dialog from "@radix-ui/react-dialog";
 import { ACCOUNT_PAGES, AccountShell } from "./components/AccountPages.jsx";
 import { ShareDialog } from "./components/ShareDialog.jsx";
 import { SharedView } from "./components/SharedView.jsx";
@@ -26,6 +27,7 @@ import { SAMPLE_SCAN, Tour, Welcome, useNarrator } from "./tour/index.js";
 import {
   ANON_DAYS,
   DEFAULT_FILTERS,
+  countEntries,
   filterEntries,
   clearHistory,
   downloadJson,
@@ -73,32 +75,43 @@ export default function App() {
   return <Scanner me={me} reload={reload} />;
 }
 
-// Header and page frame shared by every view.
-function Shell({ me, busy = false, form, shared = false, children }) {
+const LEGAL = [
+  ["About", "/about"],
+  ["Privacy", "/privacy"],
+  ["Acceptable use", "/acceptable-use"],
+];
+
+// Header and page frame shared by every view. The logo is far left; the address field and Scan sit
+// just before the account menu at the right (on phones a bottom Scan button opens the field as a
+// sheet).
+// About, Privacy and the terms live in the footer.
+function Shell({ me, busy = false, form, children }) {
+  const phone = useMediaQuery("(max-width: 639px)");
   return (
     <div className="min-h-dvh flex flex-col text-ink font-body">
-      <header className="relative z-30 shrink-0 min-h-16 flex flex-wrap items-center gap-x-3 gap-y-1 py-2 sm:h-16 sm:flex-nowrap sm:gap-4 sm:py-0 px-4 sm:px-8 border-b border-border bg-desk/80 backdrop-blur">
+      <header className="relative z-30 shrink-0 h-16 flex items-center gap-3 sm:gap-6 px-4 sm:px-6 border-b border-border bg-desk/80 backdrop-blur">
         <a href="/" onClick={() => saveUi(null)} className="flex items-center gap-2 shrink-0 max-sm:-ml-1.5 max-sm:size-11 max-sm:justify-center" aria-label="Sluicify home">
           <Logo busy={busy} className="size-8" />
           <span className="font-display text-xl font-semibold tracking-tight hidden sm:inline">sluicify</span>
         </a>
-        {form && (
-          <div data-tour="url-form" className="order-last basis-full min-w-0 sm:order-none sm:basis-auto sm:flex-1 sm:max-w-xl sm:ml-auto">
+        {form && !phone && (
+          <div data-tour="url-form" className="ml-auto min-w-0 max-w-xl flex-1">
             {form}
           </div>
         )}
-        <nav className={`gap-4 text-sm text-muted shrink-0 ${form ? "hidden lg:flex" : "flex ml-auto"}`} aria-label="About Sluicify">
-          <a href="/about" className="hover:text-ink">
-            About
-          </a>
-          <a href="/privacy" className="hover:text-ink">
-            Privacy
-          </a>
-        </nav>
-        <ThemeToggle className={form ? "ml-auto sm:ml-0" : ""} />
-        {!shared && <AccountMenu me={me} />}
+        <div className={`shrink-0 ${form && !phone ? "" : "ml-auto"}`}>
+          <AccountMenu me={me} />
+        </div>
       </header>
       <main className="relative flex-1 flex flex-col overflow-x-clip">{children()}</main>
+      <footer className={`shrink-0 border-t border-border px-4 sm:px-6 py-2 text-xs text-muted flex flex-wrap items-center gap-x-5 ${form ? "pb-24 sm:pb-2" : ""}`}>
+        {LEGAL.map(([label, href]) => (
+          <a key={href} href={href} className="inline-flex min-h-11 items-center px-2 hover:text-ink fine:min-h-8">
+            {label}
+          </a>
+        ))}
+      </footer>
+      {form && <MobileScan busy={busy}>{form}</MobileScan>}
     </div>
   );
 }
@@ -329,15 +342,11 @@ function Scanner({ me, reload }) {
     if (!data) return [];
     let id = 0;
     return Object.entries(data.groups).flatMap(([group, items]) =>
-      items.map((e) => ({ ...e, id: id++, group, thirdParty: Boolean(e.thirdParty) })),
+      items.map((e) => ({ ...e, id: id++, group, thirdParty: Boolean(e.thirdParty), sample: Boolean(data.sample) })),
     );
   }, [data]);
 
-  const counts = useMemo(() => {
-    const c = { all: entries.length };
-    for (const e of entries) c[e.group] = (c[e.group] ?? 0) + 1;
-    return c;
-  }, [entries]);
+  const counts = useMemo(() => countEntries(entries), [entries]);
 
   const media = useMemo(() => entries.filter((e) => previewKind(e)), [entries]);
 
@@ -470,7 +479,7 @@ function Scanner({ me, reload }) {
           </div>
         )}
 
-        <SignInDialog available={me?.signIn?.available ?? []} open={signInOpen} onOpenChange={setSignInOpen} />
+        <SignInDialog available={me?.signIn?.available ?? []} signIn={me?.signIn} open={signInOpen} onOpenChange={setSignInOpen} />
 
         {welcoming && (
           <Welcome
@@ -486,16 +495,6 @@ function Scanner({ me, reload }) {
 
         {!infoPath && status === "success" && data && (
           <>
-            {data.sample && (
-              <div className="px-4 sm:px-8 pt-2 sm:pt-4 flex items-center justify-between sm:justify-start gap-x-4 gap-y-2">
-                <p data-tour="sample-badge" className="min-w-0 truncate font-display text-sm sm:text-base font-semibold text-ink">
-                  Sample scan of a made-up site
-                </p>
-                <a href="/" onClick={() => saveUi(null)} className="btn-secondary h-8 shrink-0 text-xs">
-                  Scan your own
-                </a>
-              </div>
-            )}
             <ResultBar
               data={data}
               delta={delta?.at === data.scannedAt ? delta.text : null}
@@ -510,7 +509,7 @@ function Scanner({ me, reload }) {
               signedIn={Boolean(user)}
               sample={Boolean(data.sample)}
               onRescan={data.sample ? () => {} : () => scan(data.url ?? target, { rescan: true })}
-              onShare={data.sample ? () => {} : user && data.saved && source !== "offline" ? () => setSharing(true) : null}
+              onShare={data.sample ? (touring ? () => {} : null) : user && data.saved && source !== "offline" ? () => setSharing(true) : null}
               onExport={() =>
                 downloadJson(
                   { url: data.url, scannedAt: data.scannedAt, total: data.total, report: data.report, cookies: data.cookies, requests: entries },
@@ -522,7 +521,7 @@ function Scanner({ me, reload }) {
             {tab === "verdict" && <Verdict data={data} entries={entries} host={host} onRequests={showRequests} onTab={setTab} />}
 
             {tab === "cookies" && (
-              <div className="flex-1 px-4 py-6 sm:px-8 sm:py-12">
+              <div className="flex-1 px-4 py-6 sm:px-6 sm:py-12">
                 {data.cookies?.length ? (
                   <Window
                     title={(() => {
@@ -545,7 +544,7 @@ function Scanner({ me, reload }) {
             {(tab === "requests" || tab === "media") && (
               <>
                 {tab === "requests" && (
-                  <Toolbar counts={counts} filters={filters} setFilter={setFilter} visible={visible} searchRef={searchRef} />
+                  <Toolbar counts={counts} filters={filters} setFilter={setFilter} searchRef={searchRef} />
                 )}
                 <div className="flex-1 flex lg:items-start">
                   <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
@@ -568,18 +567,11 @@ function Scanner({ me, reload }) {
                     )}
                   </section>
 
-                  <aside
-                    data-tour="detail-panel"
-                    aria-label="Request details"
-                    className={`hidden bg-desk overflow-y-auto p-6
-                      lg:sticky lg:top-[calc(var(--bar-h,4.5rem)+var(--filter-h,0px))] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem)-var(--filter-h,0px))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface`}
-                  >
-                    {active && desktop ? (
+                  {active && desktop && (
+                    <DetailPanel>
                       <RequestDetail entry={active} onClose={() => setActiveId(null)} />
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-muted text-sm">Pick one to look closer</div>
-                    )}
-                  </aside>
+                    </DetailPanel>
+                  )}
                   {/* Below lg the details open as a bottom sheet (a real dialog): focus moves in, is trapped, and returns to the row. */}
                   {active && !desktop && (
                     <Dialog.Root open modal={!touring} onOpenChange={(o) => !o && setActiveId(null)}>

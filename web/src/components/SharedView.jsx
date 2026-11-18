@@ -141,7 +141,7 @@ Why:
 
   return (
     <div className="flex-1 flex flex-col">
-      <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-8 pt-3 border-b border-border bg-desk/95 backdrop-blur">
+      <div ref={barRef} className="sticky top-0 z-20 flex flex-wrap items-end gap-x-6 gap-y-2 px-4 sm:px-6 pt-3 border-b border-border bg-desk/95 backdrop-blur">
         <div className="min-w-0 pb-2.5">
           <div className="flex items-baseline gap-2 min-w-0">
             <span className="shrink-0 font-mono text-xs font-medium text-muted">Shared report</span>
@@ -168,7 +168,7 @@ Why:
               label: (
                 <>
                   {label}
-                  {tabCounts[key] != null && <span className="ml-1.5 font-mono text-xs text-faint tabular-nums">{tabCounts[key]}</span>}
+                  {tabCounts[key] != null && <span className="ml-1.5 hidden font-mono text-xs text-faint tabular-nums sm:inline">{tabCounts[key]}</span>}
                 </>
               ),
             }))}
@@ -180,7 +180,7 @@ Why:
             style={slots(TABS.map(([key, label]) => `${label} ${tabCounts[key] ?? ""}`), 32)}
           />
         </div>
-        <a href="/" className="btn-primary ml-auto mb-2 !h-11 sm:!h-9">
+        <a href="/" className="btn-primary ml-auto mb-2 !h-11 fine:!h-9">
           Scan your own
         </a>
       </div>
@@ -196,7 +196,7 @@ Why:
       )}
 
       {tab === "cookies" && (
-        <div className="flex-1 px-4 py-6 sm:px-8 sm:py-12">
+        <div className="flex-1 px-4 py-6 sm:px-6 sm:py-12">
           {share.cookies.thirdParty > 0 ? (
             <Window title={`${share.cookies.thirdParty} of ${share.cookies.total} from other sites`} className="mx-auto max-w-3xl">
               {share.cookies.domains.length > 0 ? (
@@ -224,7 +224,7 @@ Why:
 
       {(tab === "requests" || tab === "media") && (
         <>
-          {tab === "requests" && <Toolbar counts={counts} filters={filters} setFilter={(p) => setFilters((f) => ({ ...f, ...p }))} visible={visible} />}
+          {tab === "requests" && <Toolbar counts={counts} filters={filters} setFilter={(p) => setFilters((f) => ({ ...f, ...p }))} />}
           <div className="flex-1 flex lg:items-start">
             <section className="flex-1 min-w-0" aria-label={tab === "media" ? "Media" : "Requests"}>
               {tab === "media" && !previews ? (
@@ -251,17 +251,16 @@ Why:
                 <RequestList entries={listed} activeId={activeId} onSelect={setActiveId} />
               )}
             </section>
-            <aside
-              aria-label="Request details"
-              className={`${active ? "fixed inset-0 z-30" : "hidden"} bg-desk overflow-y-auto p-4 sm:p-6
-                lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface`}
-            >
-              {active ? (
+            {/* No selection, no column: the list keeps the full width. Below lg the details fill the screen. */}
+            {active && (
+              <aside
+                aria-label="Request details"
+                className="fixed inset-0 z-30 bg-desk overflow-y-auto p-4 sm:p-6
+                  lg:sticky lg:top-[var(--bar-h,4.5rem)] lg:max-h-[calc(100dvh-var(--bar-h,4.5rem))] lg:z-10 lg:block lg:w-[420px] xl:w-[480px] lg:shrink-0 lg:border-l lg:border-border lg:bg-surface"
+              >
                 <RequestDetail entry={active} onClose={() => setActiveId(null)} shared previews={previews} onPreviews={() => setPreviews(true)} />
-              ) : (
-                <div className="h-full flex items-center justify-center text-muted text-sm">Pick one to look closer</div>
-              )}
-            </aside>
+              </aside>
+            )}
           </div>
         </>
       )}

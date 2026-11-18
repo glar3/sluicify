@@ -7,7 +7,7 @@ const EXAMPLES = ["cnn.com", "bbc.com", "wikipedia.org"];
 // What a scan records and what it doesn't. Facts from the About and Privacy pages.
 const TRUST = [
   ["What we capture", "The address, type, size and status of every request. Cookie values, login headers and common token parameters are hidden."],
-  ["What we never do", "Click cookie banners, store signed-out scans on our server, keep media files or ask for logins."],
+  ["What we never do", "Click cookie banners, store signed-out scans on our server, keep media files (a video thumbnail lasts only as long as the result is on your screen) or ask for logins."],
   ["What we can't tell", "One visit from our server. Ads and trackers change by visit and country, and the grade is not a security audit."],
 ];
 

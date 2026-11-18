@@ -250,7 +250,10 @@ function AcceptableUse() {
       <h2>Streams</h2>
       <p>
         Finding a stream means showing its address and letting you preview it. It doesn&apos;t mean ripping the video.
-        Sluicify never keeps or re-streams media files; previews load straight from the original site.
+        Sluicify never keeps or re-streams media files; previews load straight from the original site. The one exception
+        is a small still picture of a video the page was playing when the scan ended, used as its thumbnail. It is shown
+        only in the result you get from that scan: it is not saved to your history, not included in share links, and gone
+        when you close the page.
       </p>
 
       <h2>Logins and cookies</h2>

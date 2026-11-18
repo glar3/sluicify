@@ -74,6 +74,32 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
         <Button onClick={onClose} aria-label="Close details" icon={<X size={16} aria-hidden />} className="shrink-0" />
       </header>
 
+      <div role="group" aria-label="Actions" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
+        {href && (
+          <a
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-1.5 h-11 fine:h-9 px-4 rounded-full border border-border bg-raised text-sm font-medium text-ink transition-colors duration-150 hover:bg-wash/10"
+          >
+            <ExternalLink size={13} aria-hidden /> Open <kbd className="key-cap">o</kbd>
+          </a>
+        )}
+        <Action onClick={() => copy(entry.url, "url")} icon={copied === "url" ? Check : Copy} hint="c">
+          {copied === "url" ? "Copied" : shared ? "Copy URL" : "Copy address"}
+        </Action>
+        {redactedUrl && (
+          <Action onClick={() => copy(redactedUrl, "redacted")} icon={copied === "redacted" ? Check : ShieldAlert}>
+            {copied === "redacted" ? "Copied" : "Copy redacted"}
+          </Action>
+        )}
+        {!shared && (
+          <Action onClick={() => copy(toCurl(entry), "curl")} icon={copied === "curl" ? Check : SquareTerminal}>
+            {copied === "curl" ? "Copied" : "Copy as cURL"}
+          </Action>
+        )}
+      </div>
+
       {entry.tracker && (
         <div className="text-xs text-ink">
           <div className="font-medium">
@@ -92,7 +118,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
             </div>
           )}
           <details className="mt-2 text-muted">
-            <summary className="cursor-pointer select-none hover:text-ink min-h-11 sm:min-h-0 flex items-center">What&apos;s this?</summary>
+            <summary className="cursor-pointer select-none hover:text-ink min-h-11 fine:min-h-0 flex items-center">What&apos;s this?</summary>
             <p className="mt-2">{CONSENT_HELP}</p>
           </details>
         </div>
@@ -119,13 +145,13 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
           type="button"
           onClick={() => setFull((f) => !f)}
           aria-expanded={full}
-          className="mt-2 inline-flex items-center gap-1 h-11 sm:h-8 text-xs text-accent hover:text-accent-hover"
+          className="mt-2 inline-flex items-center gap-1 h-11 fine:h-8 text-xs text-accent hover:text-accent-hover"
         >
           <ChevronDown size={13} aria-hidden className={`transition-transform duration-150 motion-reduce:transition-none ${full ? "rotate-180" : ""}`} />
           {full ? "Hide full address" : "Show full address"}
         </button>
         {full && (
-          <div className="mt-2 font-mono text-xs text-white/90 break-all bg-black border border-border rounded-md p-3 max-h-32 overflow-y-auto">
+          <div className="mt-2 font-mono text-xs text-ink break-all bg-raised border border-border rounded-md p-3 max-h-32 overflow-y-auto">
             {entry.url}
           </div>
         )}
@@ -138,31 +164,6 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
             </span>
           </div>
         )}
-        <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 mt-4">
-          <Action onClick={() => copy(entry.url, "url")} icon={copied === "url" ? Check : Copy} hint="c">
-            {copied === "url" ? "Copied" : shared ? "Copy URL" : "Copy address"}
-          </Action>
-          {redactedUrl && (
-            <Action onClick={() => copy(redactedUrl, "redacted")} icon={copied === "redacted" ? Check : ShieldAlert}>
-              {copied === "redacted" ? "Copied" : "Copy redacted"}
-            </Action>
-          )}
-          {!shared && (
-            <Action onClick={() => copy(toCurl(entry), "curl")} icon={copied === "curl" ? Check : SquareTerminal}>
-              {copied === "curl" ? "Copied" : "Copy as cURL"}
-            </Action>
-          )}
-          {href && (
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 h-11 sm:h-8 px-3 rounded-md border border-strong text-xs text-ink transition-colors duration-150 hover:bg-wash/5"
-            >
-              <ExternalLink size={13} aria-hidden /> Open <kbd className="key-cap">o</kbd>
-            </a>
-          )}
-        </div>
       </Section>
 
       <Section title="Request">
@@ -209,7 +210,7 @@ function Section({ title, children }) {
 function Fold({ title, help, open, children }) {
   return (
     <details open={open} className={SECTION}>
-      <summary className="cursor-pointer select-none mb-2 min-h-11 sm:min-h-0 flex items-center hover:text-accent">
+      <summary className="cursor-pointer select-none mb-2 min-h-11 fine:min-h-0 flex items-center hover:text-accent">
         <h3 className={H3}>{title}</h3>
         {help && <span className="text-xs font-normal text-muted">&nbsp;· {help}</span>}
       </summary>
@@ -239,18 +240,18 @@ function Meta({ label, title, note, missing, why, children }) {
 
 function KeyValues({ rows, explain }) {
   return (
-    <div className="space-y-2 rounded-md bg-black border border-border p-4">
+    <div className="space-y-2 rounded-md bg-raised border border-border p-4">
       {rows.map(([k, v], i) => {
         const help = explain(k);
         return (
           <div key={i} className="font-mono text-xs">
             <div className="flex gap-2">
-              <span className="text-white/60 shrink-0" title={help}>
+              <span className="text-muted shrink-0" title={help}>
                 {k}
               </span>
-              <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-white/70" : "text-white/90"}`}>{String(v)}</span>
+              <span className={`break-all ${v === "[redacted]" || v === NOT_SHARED ? "text-muted" : "text-ink"}`}>{String(v)}</span>
             </div>
-            {help && <div className="mt-0.5 font-body text-xs leading-snug text-white/60">{help}</div>}
+            {help && <div className="mt-0.5 font-body text-xs leading-snug text-muted">{help}</div>}
           </div>
         );
       })}

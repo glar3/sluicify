@@ -7,5 +7,5 @@
   var root = document.documentElement;
   root.dataset.theme = dark ? "dark" : "light";
   var m = document.querySelector('meta[name="theme-color"]');
-  if (m) m.setAttribute("content", dark ? "#070b0c" : "#f5f7f8");
+  if (m) m.setAttribute("content", dark ? "#101419" : "#F4F6F8");
 })();
