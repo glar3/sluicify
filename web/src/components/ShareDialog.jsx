@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Button, Input } from "glisse";
 import { Check, Copy, Loader2, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { useCopy } from "../hooks/useCopy.js";
 import { dialogClass, enter, overlayClass } from "./settings/ui.jsx";
 import { ShareFields, ShareWarning } from "./share/ShareFields.jsx";
 import { choiceFor, hoursOf } from "./share/logic.js";
+import { nameProblem } from "./account/libraryLogic.js";
 
 // Share a saved scan: how long, screenshot, name. Nothing is published until "Create link",
 // and the account's saved defaults are only the starting point: they are never changed here.
@@ -21,12 +22,15 @@ export function ShareDialog({ scan, me, open, onOpenChange, onCloseFocus }) {
     screenshot: prefs.shareScreenshot ?? true,
     showName: Boolean(name && prefs.shareShowName),
   }));
+  const [linkName, setLinkName] = useState("");
   const [link, setLink] = useState(null);
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState(null);
   const sending = useRef(false);
   const hours = hoursOf(value);
-  const ready = typeof hours === "number";
+  const nameBad = nameProblem(linkName, { optional: true });
+  const ready = typeof hours === "number" && !nameBad;
+  const nameId = useId();
 
   function close(next) {
     onOpenChange(next);
@@ -43,7 +47,7 @@ export function ShareDialog({ scan, me, open, onOpenChange, onCloseFocus }) {
     setCreating(true);
     setError(null);
     try {
-      setLink(await api.createShare(scan.id, { hours, screenshot: hasShot && value.screenshot, showName: Boolean(name) && value.showName }));
+      setLink(await api.createShare(scan.id, { hours, screenshot: hasShot && value.screenshot, showName: Boolean(name) && value.showName, ...(linkName.trim() ? { name: linkName.trim() } : {}) }));
     } catch (err) {
       setError(err.message);
     } finally {
@@ -72,6 +76,26 @@ export function ShareDialog({ scan, me, open, onOpenChange, onCloseFocus }) {
             <LinkReady link={link} onDone={() => close(false)} />
           ) : (
             <div className="space-y-5 p-5 sm:p-6">
+              <div className="space-y-1.5">
+                <label htmlFor={nameId} className="text-sm font-medium text-ink">
+                  Link name (optional)
+                </label>
+                <Input
+                  id={nameId}
+                  value={linkName}
+                  onValueChange={setLinkName}
+                  placeholder="For security review"
+                  maxLength={160}
+                  autoComplete="off"
+                  aria-describedby={`${nameId}-help`}
+                  aria-invalid={nameBad && linkName ? true : undefined}
+                  style={{ maxWidth: "none" }}
+                />
+                <p id={`${nameId}-help`} className="text-sm text-muted">
+                  Only visible to you
+                </p>
+                {nameBad && linkName && <p className="text-sm text-danger">{nameBad}</p>}
+              </div>
               <ShareFields
                 value={value}
                 onChange={(patch) => setValue((v) => ({ ...v, ...patch }))}

@@ -15,7 +15,7 @@ export function AccountShell({ path, me }) {
   const [signIn, setSignIn] = useState(false);
   return (
     <div className="flex-1 px-4 sm:px-8 py-6 sm:py-12 max-w-[960px] w-full mx-auto">
-      <h1 className="font-display text-xl sm:text-[28px] font-semibold tracking-tight text-ink">{title}</h1>
+      {(me === undefined || !me.user) && <h1 className="font-display text-xl sm:text-[28px] font-semibold tracking-tight text-ink">{title}</h1>}
       {me === undefined ? (
         <Spinner />
       ) : !me.user ? (
@@ -30,7 +30,7 @@ export function AccountShell({ path, me }) {
         </div>
       ) : (
         <div className="mt-6">
-          <Body me={me} />
+          <Body me={me} title={title} />
         </div>
       )}
     </div>

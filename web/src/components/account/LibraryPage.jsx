@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
-import { ArrowUpDown, Calendar, ChevronDown, ExternalLink, FolderInput, FolderOpen, FolderPlus, Globe, Link2, Pencil, Search, Share2, Trash2 } from "lucide-react";
-import { Button, Input, Menu } from "glisse";
+import { ArrowUpDown, Calendar, ExternalLink, FolderInput, FolderOpen, FolderPlus, Globe, Link2, Pencil, Search, Share2, Trash2 } from "lucide-react";
+import { Button, Input } from "glisse";
+import { ActionMenu } from "../ActionMenu.jsx";
 import { api } from "../../api.js";
 import { dropLocal, formatDate, partitionOf, relativeAgo, safeHref, timeLeft, trimUrl } from "../../lib.js";
 import { useMediaQuery } from "../../hooks/useMediaQuery.js";
 import { dialogClass, enter, overlayClass, useConfirm } from "../settings/ui.jsx";
-import { ChipRow, FiltersControl, Radio, Section } from "../Toolbar.jsx";
-import { LoadError, Notice, Spinner, Status, button, focusMenu, giveBack } from "./shared.jsx";
+import { Radio, Section } from "../Toolbar.jsx";
+import { LoadError, Spinner, Status, button, focusMenu, giveBack } from "./shared.jsx";
 import { ShareDialog } from "../ShareDialog.jsx";
-import { PAGE, emptyFilters, nameProblem, queryOf, titleOf } from "./libraryLogic.js";
+import { PAGE, dateProblem, emptyFilters, emptyKind, nameProblem, queryOf, sectionsOf, titleOf } from "./libraryLogic.js";
+import { DateRange, EmptyState, LibraryRow, LibrarySection, LibraryToolbar, PageHeader, TextDialog, selectClass } from "./libraryUi.jsx";
 
-const select = "h-11 fine:h-9 w-full rounded-md border border-strong bg-surface px-3 text-sm text-ink hover:bg-raised";
 const SORTS = [
   ["newest", "Newest first"],
   ["oldest", "Oldest first"],
@@ -19,7 +20,7 @@ const SORTS = [
   ["expiring", "Deleting soonest"],
 ];
 
-export function LibraryPage({ me }) {
+export function LibraryPage({ me, title }) {
   const [filters, setFilters] = useState(emptyFilters);
   const [typed, setTyped] = useState("");
   const [view, setView] = useState({ status: "loading" });
@@ -108,16 +109,29 @@ export function LibraryPage({ me }) {
     if (yes) act(() => api.deleteGroup(group.id), `Group deleted. Its scans are now in Ungrouped.`).catch(() => {});
   }
 
-  if (view.status === "loading") return <Spinner />;
-  if (view.status === "error") return <LoadError error={view.error} reload={() => reload()} />;
+  if (view.status === "loading" || view.status === "error") {
+    return (
+      <>
+        <PageHeader title={title} />
+        {view.status === "loading" ? <Spinner /> : <LoadError error={view.error} reload={() => reload()} />}
+      </>
+    );
+  }
 
   const { items, total, saved, groups, hosts } = view.data;
-  const sections = buildSections(items, groups, filtersOn);
+  const sections = sectionsOf(items, groups, filtersOn, (r) => r.groupId);
+  const empty = emptyKind({ all: saved, total, filters });
+  const clearAll = () => {
+    setTyped("");
+    setFilters(emptyFilters);
+    setLimit(PAGE);
+  };
+  const rangeBad = Boolean(dateProblem(filters.from, filters.to));
 
   const panel = () => (
     <div className="space-y-4 text-sm">
       <Section title="Website">
-        <select aria-label="Website" value={filters.host} onChange={(e) => set({ host: e.target.value })} className={select}>
+        <select aria-label="Website" value={filters.host} onChange={(e) => set({ host: e.target.value })} className={selectClass}>
           <option value="">All websites</option>
           {hosts.map((h) => (
             <option key={h} value={h}>
@@ -127,16 +141,7 @@ export function LibraryPage({ me }) {
         </select>
       </Section>
       <Section title="Scanned">
-        <div className="grid grid-cols-2 gap-3">
-          <label className="grid gap-1 text-xs text-muted">
-            From
-            <input type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => set({ from: e.target.value })} className={select} />
-          </label>
-          <label className="grid gap-1 text-xs text-muted">
-            To
-            <input type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => set({ to: e.target.value })} className={select} />
-          </label>
-        </div>
+        <DateRange from={filters.from} to={filters.to} onFrom={(from) => set({ from })} onTo={(to) => set({ to })} />
       </Section>
       <Section title="Sharing">
         <label className="flex min-h-11 cursor-pointer items-center gap-2 text-ink fine:min-h-9">
@@ -146,7 +151,7 @@ export function LibraryPage({ me }) {
       </Section>
       {groups.length > 0 && (
         <Section title="Group">
-          <select aria-label="Group" value={filters.group} onChange={(e) => set({ group: e.target.value })} className={select}>
+          <select aria-label="Group" value={filters.group} onChange={(e) => set({ group: e.target.value })} className={selectClass}>
             <option value="">All groups</option>
             <option value="none">Ungrouped</option>
             {groups.map((g) => (
@@ -170,119 +175,88 @@ export function LibraryPage({ me }) {
 
   return (
     <>
-      <div className="flex items-center gap-2 sm:gap-3">
-        <Input
-          type="search"
-          aria-label="Search names, websites, or URLs"
-          icon={<Search size={14} aria-hidden />}
-          value={typed}
-          onValueChange={setTyped}
-          placeholder="Search names, websites, or URLs"
-          className="h-11 min-w-0 flex-1 text-sm sm:h-10"
-          style={{ maxWidth: "none" }}
-        />
-        <FiltersControl phone={phone} chips={chips} renderBody={panel} />
-      </div>
-      {chips.length > 0 && (
-        <ChipRow
-          chips={chips}
-          onClearAll={() => {
-            setTyped("");
-            setFilters(emptyFilters);
-            setLimit(PAGE);
-          }}
-        />
-      )}
+      <PageHeader
+        title={title}
+        action={
+          <Button id="new-group" type="button" onClick={() => setDialog({ kind: "group" })}>
+            <FolderPlus size={14} aria-hidden /> New group
+          </Button>
+        }
+      />
+      <LibraryToolbar label="Search names, websites, or URLs" typed={typed} setTyped={setTyped} phone={phone} chips={chips} panel={panel} onClearAll={empty ? undefined : clearAll} />
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="min-h-5">
-          <Status status={status} />
-          {view.stale && (
-            <p role="alert" className="text-sm text-danger">
-              {view.stale}
-            </p>
-          )}
-        </div>
-        <Button id="new-group" type="button" onClick={() => setDialog({ kind: "group" })}>
-          <FolderPlus size={14} aria-hidden /> New group
-        </Button>
+      <div className="mt-4 min-h-5">
+        <Status status={status} />
+        {view.stale && (
+          <p role="alert" className="text-sm text-danger">
+            {view.stale}
+          </p>
+        )}
       </div>
 
-      <div className={`mt-4 space-y-8 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy}>
-        {saved === 0 ? (
-          <Notice
+      <div className={`mt-2 space-y-8 transition-opacity ${busy ? "opacity-60" : ""}`} aria-busy={busy}>
+        {empty === "none" && (
+          <EmptyState
+            title="No saved scans yet"
             action={
               <a href="/" className={button}>
-                Scan a page
+                Scan a website
               </a>
             }
           >
-            Nothing saved yet. Scans you make while signed in are kept here.
-          </Notice>
-        ) : total === 0 ? (
-          <Notice
+            Completed scans you make while signed in are saved here.
+          </EmptyState>
+        )}
+        {empty === "group" && (
+          <EmptyState
+            title={filters.group === "none" ? "No ungrouped scans" : `No scans in ${groups.find((g) => g.id === filters.group)?.name ?? "this group"}`}
             action={
-              <Button
-                type="button"
-                onClick={() => {
-                  setTyped("");
-                  setFilters(emptyFilters);
-                }}
-              >
-                Clear all
+              <Button type="button" onClick={() => set({ group: "" })}>
+                View all scans
               </Button>
             }
           >
-            No saved scans match.
-          </Notice>
-        ) : null}
+            {filters.group === "none" ? "Every saved scan is in a group." : "Move a saved scan here from its menu."}
+          </EmptyState>
+        )}
+        {empty === "match" && (
+          <EmptyState
+            title="No scans match your filters"
+            action={
+              <Button type="button" onClick={clearAll}>
+                Clear filters
+              </Button>
+            }
+          >
+            {rangeBad ? "The date range is backwards: To is earlier than From." : "Try a different search, or remove a filter."}
+          </EmptyState>
+        )}
 
-        {sections.map((section) => {
-          const expanded = open[section.id] !== false;
-          return (
-            <section key={section.id} aria-labelledby={`sec-${section.id}`}>
-              {section.named && (
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-expanded={expanded}
-                    aria-controls={`body-${section.id}`}
-                    onClick={() => setOpen((o) => ({ ...o, [section.id]: !expanded }))}
-                    className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-                  >
-                    <ChevronDown size={16} aria-hidden className={`shrink-0 text-faint transition-transform motion-reduce:transition-none ${expanded ? "" : "-rotate-90"}`} />
-                    <h2 id={`sec-${section.id}`} className="truncate font-display text-base font-semibold tracking-tight text-ink">
-                      {section.name}
-                    </h2>
-                  </button>
-                  {section.group && (
-                    <Menu
-                      aria-label={`Group actions for ${section.name}`}
-                      items={[
-                        { label: "Rename group", icon: <Pencil size={14} aria-hidden />, onSelect: () => setDialog({ kind: "group", group: section.group }) },
-                        "separator",
-                        { label: "Delete group", icon: <Trash2 size={14} aria-hidden />, onSelect: () => removeGroup(section.group) },
-                      ]}
-                    />
-                  )}
-                </div>
-              )}
-              <div id={`body-${section.id}`} hidden={!expanded} className={section.named ? "mt-2" : ""}>
-                {section.rows.length === 0 ? (
-                  <p className="px-1 py-3 text-sm text-muted">No scans in this group yet. Use Move to group on any scan.</p>
-                ) : (
-                  <div className="win">
-                    <ul className="divide-y divide-border/60">
-                      {section.rows.map((row) => (
-                        <ScanRow key={row.id} row={row} onDialog={setDialog} onDelete={() => remove(row)} />
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </div>
-            </section>
-          );
-        })}
+        {sections.map((section) => (
+          <LibrarySection
+            key={section.id}
+            section={section}
+            expanded={open[section.id] !== false}
+            onToggle={() => setOpen((o) => ({ ...o, [section.id]: o[section.id] === false }))}
+            emptyText="No scans in this group yet. Use Move to group on any scan."
+            menu={
+              section.group && (
+                <ActionMenu
+                  aria-label={`Group actions for ${section.name}`}
+                  items={[
+                    { label: "Rename group", icon: <Pencil size={14} aria-hidden />, onSelect: () => setDialog({ kind: "group", group: section.group }) },
+                    "separator",
+                    { label: "Delete group", destructive: true, icon: <Trash2 size={14} aria-hidden />, onSelect: () => removeGroup(section.group) },
+                  ]}
+                />
+              )
+            }
+          >
+            {section.rows.map((row) => (
+              <ScanRow key={row.id} row={row} onDialog={setDialog} onDelete={() => remove(row)} />
+            ))}
+          </LibrarySection>
+        ))}
 
         {items.length < total && (
           <div className="text-center">
@@ -345,38 +319,20 @@ export function LibraryPage({ me }) {
   );
 }
 
-// Ungrouped first, then the groups (the server already ordered the scans the same way).
-// Only when there are groups do sections get headings; empty groups show only while nothing is filtered.
-function buildSections(items, groups, filtersOn) {
-  const byGroup = new Map();
-  for (const r of items) byGroup.set(r.groupId ?? "none", [...(byGroup.get(r.groupId ?? "none") ?? []), r]);
-  const named = groups.length > 0;
-  const out = [];
-  if (byGroup.has("none") || (!named && out.length === 0)) out.push({ id: "none", name: "Ungrouped", named, rows: byGroup.get("none") ?? [] });
-  for (const g of groups) {
-    const rows = byGroup.get(g.id) ?? [];
-    if (rows.length || !filtersOn) out.push({ id: g.id, name: g.name, named: true, group: g, rows });
-  }
-  return out.filter((s) => s.rows.length || s.group);
-}
-
 function ScanRow({ row, onDialog, onDelete }) {
   const title = titleOf(row);
   const live = row.shares;
-  const meta = "items-center py-1 text-sm sm:min-h-11 sm:py-0";
   return (
-    <li data-row={row.id} className="p-4 transition-colors hover:bg-wash/5 focus-within:bg-wash/5 sm:p-6">
-      <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6">
-        <h3 className="flex min-h-11 min-w-0 items-center text-base font-semibold text-ink sm:col-start-1 sm:row-start-1">
-          <span className="truncate" title={title}>
-            {title}
-          </span>
-        </h3>
-        <div className="mt-2 flex items-center gap-2 sm:col-start-2 sm:row-start-1 sm:mt-0 sm:justify-end">
+    <LibraryRow
+      rowId={row.id}
+      title={title}
+      titleHint={title}
+      actions={
+        <>
           <a href={`/?scan=${encodeURIComponent(row.id)}`} className="inline-flex h-11 fine:h-10 min-w-32 flex-1 items-center justify-center gap-1.5 rounded-md border border-strong bg-surface px-4 text-sm font-medium text-ink transition-colors hover:bg-raised sm:flex-none">
             Open report
           </a>
-          <Menu
+          <ActionMenu
             aria-label={`More actions for ${title}`}
             items={[
               { label: "Rename scan", icon: <Pencil size={14} aria-hidden />, onSelect: () => (focusMenu(row.id), onDialog({ kind: "rename", row })) },
@@ -385,100 +341,26 @@ function ScanRow({ row, onDialog, onDelete }) {
               ...(live ? [{ label: "Manage share links", icon: <Link2 size={14} aria-hidden />, onSelect: () => (window.location.href = `/shares?scan=${encodeURIComponent(row.id)}`) }] : []),
               ...(safeHref(row.url) ? [{ label: "Visit original website", icon: <ExternalLink size={14} aria-hidden />, onSelect: () => window.open(row.url, "_blank", "noopener,noreferrer") }] : []),
               "separator",
-              { label: "Delete saved scan", icon: <Trash2 size={14} aria-hidden />, onSelect: onDelete },
+              { label: "Delete saved scan", destructive: true, icon: <Trash2 size={14} aria-hidden />, onSelect: onDelete },
             ]}
           />
-        </div>
-        <p className={`${meta} flex min-w-0 font-mono text-xs text-muted sm:col-start-1 sm:row-start-2`}>
-          <span className="truncate" title={row.url}>
-            {trimUrl(row.url)}
-          </span>
-        </p>
-        <p className={`${meta} flex text-muted sm:col-start-2 sm:row-start-2 sm:justify-end`} title={formatDate(row.capturedAt)}>
-          Scanned {relativeAgo(row.capturedAt)}
-        </p>
-        <p className={`${meta} ${live > 0 ? "flex" : "hidden sm:flex"} sm:col-start-1 sm:row-start-3`}>
-          {live > 0 && (
-            <a href={`/shares?scan=${encodeURIComponent(row.id)}`} className="inline-flex min-h-11 items-center text-accent underline underline-offset-2 hover:text-accent-hover">
-              {live} active share {live === 1 ? "link" : "links"}
-            </a>
-          )}
-        </p>
-        <p className={`${meta} flex text-muted sm:col-start-2 sm:row-start-3 sm:justify-end`} title={formatDate(row.expiresAt)}>
-          Auto-deletes {timeLeft(row.expiresAt)}
-        </p>
-      </div>
-    </li>
-  );
-}
-
-// A one-field dialog: rename a scan, name or rename a group.
-function TextDialog({ title, label, help, initial, confirm, optional = false, limit = 80, onSubmit, onClose, returnTo }) {
-  const [text, setText] = useState(initial);
-  const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(false);
-  const id = useId();
-  const problem = nameProblem(text, { optional, limit });
-  const changed = text.trim() !== initial.trim();
-
-  async function submit(e) {
-    e.preventDefault();
-    if (problem || saving || !changed) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await onSubmit(text.trim());
-      onClose();
-    } catch (err) {
-      setError(err.message);
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Dialog.Root open onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className={overlayClass} />
-        <Dialog.Content ref={enter} aria-describedby={help ? `${id}-help` : undefined} onCloseAutoFocus={(e) => (e.preventDefault(), giveBack(returnTo))} className={`${dialogClass} focus:outline-none`}>
-          <form onSubmit={submit} className="space-y-4 p-5">
-            <Dialog.Title className="font-display text-lg font-semibold text-ink">{title}</Dialog.Title>
-            <div className="space-y-2">
-              <label htmlFor={id} className="text-sm font-medium text-ink">
-                {label}
-              </label>
-              <Input
-                id={id}
-                value={text}
-                onValueChange={setText}
-                maxLength={limit * 2}
-                aria-invalid={problem && text ? true : undefined}
-                aria-describedby={[help && `${id}-help`, error && `${id}-err`].filter(Boolean).join(" ") || undefined}
-                style={{ maxWidth: "none" }}
-              />
-              {help && (
-                <p id={`${id}-help`} className="text-sm text-muted">
-                  {help}
-                </p>
-              )}
-              {problem && text && <p className="text-sm text-danger">{problem}</p>}
-              {error && (
-                <p id={`${id}-err`} role="alert" className="text-sm text-danger">
-                  {error}
-                </p>
-              )}
-            </div>
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Dialog.Close asChild>
-                <Button type="button">Cancel</Button>
-              </Dialog.Close>
-              <Button type="submit" variant="filled" disabled={Boolean(problem) || !changed || saving}>
-                {saving ? "Saving…" : confirm}
-              </Button>
-            </div>
-          </form>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+        </>
+      }
+      line={
+        <span className="truncate" title={row.url}>
+          {trimUrl(row.url)}
+        </span>
+      }
+      time={<span title={formatDate(row.capturedAt)}>Scanned {relativeAgo(row.capturedAt)}</span>}
+      foot={
+        live > 0 && (
+          <a href={`/shares?scan=${encodeURIComponent(row.id)}`} className="inline-flex min-h-11 items-center text-accent underline underline-offset-2 hover:text-accent-hover">
+            {live} active share {live === 1 ? "link" : "links"}
+          </a>
+        )
+      }
+      footTime={<span title={formatDate(row.expiresAt)}>Auto-deletes {timeLeft(row.expiresAt)}</span>}
+    />
   );
 }
 
@@ -544,7 +426,7 @@ function MoveDialog({ row, groups, onMove, onCreate, onClose, returnTo }) {
                 <Button type="button">Cancel</Button>
               </Dialog.Close>
               <Button type="submit" variant="filled" disabled={Boolean(problem) || (creating && !name.trim()) || !changed || saving}>
-                {saving ? "Moving…" : "Move"}
+                {saving ? "Moving…" : creating ? "Create group and move" : "Move"}
               </Button>
             </div>
           </form>

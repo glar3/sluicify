@@ -118,6 +118,49 @@ html[data-density="compact"] {
   .btn-secondary {
     @apply btn bg-surface text-ink border border-strong hover:bg-raised;
   }
+  /* Native date input that fits its box on every engine. Safari gives date inputs a wide intrinsic size
+     and no empty-state text, so: shrinkable, full width, left aligned, with the whole control as the
+     picker target. Where the engine can hide its own "mm/dd/yyyy" (WebKit and Blink), an empty field
+     shows our "Choose date" cue instead; Firefox keeps its own text and no cue. */
+  .date-field {
+    position: relative;
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 44px;
+    text-align: left;
+    -webkit-appearance: none;
+    appearance: none;
+  }
+  .date-field::-webkit-date-and-time-value {
+    text-align: left;
+    min-height: 1.25em;
+  }
+  .date-field::-webkit-calendar-picker-indicator {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .date-cue {
+    display: none;
+  }
+  @supports selector(::-webkit-datetime-edit) {
+    .date-field[data-empty="true"]:not(:focus)::-webkit-datetime-edit {
+      opacity: 0;
+    }
+    .date-cue {
+      display: flex;
+    }
+    .date-field:focus ~ .date-cue {
+      display: none;
+    }
+  }
+
   /* Real shortcuts only; render as text, not glyph images. */
   .key-cap {
     @apply inline-flex items-center justify-center min-w-[1.5rem] px-1.5 py-0.5 rounded-md bg-surface text-muted border border-strong font-mono text-[11px] leading-none;

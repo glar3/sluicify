@@ -42,6 +42,7 @@ export const api = {
   deleteGroup: (groupId) => call("DELETE", `/api/scan-groups/${id(groupId)}`, {}),
   createShare: (scanId, opts) => call("POST", `/api/scans/${id(scanId)}/shares`, opts),
   shares: () => call("GET", "/api/shares"),
+  groups: () => call("GET", "/api/scan-groups"),
   // { hours?, screenshot?, showName? }: this one link only; its address stays the same
   updateShare: (shareId, patch) => call("PATCH", `/api/shares/${id(shareId)}`, patch),
   revokeShare: (shareId) => call("POST", `/api/shares/${id(shareId)}/revoke`, {}),
