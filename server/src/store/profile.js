@@ -143,6 +143,8 @@ export function deletePreview(db, userId, now) {
     signIns: one("SELECT count(*) n FROM identities WHERE user_id = ?", userId),
     sessions: one("SELECT count(*) n FROM sessions WHERE user_id = ?", userId),
     recoveryDays: RECOVERY_DAYS,
+    // When a recoverable deletion made right now would be purged (the server's clock, not the browser's).
+    recoverUntil: now + RECOVERY_DAYS * DAY,
   };
 }
 

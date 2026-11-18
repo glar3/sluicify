@@ -184,3 +184,24 @@ test("after sign-in, only our own allowlisted pages can be the destination", asy
   }
   await app.close();
 });
+
+test("the delete preview carries the server's recovery date, and /api/me names the origin sign-in is set up for", async () => {
+  const { app, clock, user } = await setup();
+  const a = await user("g-a");
+  const preview = await (await a.request("/api/me/delete-preview")).json();
+  assert.equal(preview.recoveryDays, 7);
+  assert.equal(preview.recoverUntil, clock.now + 7 * DAY);
+  const me = await (await a.request("/api/me")).json();
+  assert.equal(typeof me.signIn.origin, "string", "the page can tell when it was opened on a different address");
+  await app.close();
+});
+
+test("a session that has ended is a 401 (not the recent-sign-in 403), so the page can drop the stale signed-in state", async () => {
+  const { app, clock, user } = await setup();
+  const a = await user("g-a");
+  assert.equal((await a.request("/api/me/delete-preview")).status, 200);
+  clock.now += 40 * DAY; // past the absolute session lifetime
+  assert.equal((await a.request("/api/me/delete-preview")).status, 401);
+  assert.equal((await (await a.request("/api/me")).json()).user, null);
+  await app.close();
+});

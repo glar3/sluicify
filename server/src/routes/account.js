@@ -22,7 +22,8 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
 
   // Who's signed in (or null), and which sign-in buttons to show.
   router.get("/me", (req, res) => {
-    const signIn = { available: publicUrl ? Object.keys(providers) : [] };
+    // origin: the one address sign-in and share links are built for; the app warns when it is opened elsewhere.
+    const signIn = { available: publicUrl ? Object.keys(providers) : [], origin: publicUrl ?? null };
     const user = req.user && getUser(db, req.user.id);
     if (!user) return res.json({ user: null, signIn });
     res.json({

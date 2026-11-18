@@ -41,6 +41,7 @@ export function sameOriginWrites(publicOrigin) {
   return (req, res, next) => {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method) || !req.user) return next();
     if (publicOrigin && req.get("origin") === publicOrigin && req.is("application/json")) return next();
-    res.status(403).json({ error: "Refused: this request didn't come from Sluicify's own page" });
+    const where = publicOrigin ? ` Open Sluicify at ${publicOrigin}.` : "";
+    res.status(403).json({ error: `Refused: this request didn't come from Sluicify's own page.${where}` });
   };
 }
