@@ -209,11 +209,17 @@ export function exportAccount(db, userId, now) {
         .map((i) => ({ provider: i.provider, label: i.label, linkedAt: new Date(i.created_at).toISOString() })),
     },
     scans: db
-      .prepare("SELECT id, url, captured_at, expires_at, snapshot FROM scans WHERE user_id = ? AND expires_at > ? ORDER BY captured_at DESC")
+      .prepare(
+        `SELECT s.id, s.url, s.name, g.name AS group_name, s.captured_at, s.expires_at, s.snapshot
+         FROM scans s LEFT JOIN scan_groups g ON g.id = s.group_id
+         WHERE s.user_id = ? AND s.expires_at > ? ORDER BY s.captured_at DESC`,
+      )
       .all(userId, now)
       .map((s) => ({
         id: s.id,
         url: s.url,
+        name: s.name,
+        group: s.group_name,
         capturedAt: new Date(s.captured_at).toISOString(),
         deletesAt: new Date(s.expires_at).toISOString(),
         result: JSON.parse(s.snapshot),

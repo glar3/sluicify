@@ -48,7 +48,9 @@ export function viewShare(db, id, now) {
 export function listShares(db, userId, now) {
   return db
     .prepare(
-      `SELECT h.id, h.scan_id, h.created_at, h.expires_at, h.revoked_at, h.snapshot IS NOT NULL AS has_data, c.url
+      `SELECT h.id, h.scan_id, h.created_at, h.expires_at, h.revoked_at, h.snapshot IS NOT NULL AS has_data,
+              h.screenshot IS NOT NULL AS has_screenshot, json_extract(h.snapshot, '$.sharedBy') AS shared_by,
+              c.url, c.name, c.expires_at AS scan_expires_at, c.screenshot IS NOT NULL AS scan_has_screenshot
        FROM shares h JOIN scans c ON c.id = h.scan_id
        WHERE h.user_id = ? AND c.expires_at > ? ORDER BY h.created_at DESC`,
     )
@@ -66,6 +68,37 @@ export function shortenShare(db, userId, id, expiresAt, now) {
       )
       .run(expiresAt, id, userId, now, expiresAt, expiresAt, now).changes > 0
   );
+}
+
+// Change one live link's settings in place: its address stays the same, and so does everything
+// else (the account's defaults, the scan, its retention). Each field is optional.
+//   hours: a new lifetime counted from now, never past the scan's own deletion date.
+//   screenshot / showName: what the public copy includes, rebuilt from the saved scan.
+// A link that is revoked, expired or whose copy is gone can't be edited (make a new one).
+export function updateShare(db, userId, id, { hours, screenshot, showName }, displayName, now) {
+  return tx(db, () => {
+    const s = db
+      .prepare(
+        `SELECT h.*, c.expires_at AS scan_expires_at, c.screenshot AS scan_screenshot
+         FROM shares h JOIN scans c ON c.id = h.scan_id WHERE h.id = ? AND h.user_id = ?`,
+      )
+      .get(id, userId);
+    if (!s) return { refused: "missing" };
+    if (s.revoked_at || s.expires_at <= now || s.scan_expires_at <= now || !s.snapshot) return { refused: "inactive" };
+    const current = JSON.parse(s.snapshot);
+    const { expiresAt, clamped } = hours === undefined ? { expiresAt: s.expires_at, clamped: false } : shareExpiry(s.scan_expires_at, hours, now);
+    // The name is frozen into the link; keeping it on keeps the one already there.
+    const sharedBy = showName === undefined ? current.sharedBy : showName ? (current.sharedBy ?? displayName ?? null) : null;
+    const shot = screenshot === undefined ? s.screenshot : screenshot ? s.scan_screenshot : null;
+    db.prepare("UPDATE shares SET expires_at = ?, snapshot = ?, screenshot = ? WHERE id = ? AND user_id = ?").run(
+      expiresAt,
+      JSON.stringify({ ...current, sharedBy, expiresAt }),
+      shot,
+      id,
+      userId,
+    );
+    return { id, expiresAt, clamped, showName: Boolean(sharedBy), screenshot: Boolean(shot) };
+  });
 }
 
 // Revoking wipes the public copy now; a tombstone stays so the link says

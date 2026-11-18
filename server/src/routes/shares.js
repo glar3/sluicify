@@ -4,7 +4,7 @@ import { ipKey } from "../rateKey.js";
 import { requireUser } from "../auth/session.js";
 import { publicSnapshot } from "../analysis/publicSnapshot.js";
 import { getScan, readSettings, SETTINGS, screenshotDataUrl } from "../store/scans.js";
-import { createShare, deleteShare, listShares, revokeShare, shareExpiry, shortenShare, viewShare } from "../store/shares.js";
+import { createShare, deleteShare, listShares, revokeShare, shareExpiry, shortenShare, updateShare, viewShare } from "../store/shares.js";
 
 const ID = /^[A-Za-z0-9_-]{22}$/;
 const DAY = 24 * 60 * 60 * 1000;
@@ -75,6 +75,11 @@ export function shareRoutes({ db, publicUrl, now }) {
         id: s.id,
         scanId: s.scan_id,
         scanUrl: s.url,
+        scanName: s.name,
+        scanExpiresAt: s.scan_expires_at,
+        screenshot: Boolean(s.has_screenshot),
+        screenshotAvailable: Boolean(s.scan_has_screenshot),
+        showName: Boolean(s.shared_by),
         createdAt: s.created_at,
         expiresAt: s.expires_at,
         revokedAt: s.revoked_at,
@@ -84,7 +89,24 @@ export function shareRoutes({ db, publicUrl, now }) {
     );
   });
 
-  router.patch("/shares/:id", requireUser, (req, res) => {
+  router.patch("/shares/:id", requireUser, rateLimit({ windowMs: 60 * 60 * 1000, limit: 300, keyGenerator: (req) => `user:${req.user.id}`, message: { error: "That's a lot of changes. Try again in a while." } }), (req, res) => {
+    const body = req.body ?? {};
+    if ("hours" in body || "screenshot" in body || "showName" in body) {
+      const { min, max } = SETTINGS.shareHours;
+      const { hours, screenshot, showName } = body;
+      if (
+        (hours !== undefined && (!Number.isInteger(hours) || hours < min || hours > max)) ||
+        (screenshot !== undefined && typeof screenshot !== "boolean") ||
+        (showName !== undefined && typeof showName !== "boolean")
+      ) {
+        return res.status(400).json({ error: `Send { hours: ${min}–${max}, screenshot: true|false, showName: true|false }` });
+      }
+      const name = db.prepare("SELECT display_name FROM users WHERE id = ?").get(req.user.id)?.display_name ?? null;
+      const done = ID.test(req.params.id) ? updateShare(db, req.user.id, req.params.id, { hours, screenshot, showName }, name, now()) : { refused: "missing" };
+      if (done.refused === "missing") return res.status(404).json({ error: "No such link" });
+      if (done.refused === "inactive") return res.status(409).json({ error: "This link has ended, so it can't be changed. Make a new one." });
+      return res.json({ ...done, url: link(done.id) });
+    }
     const at = req.body?.expiresAt;
     if (!Number.isInteger(at) || !shortenShare(db, req.user.id, req.params.id, at, now())) {
       return res.status(400).json({ error: "A live link can only be made to expire sooner (and still in the future)" });
