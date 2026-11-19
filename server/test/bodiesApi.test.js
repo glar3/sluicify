@@ -435,3 +435,18 @@ test("the scheduled maintenance runs at start and then every hour: expired bodie
     mock.timers.reset();
   }
 });
+
+test("a store that fails (disk full, file gone, database closed) costs the scan nothing: it is saved, and the answer says the responses were not", async () => {
+  const { service, user, scan } = await setup();
+  const a = await user("g-a");
+  assert.equal((await json(await scan(a))).responses.saved, 2);
+  const errors = mock.method(console, "error", () => {});
+  service.store.close(); // as if the file had become unusable under a running app
+  const res = await scan(a, { rescan: true });
+  errors.mock.restore();
+  assert.equal(res.status, 200, "the scan itself is unaffected");
+  const body = await json(res);
+  assert.equal(body.saved, true);
+  assert.deepEqual([body.responses.state, body.responses.reason, body.responses.saved], ["unavailable", "store-error", 0]);
+  assert.ok(body.total > 0 && body.report);
+});
