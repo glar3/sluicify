@@ -9,7 +9,7 @@ export function fakeScanner({ delayMs = 0, screenshot = JPEG, bodies } = {}) {
     scanner.calls++;
     scanner.lastOpts = opts;
     scanner.allOpts.push(opts);
-    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    if (delayMs || scanner.delay) await new Promise((r) => setTimeout(r, delayMs || scanner.delay));
     const kept = opts.capture === true && bodies ? bodies(targetUrl) : [];
     return {
       bodies: kept,

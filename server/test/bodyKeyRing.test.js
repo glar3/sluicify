@@ -127,3 +127,21 @@ test("a ring file that is a symlink is not followed", { skip: isWin && "symlinks
   symlinkSync(elsewhere, ringFile(dir));
   assert.equal(openKeyRing({ dir, now: () => T0 }).status().ok, false);
 });
+
+test("no key material is ever written to a log line, and the ring file is the only place it goes", async () => {
+  const { mock } = await import("node:test");
+  const lines = [];
+  const spies = ["log", "error", "warn", "info", "debug"].map((m) => mock.method(console, m, (...a) => lines.push(a.map(String).join(" "))));
+  const dir = tmp();
+  const ring = openKeyRing({ dir, now: () => T0 });
+  const k0 = ring.current(T0).key.toString("base64");
+  const k1 = ring.current(T0 + DAY).key.toString("base64");
+  ring.reload();
+  writeFileSync(ringFile(dir), "{ damaged");
+  ring.reload();
+  ring.close();
+  spies.forEach((s) => s.mock.restore());
+  const text = lines.join("\n");
+  assert.ok(!text.includes(k0) && !text.includes(k1), "no log line carried a key");
+  assert.ok(!JSON.stringify(ring.status()).includes(k0), "and neither does the status");
+});

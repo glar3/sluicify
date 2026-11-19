@@ -382,8 +382,56 @@ test("configuration: synthetic mode needs .test hosts, its own directories and a
 
 test("the compose file does not turn the facility on, and the scanner has no fixture host unless told", async () => {
   const { readFileSync } = await import("node:fs");
-  const compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
-  assert.ok(!/BODY_CAPTURE|BODY_STORE|BODY_KEY/.test(compose), "no production service is configured for capture");
+  let compose = null;
+  try {
+    compose = readFileSync(new URL("../../docker-compose.yml", import.meta.url), "utf8");
+  } catch {
+    // not present where this runs (the container check mounts only server/): the compose assertion runs on the host
+  }
+  if (compose !== null) assert.ok(!/BODY_CAPTURE|BODY_STORE|BODY_KEY/.test(compose), "no production service is configured for capture");
   assert.equal(baseConfig.bodies.mode, "off", "off in this environment");
   assert.equal((await import("../src/scanner/settings.js")).settings.captureFixtureHosts.size, 0);
+});
+
+test("concurrent scans: parallel keeps for one account never exceed its quota, and an account deleted mid-scan keeps nothing", async () => {
+  const big = () => Array.from({ length: 8 }, (_, i) => js("a".repeat(256 * 1024), { url: `https://fx.test/c${i}.js` }));
+  const { service, user, scan, scanner } = await setup({ bodies: big });
+  const a = await user("g-a");
+  const results = await Promise.all(Array.from({ length: 14 }, (_, i) => scan(a, { url: `https://fx.test/p${i}` }).then(json)));
+  const saved = results.reduce((n, r) => n + r.responses.saved, 0);
+  assert.ok(service.store.stats().bytes <= 20 * 1024 * 1024, "never over the 20 MiB quota");
+  assert.equal(saved * 256 * 1024, service.store.stats().bytes, "what each answer said was saved is what is stored");
+  assert.equal(service.store.stats().bytes, 20 * 1024 * 1024, "and the quota was reached (14 x 2 MiB were offered)");
+  assert.ok(results.every((r) => r.saved === true), "every scan was saved whatever happened to its bodies");
+
+  // an account deleted while its scan is still running: the scan finishes, its owner is gone, nothing is kept
+  const slow = await setup({ bodies: defaultBodies });
+  slow.scanner.delay = 150;
+  const b = await slow.user("g-b");
+  const inflight = slow.scan(b, { url: "https://fx.test/slow" });
+  await new Promise((r) => setTimeout(r, 20));
+  const gone = await b.request("/api/me", { method: "DELETE", body: { confirm: "delete" } });
+  assert.equal(gone.status, 204);
+  await inflight;
+  assert.equal(slow.service.store.stats().rows, 0, "no response text outlived its account");
+  void scanner;
+});
+
+test("the scheduled maintenance runs at start and then every hour: expired bodies, orphans and old keys go without any request", async () => {
+  const { clock, db, service, user, scan } = await setup();
+  const a = await user("g-a");
+  const body = await json(await scan(a));
+  assert.equal(service.store.stats().rows, 2);
+  mock.timers.enable({ apis: ["setInterval"] });
+  try {
+    const stop = service.startMaintenance(() => null); // the startup run: nothing has expired yet
+    assert.equal(service.store.stats().rows, 2);
+    clock.now += DAY + HOUR; // the clock passes the 24-hour mark; no request touches the bodies
+    mock.timers.tick(60 * 60 * 1000);
+    assert.equal(service.store.stats().rows, 0, "the hourly run removed what expired");
+    db.prepare("DELETE FROM scans WHERE id = ?").run(body.id);
+    stop();
+  } finally {
+    mock.timers.reset();
+  }
 });
