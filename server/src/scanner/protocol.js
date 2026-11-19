@@ -1,4 +1,5 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign, verify } from "node:crypto";
+import { CAPTURE_LIMITS } from "./captureBoundary.js";
 
 // The one narrow channel between the app (accounts, database) and the scanner (Chromium).
 //
@@ -42,6 +43,11 @@ export const LIMITS = {
   videos: 4,
   screenshotChars: 280_000, // a 200 KB JPEG as base64
   thumbChars: 57_344, // what the scanner itself accepts for a thumbnail (40 KB as base64, plus 40% slack)
+  bodies: CAPTURE_LIMITS.bodies, // response-text bodies (fixture-only test facility)
+  bodyBytes: CAPTURE_LIMITS.bodyBytes,
+  bodiesBytes: CAPTURE_LIMITS.scanBytes,
+  bodyUrl: CAPTURE_LIMITS.urlChars,
+  statusReasons: 40,
 };
 
 const b64 = (buf) => Buffer.from(buf).toString("base64url");
@@ -74,10 +80,13 @@ export const privateKeyFromPem = (pem) => createPrivateKey(pem);
 
 // ---- Tickets (app signs, scanner verifies) -----------------------------------------------------
 
-const ticketText = ({ job, epoch, url, exp }) => Buffer.from(["sluicify-ticket-v2", job, epoch, exp, url].join("\n"));
+// v3: the capture flag is inside the signature, so nothing between the app and the scanner can turn response-text
+// capture on (or off) for a ticket. A v2 ticket is not accepted at all.
+const ticketText = ({ job, epoch, url, exp, capture }) => Buffer.from(["sluicify-ticket-v3", job, epoch, exp, capture ? "capture" : "plain", url].join("\n"));
 
-export function signTicket(privateKey, { job, epoch, url, exp }) {
-  return JSON.stringify({ v: 2, job, epoch, url, exp, sig: b64(sign(null, ticketText({ job, epoch, url, exp }), privateKey)) });
+export function signTicket(privateKey, { job, epoch, url, exp, capture = false }) {
+  capture = capture === true;
+  return JSON.stringify({ v: 3, job, epoch, url, exp, capture, sig: b64(sign(null, ticketText({ job, epoch, url, exp, capture }), privateKey)) });
 }
 
 const refuse = (code) => Object.assign(new Error(code), { code });
@@ -94,7 +103,7 @@ export function verifyTicket(publicKey, body, { epoch, now = Date.now() }) {
   } catch {
     throw refuse("bad_ticket");
   }
-  if (!t || t.v !== 2 || !isId(t.job) || !isId(t.epoch) || typeof t.url !== "string" || t.url.length > 2048 || !Number.isInteger(t.exp) || typeof t.sig !== "string") {
+  if (!t || t.v !== 3 || typeof t.capture !== "boolean" || !isId(t.job) || !isId(t.epoch) || typeof t.url !== "string" || t.url.length > 2048 || !Number.isInteger(t.exp) || typeof t.sig !== "string") {
     throw refuse("bad_ticket");
   }
   let ok = false;
@@ -106,7 +115,7 @@ export function verifyTicket(publicKey, body, { epoch, now = Date.now() }) {
   if (!ok) throw refuse("bad_ticket");
   if (t.epoch !== epoch) throw refuse("stale_epoch");
   if (t.exp <= now || t.exp > now + LIMITS.ticketMaxAheadMs) throw refuse("expired");
-  return { job: t.job, epoch: t.epoch, url: t.url, exp: t.exp };
+  return { job: t.job, epoch: t.epoch, url: t.url, exp: t.exp, capture: t.capture };
 }
 
 // A job id is accepted once. Remembered until its ticket would have expired. The check and the
@@ -200,5 +209,54 @@ export function validateCapture(raw) {
     if (thumb && typeof v.src === "string") videos.push({ src: v.src.slice(0, 2000), thumb });
   }
 
-  return { entries, finalUrl: raw.finalUrl.slice(0, LIMITS.url), screenshot: jpegUrl(raw.screenshot, LIMITS.screenshotChars), cookies, videos };
+  const { bodies, bodiesStatus } = captureBodies(raw);
+  return { entries, finalUrl: raw.finalUrl.slice(0, LIMITS.url), screenshot: jpegUrl(raw.screenshot, LIMITS.screenshotChars), cookies, videos, bodies, bodiesStatus };
+}
+
+// ---- Response-text bodies (fixture-only test facility; see captureBoundary.js) -----------------------------------
+// The scanner is not trusted to have applied its own limits: every one is checked again here, and a body that
+// fails any check is dropped (and counted) rather than failing the whole scan. Rebuilt from scratch: only the
+// fields below survive. The app still decides, on its own, whether it may keep any of this (the host list, the
+// account's opt-in, the key, the quotas).
+const JS_MIMES = new Set(["application/javascript", "text/javascript", "application/x-javascript", "application/ecmascript", "text/ecmascript"]);
+const REASON = /^[a-z0-9:_-]{1,48}$/;
+const STATES = new Set(["off", "disabled", "captured"]);
+
+function captureBodies(raw) {
+  const list = Array.isArray(raw.bodies) ? raw.bodies : [];
+  const bodies = [];
+  let total = 0;
+  let invalid = 0;
+  for (const b of list.slice(0, LIMITS.bodies)) {
+    let ok = isObject(b) && typeof b.url === "string" && typeof b.text === "string" && typeof b.mime === "string";
+    const mime = ok ? b.mime.toLowerCase() : "";
+    ok = ok && ((b.type === "Script" && JS_MIMES.has(mime)) || (b.type === "Stylesheet" && mime === "text/css"));
+    const bytes = ok ? Buffer.byteLength(b.text, "utf8") : 0;
+    ok =
+      ok &&
+      bytes > 0 &&
+      bytes <= LIMITS.bodyBytes &&
+      total + bytes <= LIMITS.bodiesBytes &&
+      b.bytes === bytes &&
+      !b.text.includes("�") &&
+      !b.text.includes("\u0000") &&
+      !/^\s*</.test(b.text);
+    if (!ok) {
+      invalid++;
+      continue;
+    }
+    total += bytes;
+    bodies.push({ url: b.url.slice(0, LIMITS.bodyUrl), type: b.type === "Script" ? "script" : "stylesheet", mime, bytes, text: b.text });
+  }
+  const s = isObject(raw.bodiesStatus) ? raw.bodiesStatus : {};
+  const skipped = {};
+  for (const [k, v] of Object.entries(isObject(s.skipped) ? s.skipped : {}).slice(0, LIMITS.statusReasons)) {
+    if (REASON.test(k) && Number.isInteger(v) && v >= 0 && v <= 1_000_000) skipped[k] = v;
+  }
+  const extra = Math.max(0, list.length - LIMITS.bodies) + invalid;
+  if (extra) skipped.invalid = (skipped.invalid ?? 0) + extra;
+  const state = STATES.has(s.state) ? s.state : "off";
+  const reason = typeof s.reason === "string" && REASON.test(s.reason) ? s.reason : null;
+  // A scanner that says "off" or "disabled" but sent bodies anyway is contradicting itself: keep none.
+  return { bodies: state === "captured" ? bodies : [], bodiesStatus: { state, reason, skipped } };
 }

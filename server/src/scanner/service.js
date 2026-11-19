@@ -81,9 +81,34 @@ export function encode(job, epoch, capture, cap = LIMITS.resultBytes) {
     // a capture too large to even write as one string: fall through to trimming
   }
   if (body && Buffer.byteLength(body) <= cap) return body;
-  let entries = capture.entries.map((e) => ({ ...e, headers: {} }));
+  // Response-text bodies (a fixture-only test facility) are the first thing to give up: they must never cost a scan its
+  // requests. JSON escaping can make 2 MiB of text over 8 MiB on the wire, so they are fitted to what room is left.
+  const given = capture.bodies ?? [];
+  let bodyless = capture;
+  if (given.length) {
+    const skipped = { ...(capture.bodiesStatus?.skipped ?? {}), "answer-cap": given.length };
+    bodyless = { ...capture, bodies: [], bodiesStatus: { ...(capture.bodiesStatus ?? { state: "captured", reason: null }), skipped } };
+    let room = cap - Buffer.byteLength(JSON.stringify({ job, epoch, capture: bodyless })) - 64;
+    const kept = [];
+    for (const b of given) {
+      const cost = Buffer.byteLength(JSON.stringify(b)) + 1;
+      if (cost > room) continue;
+      room -= cost;
+      kept.push(b);
+    }
+    if (kept.length) {
+      const left = { ...skipped, "answer-cap": given.length - kept.length };
+      if (left["answer-cap"] === 0) delete left["answer-cap"];
+      const withKept = { ...bodyless, bodies: kept, bodiesStatus: { ...bodyless.bodiesStatus, skipped: left } };
+      const text = JSON.stringify({ job, epoch, capture: withKept });
+      if (Buffer.byteLength(text) <= cap) return text;
+    }
+    body = JSON.stringify({ job, epoch, capture: bodyless });
+    if (Buffer.byteLength(body) <= cap) return body;
+  }
+  let entries = bodyless.entries.map((e) => ({ ...e, headers: {} }));
   for (;;) {
-    body = JSON.stringify({ job, epoch, capture: { ...capture, entries } });
+    body = JSON.stringify({ job, epoch, capture: { ...bodyless, entries } });
     if (Buffer.byteLength(body) <= cap || entries.length === 0) return body;
     entries = entries.slice(0, Math.floor(entries.length * 0.8));
   }
@@ -133,7 +158,9 @@ export function createScannerService({ scan = browserScan, now = Date.now, ready
       let late = false;
       const deadline = setTimeout(() => ((late = true), gone.abort()), Math.max(0, ticket.exp - now()));
       try {
-        const capture = await scan(ticket.target, { signal: gone.signal });
+        // ticket.capture is signed by the app, but whether this scanner may capture is decided here, in browserScan, from its
+        // own settings (fixture host list, Chromium version): a ticket alone never turns capture on for a real site.
+        const capture = await scan(ticket.target, { signal: gone.signal, capture: ticket.capture });
         if (late) return json(res, 504, { error: "deadline" });
         if (gone.signal.aborted) return;
         const out = encode(ticket.job, ticket.epoch, capture);

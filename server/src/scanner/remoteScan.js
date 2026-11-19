@@ -78,12 +78,12 @@ export function createRemoteScanner({ socketPath, privateKey, scanTimeoutMs = 15
   const lifetime = scanTimeoutMs + 45_000; // browser deadline, screenshots, and some slack
 
   // One ticket, one request, one answer.
-  function post(targetUrl, epoch, signal) {
+  function post(targetUrl, epoch, signal, capture) {
     return new Promise((resolve, reject) => {
       if (signal?.aborted) return reject(abortError());
       const job = newJobId();
       const exp = now() + lifetime;
-      const ticket = signTicket(privateKey, { job, epoch, url: targetUrl.href, exp });
+      const ticket = signTicket(privateKey, { job, epoch, url: targetUrl.href, exp, capture });
       waiting.add(job);
 
       let settled = false;
@@ -162,13 +162,13 @@ export function createRemoteScanner({ socketPath, privateKey, scanTimeoutMs = 15
     });
   }
 
-  return async function scan(targetUrl, { signal } = {}) {
+  return async function scan(targetUrl, { signal, capture = false } = {}) {
     // If the scanner restarts between reading its epoch and using it, the ticket is refused as stale.
     // Ask again once: the second try is a new job with a new ticket for the new instance.
     for (let attempt = 0; ; attempt++) {
       const epoch = await readEpoch(socketPath, signal);
       try {
-        return await post(targetUrl, epoch, signal);
+        return await post(targetUrl, epoch, signal, capture === true);
       } catch (err) {
         if (!err.stale) throw err;
         if (attempt === 1) throw unavailable();

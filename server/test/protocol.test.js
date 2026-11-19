@@ -22,7 +22,7 @@ const code = (text, k = pub, over = {}) => {
 
 test("a ticket verifies once signed, and names exactly its job, scanner epoch, URL and expiry", () => {
   const t = ticket();
-  assert.deepEqual(verifyTicket(pub, t.text, { epoch, now }), { job: t.job, epoch, url: t.url, exp: t.exp });
+  assert.deepEqual(verifyTicket(pub, t.text, { epoch, now }), { job: t.job, epoch, url: t.url, exp: t.exp, capture: false });
 });
 
 test("tickets are refused when tampered, unsigned, signed by another key, expired, or dated too far ahead", () => {
@@ -89,7 +89,7 @@ test("validateCapture rebuilds the capture with only the fields the app uses, an
     cookies: [{ name: "sid", value: "SECRET-COOKIE-VALUE", domain: ".a.example", path: "/", expires: -1, httpOnly: true, secure: true, sameSite: "Lax", note: "x" }],
     videos: [{ src: "https://a.example/v.mp4", thumb: JPEG, junk: 1 }],
   });
-  assert.deepEqual(Object.keys(out).sort(), ["cookies", "entries", "finalUrl", "screenshot", "videos"]);
+  assert.deepEqual(Object.keys(out).sort(), ["bodies", "bodiesStatus", "cookies", "entries", "finalUrl", "screenshot", "videos"]);
   assert.deepEqual(Object.keys(out.entries[0]).sort(), ["blocked", "contentType", "error", "headers", "method", "size", "status", "type", "url"]);
   assert.deepEqual(out.entries[0].headers, { accept: "a" }, "non-string header values are dropped");
   assert.ok(!JSON.stringify(out).includes("SECRET-COOKIE-VALUE"), "cookie values never get through");

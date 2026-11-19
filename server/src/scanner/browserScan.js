@@ -1,6 +1,8 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { settings } from "./settings.js";
+import { captureGate, hostOfUrl, isFixtureHost } from "./captureBoundary.js";
+import { skipCounts, startBodyCapture } from "./bodyCapture.js";
 
 // Where Chromium keeps its profile and caches: a scratch directory, never anywhere with data in it.
 const HOME = "/tmp/chromium-home";
@@ -29,17 +31,20 @@ export function launchBrowser() {
 }
 
 // signal: aborts a scan whose requester has gone (its browser is closed at once).
-export function browserScan(targetUrl, { signal } = {}) {
-  return runScan(targetUrl, signal);
+// capture: the signed ticket asked for response-text capture. Whether it happens is decided in here (captureGate).
+export function browserScan(targetUrl, { signal, capture = false } = {}) {
+  return runScan(targetUrl, signal, capture === true);
 }
 
-async function runScan(targetUrl, signal) {
+async function runScan(targetUrl, signal, wantBodies) {
   if (signal?.aborted) throw Object.assign(new Error("cancelled"), { name: "AbortError" });
   const browser = await launchBrowser();
   signal?.addEventListener("abort", () => browser.close().catch(() => {}), { once: true });
+  const browserDeadlineMs = settings.scanTimeoutMs + 15000;
+  const startedAt = Date.now();
   const deadline = setTimeout(
     () => browser.close().catch(() => {}),
-    settings.scanTimeoutMs + 15000,
+    browserDeadlineMs,
   );
 
   try {
@@ -59,6 +64,22 @@ async function runScan(targetUrl, signal) {
     const page = await context.newPage();
     main = page;
     const entries = new Map();
+
+    // Response-text capture (fixture-only test facility). Decided here from this scanner's OWN settings; started before
+    // navigation so every request is counted from its start. Nothing about it can fail the scan.
+    let bodyCap = null;
+    let bodiesStatus = { state: "off", reason: "not-requested", skipped: {} };
+    if (wantBodies) {
+      const gate = captureGate({ requested: true, hosts: settings.captureFixtureHosts, browserVersion: browser.version(), targetHost: targetUrl.hostname });
+      bodiesStatus = { state: "disabled", reason: gate.ok ? "capture-start-failed" : gate.reason, skipped: {} };
+      if (gate.ok) {
+        try {
+          bodyCap = await startBodyCapture(context, page, { hostAllowed: (u) => isFixtureHost(settings.captureFixtureHosts, hostOfUrl(u)) });
+        } catch {
+          bodyCap = null;
+        }
+      }
+    }
 
     page.on("request", (req) => {
       if (entries.size >= settings.maxEntriesPerScan) return;
@@ -103,8 +124,26 @@ async function runScan(targetUrl, signal) {
       // Navigation timeout/failure: still return whatever was captured.
     }
 
+    // Capture ends after the page has settled and before the screenshot, inside what is left of the browser deadline, so a
+    // stalled renderer cannot hang the scan: capture's own deadlines (calls 2 s, phase 6 s, detach 1.5 s) are cut to fit.
+    let bodies = [];
+    if (bodyCap) {
+      const left = startedAt + browserDeadlineMs - Date.now() - 6000; // room kept for the detach, screenshot and cookies
+      const result = await bodyCap.finish({ budgetMs: left }).catch(() => bodyCap.result);
+      const skipped = skipCounts(result);
+      if (isFixtureHost(settings.captureFixtureHosts, hostOfUrl(page.url()))) {
+        bodies = result.bodies;
+        bodiesStatus = { state: "captured", reason: null, skipped };
+      } else {
+        // The page ended up somewhere that is not a fixture host: nothing from this scan is kept.
+        bodiesStatus = { state: "disabled", reason: "final-host-not-allowed", skipped };
+      }
+    }
+
     // finalUrl: where the page ended up after redirects (bbc.co.uk -> bbc.com).
     return {
+      bodies,
+      bodiesStatus,
       entries: [...entries.values()],
       finalUrl: page.url(),
       screenshot: await captureScreenshot(page),
