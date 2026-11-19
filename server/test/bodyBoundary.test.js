@@ -98,12 +98,12 @@ test("a scanner that says capture is off or disabled but sends bodies anyway get
     assert.deepEqual(out.bodies, [], `state ${state}`);
   }
   assert.deepEqual(validateCapture({ finalUrl: "https://fx.test/", entries: [], cookies: [] }).bodies, [], "an old-shape capture has no bodies");
-  assert.deepEqual(validateCapture({ finalUrl: "https://fx.test/", entries: [], cookies: [] }).bodiesStatus, { state: "off", reason: null, skipped: {} });
+  assert.deepEqual(validateCapture({ finalUrl: "https://fx.test/", entries: [], cookies: [] }).bodiesStatus, { state: "off", reason: null, skipped: {}, requests: [] });
 });
 
 test("the status the scanner reports is rebuilt too: known states, plain reason words, bounded counts", () => {
   const out = validateCapture(cap([], { state: "captured", reason: "Not A Word!", skipped: { "too-large": 3, "<script>": 1, evil: -5, big: 2e9, str: "x", ok_reason: 2 }, extra: 1 }));
-  assert.deepEqual(out.bodiesStatus, { state: "captured", reason: null, skipped: { "too-large": 3, ok_reason: 2 } });
+  assert.deepEqual(out.bodiesStatus, { state: "captured", reason: null, skipped: { "too-large": 3, ok_reason: 2 }, requests: [] });
 });
 
 test("the answer cap: maximum-escaping bodies are fitted around the entries, never the other way round", () => {

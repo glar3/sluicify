@@ -257,6 +257,11 @@ function captureBodies(raw) {
   if (extra) skipped.invalid = (skipped.invalid ?? 0) + extra;
   const state = STATES.has(s.state) ? s.state : "off";
   const reason = typeof s.reason === "string" && REASON.test(s.reason) ? s.reason : null;
+  // Scripts and stylesheets the scanner saw but did not keep: an address and a reason word each, bounded.
+  const requests = [];
+  for (const r of (Array.isArray(s.requests) ? s.requests : []).slice(0, 200)) {
+    if (isObject(r) && typeof r.url === "string" && typeof r.reason === "string" && REASON.test(r.reason)) requests.push({ url: r.url.slice(0, LIMITS.bodyUrl), reason: r.reason });
+  }
   // A scanner that says "off" or "disabled" but sent bodies anyway is contradicting itself: keep none.
-  return { bodies: state === "captured" ? bodies : [], bodiesStatus: { state, reason, skipped } };
+  return { bodies: state === "captured" ? bodies : [], bodiesStatus: { state, reason, skipped, requests: state === "captured" ? requests : [] } };
 }

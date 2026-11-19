@@ -131,12 +131,14 @@ async function runScan(targetUrl, signal, wantBodies) {
       const left = startedAt + browserDeadlineMs - Date.now() - 6000; // room kept for the detach, screenshot and cookies
       const result = await bodyCap.finish({ budgetMs: left }).catch(() => bodyCap.result);
       const skipped = skipCounts(result);
+      // Which scripts and stylesheets were seen but not kept, and why (addresses and reason words only): the viewer's "why".
+      const requests = result.skipped.filter((s) => s.type === "Script" || s.type === "Stylesheet").slice(0, 200).map((s) => ({ url: s.url, reason: String(s.reason).split(":")[0].slice(0, 48) }));
       if (isFixtureHost(settings.captureFixtureHosts, hostOfUrl(page.url()))) {
         bodies = result.bodies;
-        bodiesStatus = { state: "captured", reason: null, skipped };
+        bodiesStatus = { state: "captured", reason: null, skipped, requests };
       } else {
         // The page ended up somewhere that is not a fixture host: nothing from this scan is kept.
-        bodiesStatus = { state: "disabled", reason: "final-host-not-allowed", skipped };
+        bodiesStatus = { state: "disabled", reason: "final-host-not-allowed", skipped, requests: [] };
       }
     }
 
