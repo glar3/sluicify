@@ -16,7 +16,7 @@ import { SESSION_COOKIE, cookieOptions, requireUser } from "../auth/session.js";
 
 const DAY = 24 * 60 * 60 * 1000;
 
-export function accountRoutes({ db, providers, publicUrl, now }) {
+export function accountRoutes({ db, providers, publicUrl, now, bodies }) {
   const router = Router();
   const log = (event, fields) => console.log(JSON.stringify({ event, ...fields }));
 
@@ -98,6 +98,7 @@ export function accountRoutes({ db, providers, publicUrl, now }) {
       return res.status(403).json({ error: "Sign in again to confirm it's you", reauth: true });
     }
     const recoverable = req.body.recoverable === true;
+    bodies?.deleteUser(req.user.id, { permanent: !recoverable }); // saved responses go at once; a permanent deletion also blocks a scan still finishing
     if (recoverable) scheduleDeletion(db, req.user.id, now());
     else deleteUser(db, req.user.id);
     res.clearCookie(SESSION_COOKIE, cookieOptions);

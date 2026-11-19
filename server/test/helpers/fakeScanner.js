@@ -2,11 +2,18 @@
 // A tiny but valid JPEG header, so it passes the screenshot check.
 export const JPEG = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0x10]).toString("base64")}`;
 
-export function fakeScanner({ delayMs = 0, screenshot = JPEG } = {}) {
-  const scanner = async (targetUrl) => {
+// bodies: (targetUrl) => response-text bodies to hand back when the scan asks for capture (the validated shape the real
+// scanner client returns). The scanner client's answer always carries bodies and bodiesStatus, so does this one.
+export function fakeScanner({ delayMs = 0, screenshot = JPEG, bodies } = {}) {
+  const scanner = async (targetUrl, opts = {}) => {
     scanner.calls++;
+    scanner.lastOpts = opts;
+    scanner.allOpts.push(opts);
     if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    const kept = opts.capture === true && bodies ? bodies(targetUrl) : [];
     return {
+      bodies: kept,
+      bodiesStatus: opts.capture === true ? { state: "captured", reason: null, skipped: {} } : { state: "off", reason: "not-requested", skipped: {} },
       finalUrl: targetUrl.href,
       screenshot,
       cookies: [{ name: "sid", value: "SECRET-COOKIE-VALUE", domain: ".tracker.example", path: "/", expires: -1 }],
@@ -43,5 +50,6 @@ export function fakeScanner({ delayMs = 0, screenshot = JPEG } = {}) {
     };
   };
   scanner.calls = 0;
+  scanner.allOpts = [];
   return scanner;
 }

@@ -5,6 +5,7 @@ import { openDb } from "./db/db.js";
 import { startMaintenance } from "./db/maintenance.js";
 import { attachLedger, bootstrapLedger, openLedger, settle } from "./ledger.js";
 import { createRecovery } from "./recovery.js";
+import { createBodyService } from "./bodies/service.js";
 import { createApp } from "./app.js";
 import { createProviders } from "./auth/providers.js";
 import { createRemoteScanner, provisionTicketKeys } from "./scanner/remoteScan.js";
@@ -27,9 +28,18 @@ attachLedger(db, ledger);
 bootstrapLedger(db, ledger);
 settle(db); // decisions made just before the last stop
 const recovery = createRecovery(db, ledger);
-setInterval(recovery.refresh, 60 * 1000).unref();
+// The fixture-only response-text facility (off unless BODY_CAPTURE_MODE=synthetic, which startupProblems has already
+// validated). Its store and keys are outside the database, the ledger and every backup. While the database is out of step
+// with the ledger it holds nothing: bodies are ephemeral, so the fail-closed answer is to purge them.
+const bodies = config.bodies.mode === "synthetic" ? createBodyService({ config, db }) : undefined;
+const bodiesCheck = () => {
+  recovery.refresh();
+  if (bodies && recovery.status().locked) bodies.failClosed();
+};
+setInterval(bodiesCheck, 60 * 1000).unref();
 if (recovery.status().locked) console.error(JSON.stringify({ event: "recovery_locked", code: recovery.status().code, reason: recovery.status().reason }));
 startMaintenance(db, config, recovery.isLocked);
+bodies?.startMaintenance(recovery.isLocked);
 
 // The exact addresses each sign-in app must have registered (nothing secret): a mismatch with what
 // the provider has on file is what shows up as redirect_uri_mismatch.
@@ -45,7 +55,7 @@ const remote = config.scanner.enabled
 const scanner = remote && ((url, opts = {}) => withScanSlot(() => remote(url, opts), config, opts.signal));
 console.log(JSON.stringify({ event: "scanning", enabled: Boolean(scanner), maxConcurrent: config.maxConcurrentScans }));
 
-const server = createApp({ db, scanner, recovery }).listen(config.port, () => console.log(`Listening on :${config.port}`));
+const server = createApp({ db, scanner, recovery, bodies }).listen(config.port, () => console.log(`Listening on :${config.port}`));
 
 // docker stop sends SIGTERM: stop taking requests, let in-flight ones finish, close the
 // database cleanly, and give up after 10 s (Docker kills the process at 15 s).
@@ -53,6 +63,7 @@ function shutdown(signal) {
   console.log(JSON.stringify({ event: "shutdown", signal }));
   server.close(() => {
     try {
+      bodies?.close();
       db.close();
     } catch {
       // already closed

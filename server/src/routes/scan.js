@@ -85,7 +85,7 @@ export function savedResponse(row, extra = {}) {
 
 // scanner: (url, { signal }) -> raw capture. In production it is the client for the isolated scanner
 // container; without one (or with SCANNING_ENABLED=0) scans are refused and everything else keeps working.
-export function scanRoutes({ db, config, now, scanner }) {
+export function scanRoutes({ db, config, now, scanner, bodies }) {
   const router = Router();
   const inflight = new Map(); // one scan per account and page at a time; repeats wait for it
   const limited = { error: "Daily scan limit reached, try again tomorrow" };
@@ -113,11 +113,12 @@ export function scanRoutes({ db, config, now, scanner }) {
     "/scan",
     // Signed in, not a rescan: reuse this account's own recent scan. Free.
     (req, res, next) => {
-      const { url, rescan } = req.body ?? {};
-      if (typeof url !== "string" || (rescan !== undefined && typeof rescan !== "boolean")) {
-        return res.status(400).json({ error: "Send { url, rescan? }" });
+      const { url, rescan, captureBodies } = req.body ?? {};
+      if (typeof url !== "string" || (rescan !== undefined && typeof rescan !== "boolean") || (captureBodies !== undefined && typeof captureBodies !== "boolean")) {
+        return res.status(400).json({ error: "Send { url, rescan?, captureBodies? }" });
       }
-      const key = req.user && !rescan && cacheKey(url);
+      // A scan that asks to keep responses is never answered from an earlier scan that kept none.
+      const key = req.user && !rescan && !captureBodies && cacheKey(url);
       const hit = key && findFresh(db, req.user.id, key, now());
       if (!hit) return next();
       log("scan_reused", { host: new URL(hit.url).hostname, ip: req.ip });
@@ -128,6 +129,23 @@ export function scanRoutes({ db, config, now, scanner }) {
       scanner && config.scanner?.enabled !== false
         ? next()
         : res.status(503).json({ error: "Scanning is switched off for now. Your saved reports and shared links still work." }),
+    // Keeping response text (a fixture-only test facility). An explicit request that cannot be honoured is refused
+    // here, before it can use up anyone's allowance: never quietly turned into a plain scan of a real site.
+    (req, res, next) => {
+      req.wantBodies = false;
+      if (req.body?.captureBodies !== true) return next();
+      if (!bodies) return res.status(400).json({ error: "Keeping responses is not available.", code: "capture_unavailable" });
+      if (!req.user) return res.status(400).json({ error: "Sign in to keep responses.", code: "capture_needs_account" });
+      let host = null;
+      try {
+        host = new URL(req.body.url).hostname;
+      } catch {
+        // validateUrl will say what is wrong with the address
+      }
+      if (!bodies.allowsTarget(host)) return res.status(400).json({ error: "Keeping responses is only available for the test fixture addresses.", code: "capture_host_not_allowed" });
+      req.wantBodies = true;
+      next();
+    },
     ...limits,
     validateUrl,
     async (req, res, next) => {
@@ -138,17 +156,32 @@ export function scanRoutes({ db, config, now, scanner }) {
       // repeats share one scan, so they don't cancel it.
       const gone = new AbortController();
       if (!req.user) res.on("close", () => !res.writableEnded && gone.abort());
+      // Bodies are asked for only when the app itself can keep them. With the key ring unusable the scan is an ordinary
+      // metadata-only scan, and the answer says so.
+      const keyless = req.wantBodies && !bodies.ready();
+      const capture = req.wantBodies && !keyless;
       const run = async () => {
-        const result = buildResult(req.targetUrl, await scanner(req.targetUrl, { signal: gone.signal }));
+        // The scanner's response text never goes anywhere near buildResult: it is split off here, and only a summary of
+        // what was kept (counts and reasons) ever appears in a response.
+        const { bodies: got = [], bodiesStatus, ...plain } = await scanner(req.targetUrl, { signal: gone.signal, capture });
+        const result = buildResult(req.targetUrl, plain);
+        const asked = req.wantBodies;
+        const said = (summary) => (asked ? { responses: summary } : {});
+        const none = (state, reason) => ({ requested: true, state, reason, saved: 0, bytes: 0, expiresAt: null, skipped: {} });
         if (!req.user) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false };
         const row = saveScan(db, req.user.id, { key, result }, now(), config);
-        if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused };
-        return withThumbs(savedResponse(row), result);
+        if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused, ...said(none("none", "scan-not-saved")) };
+        const summary = keyless
+          ? none("unavailable", "key-unavailable")
+          : capture
+            ? bodies.saveFromScan({ userId: req.user.id, scanId: row.id, bodies: got, bodiesStatus })
+            : null;
+        return { ...withThumbs(savedResponse(row), result), ...(summary ? { responses: summary } : {}) };
       };
       try {
         let body;
         if (req.user) {
-          const job = `${req.user.id} ${key.toString("hex")}`;
+          const job = `${req.user.id} ${key.toString("hex")} ${req.wantBodies ? "keep" : "plain"}`;
           if (!inflight.has(job)) inflight.set(job, run().finally(() => inflight.delete(job)));
           body = await inflight.get(job);
         } else {

@@ -6,6 +6,7 @@ import { renderIndex } from "./indexHtml.js";
 import { config as defaultConfig } from "./config.js";
 import { scanRoutes } from "./routes/scan.js";
 import { historyRoutes } from "./routes/history.js";
+import { bodyRoutes } from "./routes/bodies.js";
 import { shareRoutes } from "./routes/shares.js";
 import { accountRoutes } from "./routes/account.js";
 import { authRoutes } from "./auth/routes.js";
@@ -18,7 +19,7 @@ const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
 
 // Everything but the listening socket, so tests can build an app around a
 // temporary database, a fake scanner and a fake sign-in provider.
-export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner, recovery }) {
+export function createApp({ db, config = defaultConfig, providers = createProviders(config), now = Date.now, scanner, recovery, bodies }) {
   const app = express();
   app.disable("x-powered-by");
   // Only the listed peers may supply the client IP (see trustedProxies.js); with none listed, req.ip is the peer.
@@ -57,10 +58,11 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   // Public settings the web app shows (contact on About/Privacy).
   app.get("/api/config", (_req, res) => res.json({ contactEmail: config.contactEmail }));
   app.use("/auth", authRoutes({ db, providers, publicUrl: config.publicUrl, now }));
-  app.use("/api", accountRoutes({ db, providers, publicUrl: config.publicUrl, now }));
+  app.use("/api", accountRoutes({ db, providers, publicUrl: config.publicUrl, now, bodies }));
 
-  app.use("/api", scanRoutes({ db, config, now, scanner }));
-  app.use("/api", historyRoutes({ db, now }));
+  app.use("/api", scanRoutes({ db, config, now, scanner, bodies }));
+  app.use("/api", historyRoutes({ db, now, bodies }));
+  if (bodies) app.use("/api", bodyRoutes({ db, bodies, now })); // the fixture-only response-text facility: not mounted unless it is on
   app.use("/api", shareRoutes({ db, publicUrl: config.publicUrl, now }));
 
   // The web app's page shell. Read once; the social-sharing block is filled in from PUBLIC_URL.

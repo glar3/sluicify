@@ -22,7 +22,7 @@ const ID = /^[A-Za-z0-9_-]{22}$/;
 // The signed-in person's own saved scans. Every query is scoped to their
 // user id, so someone else's id answers exactly like a missing one (404).
 // Reopening reads the saved copy: it never scans and never resets a clock.
-export function historyRoutes({ db, now }) {
+export function historyRoutes({ db, now, bodies }) {
   const router = Router();
   router.use(["/scans", "/library", "/scan-groups"], requireUser);
   // Renaming, filing and group changes are cheap but still bounded per account.
@@ -153,12 +153,15 @@ export function historyRoutes({ db, now }) {
 
   router.delete("/scans/:id", (req, res) => {
     if (!deleteScan(db, req.user.id, req.params.id)) return notFound(res);
+    bodies?.deleteScan(req.params.id); // its saved responses go with it, and a scan still finishing saves none
     res.status(204).end();
   });
 
   router.delete("/scans", (req, res) => {
     if (req.body?.confirm !== "clear") return res.status(400).json({ error: 'Send { "confirm": "clear" }' });
-    res.json({ deleted: clearScans(db, req.user.id) });
+    const deleted = clearScans(db, req.user.id);
+    bodies?.deleteUser(req.user.id); // every saved response of this account
+    res.json({ deleted });
   });
 
   return router;

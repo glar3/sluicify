@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import { originOf } from "./origin.js";
 import { parseTrustedProxies } from "./trustedProxies.js";
+import { bodiesProblems, parseBodiesConfig } from "./bodies/config.js";
 
 export { originOf };
 const email = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(v ?? "") ? v : null);
@@ -72,6 +73,9 @@ export const config = {
     socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
     pubKeyFile: process.env.SCANNER_PUBKEY_FILE || "/run/scanner/ticket.pub",
   },
+  // Response-text capture: a fixture-only TEST facility, off unless BODY_CAPTURE_MODE=synthetic with .test fixture hosts
+  // and its own store and key directories (see bodies/config.js). Nothing in docker-compose.yml turns it on.
+  bodies: parseBodiesConfig(process.env),
   // The direct peers (the tunnel containers, by fixed address) allowed to supply the visitor's IP through
   // X-Forwarded-For. Nobody else is believed, however many hops away, so a caller that reaches the app
   // directly cannot pick its own IP for the per-IP limits. Empty (the default) trusts no one.
@@ -108,5 +112,6 @@ export function startupProblems(cfg) {
   if (cfg.publicUrl?.startsWith("https:") && !cfg.contactEmail) {
     problems.push("CONTACT_EMAIL is not set. A public site needs a contact address for privacy requests and abuse reports.");
   }
+  problems.push(...bodiesProblems(cfg));
   return problems;
 }
