@@ -36,8 +36,10 @@ const site = http.createServer((req, res) => {
   const path = new URL(req.url, "http://x").pathname;
   counts[`${host}${path}`] = (counts[`${host}${path}`] ?? 0) + 1;
   const JS = { "content-type": "application/javascript" };
-  if (path === "/page") return res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><meta charset=utf-8><title>fx</title><link rel=stylesheet href="/style.css"><script src="/app.js"></script><script src="http://other.test:${port}/cdn.js"></script><script src="/cookie.js"></script><script src="/private.js"></script><script src="/big.js"></script><script src="/html.js"></script><script src="/latin1.js"></script><p>fixture</p>`);
+  if (path === "/page") return res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><meta charset=utf-8><title>fx</title><link rel=stylesheet href="/style.css"><script src="/app.js"></script><script src="/ver.js"></script><script src="http://other.test:${port}/cdn.js"></script><script src="/cookie.js"></script><script src="/private.js"></script><script src="/big.js"></script><script src="/html.js"></script><script src="/latin1.js"></script><p>fixture</p>`);
   if (path === "/redir") return res.writeHead(302, { location: `http://other.test:${port}/page` }).end();
+  // version A the first time it is asked for, version B every time after: what a page that changes would do
+  if (path === "/ver.js") return res.writeHead(200, JS).end(`/* ver.js version ${counts[`${host}/ver.js`] === 1 ? "A" : "B"} */\n`);
   if (path === "/app.js") return res.writeHead(200, JS).end(APP);
   if (path === "/style.css") return res.writeHead(200, { "content-type": "text/css" }).end(CSS);
   if (path === "/cdn.js") return res.writeHead(200, JS).end("/* a third party's script: never kept */\n");
@@ -95,7 +97,7 @@ if (hasList) {
   });
   await check("a scan that asks for capture on a fixture host keeps exactly the first-party script and stylesheet, as served", () => {
     assert.equal(kept.result.bodiesStatus.state, "captured");
-    assert.deepEqual(kept.result.bodies.map((b) => new URL(b.url).pathname).sort(), ["/app.js", "/style.css"]);
+    assert.deepEqual(kept.result.bodies.map((b) => new URL(b.url).pathname).sort(), ["/app.js", "/style.css", "/ver.js"]);
     const byPath = Object.fromEntries(kept.result.bodies.map((b) => [new URL(b.url).pathname, b]));
     assert.equal(byPath["/app.js"].text, APP);
     assert.equal(byPath["/style.css"].text, CSS);
@@ -119,6 +121,21 @@ if (hasList) {
     assert.equal(kept.result.finalUrl, plain.result.finalUrl);
     assert.ok(Object.values(kept.counts).every((n) => n === 1), "each resource was fetched exactly once");
   });
+  await check("original versus later: the captured text is version A while the site now serves version B, and capture asked for nothing", async () => {
+    const ver = kept.result.bodies.find((b) => b.url.endsWith("/ver.js"));
+    assert.equal(ver.text, "/* ver.js version A */\n", "what the page was served during the scan");
+    assert.equal(kept.counts["fx.test/ver.js"], 1, "the page fetched it once, and capture fetched nothing");
+    // (node:http, because fetch refuses to override the Host header)
+    const later = await new Promise((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port, path: "/ver.js", headers: { host: "fx.test" } }, (r) => {
+        let t = "";
+        r.on("data", (c) => (t += c));
+        r.on("end", () => resolve(t));
+      }).on("error", reject);
+    });
+    assert.equal(later, "/* ver.js version B */\n", "CONTROL: a later request really does get version B, so the counter and the comparison can tell them apart");
+    assert.equal(counts["fx.test/ver.js"], 2, "and the control request is the only extra one");
+  });
   await check("a scan that does not ask for capture has no bodies and says it is off", () => {
     assert.deepEqual(plain.result.bodies, []);
     assert.deepEqual(plain.result.bodiesStatus, { state: "off", reason: "not-requested", skipped: {} });
@@ -126,7 +143,7 @@ if (hasList) {
   await check("the answer survives the real encode and the app's validateCapture, bodies intact", () => {
     const wire = encode(newJobId(), newEpoch(), kept.result);
     const back = validateCapture(JSON.parse(wire).capture);
-    assert.equal(back.bodies.length, 2);
+    assert.equal(back.bodies.length, 3);
     assert.equal(back.bodies.find((b) => b.url.endsWith("/app.js")).text, APP);
     assert.equal(back.bodiesStatus.state, "captured");
   });
