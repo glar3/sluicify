@@ -12,6 +12,7 @@ import http from "node:http";
 import net from "node:net";
 import zlib from "node:zlib";
 import { Readable } from "node:stream";
+import { addExtraRoutes } from "./fixtures-extra.mjs";
 
 const port = Number(process.argv[2] || 8080);
 const counts = Object.create(null);
@@ -101,6 +102,8 @@ fetch("/data.json"); fetch("/post.js", { method: "POST", body: "x" }); fetch("/a
 };
 for (let i = 0; i < 200; i++) routes[`/many/${i}.js`] = (req, res) => send(res, 200, JS, streamOf(jsChunks(100 * 1024, { tag: `many-${i}` })));
 for (let i = 0; i < 6; i++) routes[`/evict/${i}.js`] = (req, res) => send(res, 200, JS, streamOf(jsChunks(100 * 1024, { tag: `evict-${i}` })));
+
+addExtraRoutes(routes, { send, streamOf, jsChunks, JS, pageFor, port });
 
 const server = http.createServer((req, res) => {
   const path = new URL(req.url, "http://x").pathname;

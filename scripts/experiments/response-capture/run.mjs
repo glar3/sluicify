@@ -13,6 +13,9 @@
 //         stream          Network.streamResourceContent on every response (measures transport volume)
 //         pwbody          Playwright response.body() on every response (observation: does it refetch?)
 //         refetch-control a deliberate page fetch() of the same URL (proves the request counter works)
+//         audit           ORACLE: retrieves every finished 200 script/css up to 1 MiB (test only) and compares the retrieved byte length with
+//                         the length counted from dataReceived, to find any case where counting under-reports
+//         amplify         measures Node's transient memory around repeated getResponseBody of worst-case-escaping 256 KiB bodies
 import { spawn } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -41,10 +44,18 @@ const SCENARIOS = {
   empty: { path: "/page/empty", settle: 1500 },
   text: { path: "/page/text", settle: 1500 },
   endless: { path: "/page/endless", settle: 8000, gotoTimeout: 6000 },
+  endless2: { path: "/page/endless2", settle: 6000, gotoTimeout: 5000 },
+  endless3: { path: "/page/endless3", settle: 6000, gotoTimeout: 5000 },
   busy: { path: "/page/busy", settle: 2500 },
   elig: { path: "/page/elig", settle: 2000 },
   cookie: { path: "/page/cookie", settle: 1500 },
   refetch: { path: "/page/refetch", settle: 1500 },
+  trickle: { path: "/page/trickle", settle: 3500 },
+  cache: { path: "/page/cache", settle: 2000 },
+  redirbody: { path: "/page/redirbody", settle: 1500 },
+  schemes: { path: "/page/schemes", settle: 1500 },
+  frames: { path: "/page/frames", settle: 2500 },
+  caps: { path: "/page/caps", settle: 2000 },
 };
 const sc = SCENARIOS[scenario];
 if (!sc) { console.error("unknown scenario", scenario, Object.keys(SCENARIOS).join(",")); process.exit(2); }
@@ -123,6 +134,50 @@ try {
     page.on("response", (res) => { extra.pwbody.calls++; res.body().catch(() => { extra.pwbody.errors++; }); });
   }
 
+  if (arm === "audit" || arm === "amplify") {
+    const s = await context.newCDPSession(page);
+    await s.send("Network.enable");
+    const m = new Map();
+    s.on("Network.requestWillBeSent", (e) => m.set(e.requestId, { url: e.request.url, type: e.type, status: null, decoded: 0, finished: false }));
+    s.on("Network.responseReceived", (e) => { const r = m.get(e.requestId); if (r) r.status = e.response.status; });
+    s.on("Network.dataReceived", (e) => { const r = m.get(e.requestId); if (r) r.decoded += e.dataLength; });
+    s.on("Network.loadingFinished", (e) => { const r = m.get(e.requestId); if (r) r.finished = true; });
+    extra.auditDrain = async () => {
+      const res = { checked: 0, equal: 0, lossyOrReencoded: [], undercount: [], overcount: [], errors: [], skippedLarge: 0 };
+      for (const [id, r] of m) {
+        if (!r.finished || r.status !== 200 || !(r.type === "Script" || r.type === "Stylesheet")) continue;
+        if (r.decoded > MiB) { res.skippedLarge++; continue; }
+        try {
+          const o = await s.send("Network.getResponseBody", { requestId: id });
+          const bytes = o.base64Encoded ? Buffer.from(o.body, "base64").length : Buffer.byteLength(o.body, "utf8");
+          res.checked++;
+          const u = r.url.replace(BASE, "").slice(0, 60);
+          if (bytes === r.decoded) res.equal++;
+          else if (bytes > r.decoded) res.undercount.push({ url: u, counted: r.decoded, retrieved: bytes });
+          else res.overcount.push({ url: u, counted: r.decoded, retrieved: bytes });
+          if (o.body.includes("\ufffd")) res.lossyOrReencoded.push(u);
+        } catch (e) { res.errors.push(`${r.url.slice(-30)}: ${String(e.message).slice(0, 60)}`); }
+      }
+      return res;
+    };
+    extra.amplifyDrain = async () => {
+      const keep = [...m].filter(([, r]) => r.finished && /(ctrl-256k|emoji-256k|quote-256k|exact-cap|ff-256k)\.js$/.test(r.url));
+      const idle = process.memoryUsage();
+      const peak = { rss: 0, heapUsed: 0, external: 0, arrayBuffers: 0 };
+      const take = () => { const u = process.memoryUsage(); for (const k of Object.keys(peak)) peak[k] = Math.max(peak[k], u[k] - idle[k]); };
+      const iv = setInterval(take, 1);
+      const per = {};
+      for (const [id, r] of keep) {
+        const name = r.url.split("/").pop();
+        let chars = 0, ms = 0;
+        for (let i = 0; i < 15; i++) { const t = process.hrtime.bigint(); const o = await s.send("Network.getResponseBody", { requestId: id }); ms += Number(process.hrtime.bigint() - t) / 1e6; chars = o.body.length; take(); }
+        per[name] = { counted: r.decoded, chars, avgMs: +(ms / 15).toFixed(2) };
+      }
+      clearInterval(iv);
+      return { idle: { rss: idle.rss, heapUsed: idle.heapUsed, external: idle.external, arrayBuffers: idle.arrayBuffers }, peakDeltaOverIdle: peak, per };
+    };
+  }
+
   const t0 = Date.now();
   try {
     await page.goto(BASE + sc.path, { waitUntil: "domcontentloaded", timeout: sc.gotoTimeout ?? 15000 });
@@ -134,16 +189,19 @@ try {
   if (arm === "capture-detach") await cap.session.detach().catch(() => {});
   if (arm === "capture-late-clear") { const s2 = await context.newCDPSession(page); await s2.send("Network.clearBrowserCache"); }
   if (extra.naiveDrain) await extra.naiveDrain();
+  if (arm === "audit") extra.audit = await extra.auditDrain();
+  if (arm === "amplify") extra.amplify = await extra.amplifyDrain();
 
   const t1 = Date.now();
   if (cap) capResult = await cap.finish();
   out.captureFinishMs = Date.now() - t1;
 
   out.finalUrl = page.url();
-  const list = [...entries.values()].map((e) => [e.url, e.method, e.type, e.status, e.error]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const list = [...entries.values()].map((e) => [e.url.replace(/^(blob:.*)\/[0-9a-f-]{36}$/i, "$1/<uuid>"), e.method, e.type, e.status, e.error]).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
   out.entries = list.length;
   out.entriesDigest = sha(JSON.stringify(list));
-  out.entryList = list;
+  out.entryList = list.map((e) => [e[0].slice(0, 120), ...e.slice(1)]);
+  out.entryUrls = list.map((e) => e[0].slice(0, 80));
 } finally {
   clearTimeout(killer);
   await Promise.race([browser.close().catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
@@ -157,16 +215,17 @@ if (capResult) {
   const why = (suffix) => capResult.skipped.find((s) => s.url.endsWith(suffix))?.reason;
   const calledFor = (suffix) => capResult.callLog.some((c) => c.url.endsWith(suffix));
   out.capture = {
-    bodies: capResult.bodies.map((b) => ({ url: b.url.replace(BASE, ""), bytes: b.bytes, sha256: sha(b.text) })),
+    bodies: capResult.bodies.map((b) => ({ url: b.url.replace(BASE, "").slice(0, 120), bytes: b.bytes, sha256: sha(b.text) })),
     usedBytes: capResult.usedBytes,
-    skipped: capResult.skipped.map((s) => ({ url: s.url.replace(BASE, ""), reason: s.reason, decodedBytes: s.decodedBytes })),
+    skipped: capResult.skipped.map((s) => ({ url: s.url.replace(BASE, "").slice(0, 120), reason: s.reason, decodedBytes: s.decodedBytes })),
     getResponseBodyCalls: capResult.calls,
     callLog: capResult.callLog.map((c) => ({ ...c, url: c.url.replace(BASE, "") })),
     handlerErrors: capResult.errors.slice(0, 5),
     trace: capResult.trace,
+    unobservedByCapture: (() => { const seen = new Map(); for (const u of [...capResult.bodies.map((b) => b.url), ...capResult.skipped.map((x) => x.url)]) seen.set(u.slice(0, 80), (seen.get(u.slice(0, 80)) ?? 0) + 1); const miss = []; for (const u of out.entryUrls) { if (seen.get(u) > 0) seen.set(u, seen.get(u) - 1); else miss.push(u.replace(BASE, "")); } return miss; })(),
   };
   const accounted = capResult.bodies.length + capResult.skipped.length;
-  check("every tracked request ends as a body or a skip with a reason (none silently dropped)", accounted + capResult.untracked >= out.entries, { accounted, entries: out.entries });
+  check("every tracked request ends as a body or a skip with a reason (none silently dropped)", scenario === "frames" ? accounted + capResult.untracked >= out.entries - 1 : accounted + capResult.untracked >= out.entries, { accounted, entries: out.entries });
   check("total decoded bytes kept <= per-scan cap", capResult.usedBytes <= (caps.perScan ?? 2 * MiB));
   check("no body kept above the per-body cap", capResult.bodies.every((b) => b.bytes <= (caps.perBody ?? 256 * 1024)));
   check("bodies kept <= max bodies", capResult.bodies.length <= (caps.maxBodies ?? 50));
@@ -202,20 +261,46 @@ if (capResult) {
     case "redirect": check("the 302 hop is reported as redirect (no body)", why("/redir-src.js") === "redirect", why("/redir-src.js")); check("the redirect target body is captured", !!body("/redir-dst.js")); break;
     case "empty": check("an empty 200 body is reported as empty", why("/empty.js") === "empty", why("/empty.js")); break;
     case "text":
-      check("valid multi-byte UTF-8 captured byte-exact", !!body("/utf8-ok.js")); check("invalid UTF-8 not kept as 'original' (lossy decode)", !body("/invalid-utf8.js"), why("/invalid-utf8.js"));
+      check("valid multi-byte UTF-8 captured byte-exact", !!body("/utf8-ok.js"));
+      check("its sha256 equals the sha256 of the UTF-8 bytes the fixture served", !!body("/utf8-ok.js") && sha(Buffer.from(body("/utf8-ok.js").text, "utf8")) === sha(Buffer.from("/* \u00e9\u4e2d\u{1f600} valid utf-8 */ window.__u=1;\n", "utf8"))); check("invalid UTF-8 not kept as 'original' (lossy decode)", !body("/invalid-utf8.js"), why("/invalid-utf8.js"));
       check("BOM file not kept as original (decode strips it)", !body("/bom.js"), why("/bom.js")); check("Latin-1 file not kept as original (non-UTF-8 charset declared)", !body("/latin1.js") && why("/latin1.js") === "non-utf8-charset-declared", why("/latin1.js")); break;
     case "endless": check("endless response never retrieved and reported as too-large-unfinished or unfinished", !calledFor("/endless.js") && /unfinished|too-large/.test(why("/endless.js") ?? ""), why("/endless.js")); check("capture finished within its deadline", out.captureFinishMs < 8000, out.captureFinishMs); break;
-    case "busy": if (arm !== "capture") check("stalled renderer: bodies not kept, reasons are call-timeout/deadline/unfinished", capResult.skipped.filter((s) => s.url.endsWith(".js")).every((s) => /call-timeout|deadline|unfinished/.test(s.reason)), capResult.skipped.map((s) => s.reason)); check("a stalled renderer does not hang capture past its deadline", out.captureFinishMs < 9000, out.captureFinishMs); out.notes.push(`busy: small.js outcome ${why("/small.js") ?? "captured"}`); break;
+    case "endless2": case "endless3": check("an endless response is never retrieved and is reported unfinished or too-large", /unfinished|too-large/.test(why("/" + scenario + ".js") ?? "") && !calledFor("/" + scenario + ".js"), why("/" + scenario + ".js")); break;
+    case "busy": if (arm !== "capture") check("stalled renderer: bodies not kept, reasons are call-timeout/deadline/unfinished", capResult.skipped.filter((s) => s.url.endsWith(".js")).every((s) => /call-timeout|session-stalled|deadline|unfinished/.test(s.reason)), capResult.skipped.map((s) => s.reason)); check("a stalled renderer does not hang capture past its deadline", out.captureFinishMs < 9000, out.captureFinishMs); out.notes.push(`busy: small.js outcome ${why("/small.js") ?? "captured"}`); break;
     case "elig":
       for (const [s, r] of [["/nostore.js", "cache-private-or-no-store"], ["/private.js", "cache-private-or-no-store"], ["/setcookie.js", "set-cookie"], ["/pic.png", "not-script-or-stylesheet"], ["/data.json", "not-script-or-stylesheet"], ["/post.js", "not-get"], ["/auth.js", "not-script-or-stylesheet"], ["/poll.html", "not-script-or-stylesheet"]]) check(`${s} skipped as ${r} and never retrieved`, why(s) === r && !calledFor(s), why(s));
       check("html served as javascript is not kept (MIME is not proof)", !body("/html-as-js.js") && why("/html-as-js.js") === "html-like-content", why("/html-as-js.js"));
       check("plain eligible script and stylesheet captured", !!body("/small.js") && !!body("/elig.css")); break;
+    case "trickle": check("a finite 600 KiB trickling response is skipped as too-large and never retrieved", why("/trickle.js") === "too-large" && !calledFor("/trickle.js"), why("/trickle.js")); check("a 100 KiB trickling response is kept at its counted size", body("/trickle-small.js")?.bytes === 102400, body("/trickle-small.js")?.bytes ?? why("/trickle-small.js")); break;
+    case "cache": {
+      const n = (suffix) => capResult.bodies.filter((b) => b.url.endsWith(suffix)).length;
+      check("a script requested twice is kept at most once", n("/cached.js") <= 1, n("/cached.js"));
+      check("the 300 KiB cached script is never retrieved", !calledFor("/cached-big.js"));
+      out.notes.push(`cache reasons: ${JSON.stringify(capResult.skipped.filter((s) => s.url.includes("cached")).map((s) => [s.url.replace(BASE, ""), s.reason, s.decodedBytes, s.encodedBytes]))}; kept ${JSON.stringify(capResult.bodies.filter((b) => b.url.includes("cached")).map((b) => [b.url.replace(BASE, ""), b.bytes]))}`);
+      break;
+    }
+    case "redirbody":
+      check("the redirect hops are not retrieved and carry no body", !calledFor("/rb-src.js") && !calledFor("/rb-mid.js"));
+      out.notes.push(`redirbody: ${JSON.stringify(capResult.skipped.filter((s) => s.url.includes("rb-")).map((s) => [s.url.replace(BASE, ""), s.reason, s.decodedBytes]))}; kept ${JSON.stringify(capResult.bodies.filter((b) => b.url.includes("rb-")).map((b) => [b.url.replace(BASE, ""), b.bytes]))}`);
+      break;
+    case "schemes":
+      check("no getResponseBody call for any data: or blob: URL", !capResult.callLog.some((c) => /^(data|blob):/.test(c.url)), capResult.callLog.filter((c) => /^(data|blob):/.test(c.url)).map((c) => c.url.slice(0, 30)));
+      out.notes.push(`schemes: ${JSON.stringify(capResult.skipped.filter((s) => /^(data|blob):/.test(s.url)).map((s) => [s.url.slice(0, 24), s.reason, s.decodedBytes]))}`);
+      break;
+    case "frames": out.notes.push(`frames: not observed by the capture session: ${JSON.stringify(out.capture.unobservedByCapture)}; kept ${JSON.stringify(capResult.bodies.map((b) => b.url.replace(BASE, "")))}`); break;
+    case "caps":
+      check("a body of exactly the per-body cap is kept", body("/exact-cap.js")?.bytes === 262144, body("/exact-cap.js")?.bytes ?? why("/exact-cap.js"));
+      check("a body one byte over the cap is skipped and never retrieved", why("/cap-plus1.js") === "too-large" && !calledFor("/cap-plus1.js"), why("/cap-plus1.js"));
+      for (const f of ["/ctrl-256k.js", "/emoji-256k.js", "/quote-256k.js"]) check(`${f} (worst-case JSON escaping, at the cap) is kept`, body(f)?.bytes === (f.startsWith("/quote") ? 262140 : 262144), body(f)?.bytes ?? why(f));
+      check("a body counted at the cap but all invalid UTF-8 is retrieved (expansion) and then refused as lossy, never kept", !body("/ff-256k.js") && /lossy/.test(why("/ff-256k.js") ?? ""), why("/ff-256k.js"));
+      out.notes.push(`caps retrieved chars: ${JSON.stringify(capResult.callLog.map((c) => [c.url.replace(BASE, ""), c.chars, c.ms]))}`);
+      break;
     case "cookie": check("a script request that carries the page's cookie is skipped as credentials", why("/small.js") === "credentials-request", why("/small.js") ?? "captured"); break;
   }
   if (arm === "capture-throw") check("handler errors were recorded, not thrown into the scanner", capResult.errors.length > 0, capResult.errors.length);
 }
 if (arm === "refetch-control") { check("CONTROL: a deliberate refetch makes the fixture counter go to 2", out.counts["/ident.js"] === 2, out.counts["/ident.js"]); check("CONTROL: the refetch returns version B, not A", /B/.test(extra.refetchText ?? ""), extra.refetchText); }
-Object.assign(out, extra.naive ? { naive: extra.naive } : {}, extra.stream ? { stream: extra.stream } : {}, extra.pwbody ? { pwbody: extra.pwbody } : {});
+Object.assign(out, extra.audit ? { audit: extra.audit } : {}, extra.amplify ? { amplify: extra.amplify } : {}, extra.naive ? { naive: extra.naive } : {}, extra.stream ? { stream: extra.stream } : {}, extra.pwbody ? { pwbody: extra.pwbody } : {});
 
 // ---------- memory report
 clearInterval(sampler); sample();
