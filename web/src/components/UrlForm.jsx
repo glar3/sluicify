@@ -3,7 +3,7 @@ import { Button, Input } from "glisse";
 import { Loader2 } from "lucide-react";
 
 // The one control that matters. `big` is the start page version, with a visible label above the field.
-export const UrlForm = forwardRef(function UrlForm({ value, onChange, onSubmit, loading, big = false, label = "Scan" }, ref) {
+export const UrlForm = forwardRef(function UrlForm({ value, onChange, onSubmit, loading, big = false, label = "Scan", children = null }, ref) {
   const id = useId();
   function handleSubmit(e) {
     e.preventDefault();
@@ -38,6 +38,7 @@ export const UrlForm = forwardRef(function UrlForm({ value, onChange, onSubmit, 
           {loading ? "Looking" : label}
         </Button>
       </div>
+      {children}
     </form>
   );
 });

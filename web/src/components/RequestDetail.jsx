@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Check, ChevronDown, Copy, ExternalLink, ShieldAlert, SquareTerminal, TriangleAlert, X } from "lucide-react";
 import { MediaPreview } from "./MediaPreview.jsx";
 import { StatusLabel } from "./ResultsList.jsx";
@@ -7,6 +7,7 @@ import { CONSENT_HELP, GROUP_HELP, HEADER_HELP, TYPE_HELP, explainParam, explain
 import { riskyParts, shareableUrl } from "../redact.js";
 import { useCopy } from "../hooks/useCopy.js";
 import { Button } from "glisse";
+import { ResponseTab } from "./response/ResponseTab.jsx";
 
 const NOT_SHARED = "not shared";
 
@@ -28,9 +29,15 @@ const brush = (match) => ({ onMouseEnter: () => brushRows(match), onMouseLeave: 
 
 // shared: this is someone's shared copy. previews/onPreviews: whether media
 // may load from its host yet (shared pages ask first).
-export function RequestDetail({ entry, onClose, shared = false, previews = true, onPreviews, titleId }) {
+// scanId and responseCapture (from the server's public config) add a Response tab: only when this deployment has the
+// fixture-only response facility, for a saved scan of the signed-in owner, never in a shared copy.
+export function RequestDetail({ entry, onClose, shared = false, previews = true, onPreviews, titleId, scanId = null, responseCapture = null }) {
   const { copied, copy } = useCopy();
   const [full, setFull] = useState(false);
+  const hasResponses = Boolean(responseCapture && scanId && !shared);
+  const [tab, setTab] = useState("details");
+  const tabs = useRef({});
+  const shownTab = hasResponses ? tab : "details";
 
   const params = shared
     ? (entry.params ?? []).map((name) => [name, NOT_SHARED])
@@ -74,6 +81,44 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
         <Button onClick={onClose} aria-label="Close details" icon={<X size={16} aria-hidden />} className="shrink-0" />
       </header>
 
+      {hasResponses && (
+        <div role="tablist" aria-label="Request views" className="flex gap-1 border-b border-border">
+          {[["details", "Details"], ["response", "Response"]].map(([key, label]) => (
+            <button
+              key={key}
+              ref={(el) => (tabs.current[key] = el)}
+              type="button"
+              role="tab"
+              id={`req-tab-${key}`}
+              aria-selected={shownTab === key}
+              aria-controls={`req-panel-${key}`}
+              tabIndex={shownTab === key ? 0 : -1}
+              onClick={() => setTab(key)}
+              onKeyDown={(e) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+                e.preventDefault();
+                const next = e.key === "Home" || e.key === "ArrowLeft" ? "details" : "response";
+                setTab(next);
+                tabs.current[next]?.focus();
+              }}
+              className={`min-h-11 fine:min-h-9 px-4 text-sm font-medium transition-colors duration-150 ${
+                shownTab === key ? "border-b-2 border-accent text-ink" : "border-b-2 border-transparent text-muted hover:text-ink"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {hasResponses && shownTab === "response" && (
+        <div role="tabpanel" id="req-panel-response" aria-labelledby="req-tab-response">
+          <ResponseTab scanId={scanId} entry={entry} />
+        </div>
+      )}
+
+      {shownTab === "details" && (
+      <div id={hasResponses ? "req-panel-details" : undefined} role={hasResponses ? "tabpanel" : undefined} aria-labelledby={hasResponses ? "req-tab-details" : undefined} className="space-y-4 sm:space-y-6">
       <div role="group" aria-label="Actions" className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
         {href && (
           <a
@@ -187,6 +232,8 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
         <Fold title={`Headers (${headers.length})`} help={shared ? "only a few are shared" : null}>
           <KeyValues rows={headers} explain={(k) => HEADER_HELP[k.toLowerCase()]} />
         </Fold>
+      )}
+      </div>
       )}
     </div>
   );

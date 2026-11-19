@@ -28,8 +28,27 @@ const id = (v) => encodeURIComponent(v);
 
 export const api = {
   me: () => call("GET", "/api/me"),
-  scan: (url, { rescan = false, signal } = {}) => call("POST", "/api/scan", rescan ? { url, rescan } : { url }, signal),
+  // captureBodies: the visitor ticked the opt-in for a test fixture page. The server decides again and refuses anything
+  // that is not a fixture, so this flag alone never keeps anything.
+  scan: (url, { rescan = false, captureBodies = false, signal } = {}) =>
+    call("POST", "/api/scan", { url, ...(rescan ? { rescan } : {}), ...(captureBodies ? { captureBodies: true } : {}) }, signal),
   scans: () => call("GET", "/api/scans"),
+  // What happened to a scan's captured responses (state, counts, reasons, what is saved). Never any text.
+  responses: (scanId) => call("GET", `/api/scans/${id(scanId)}/responses`),
+  // The saved text of one response as plain text. Throws with .status 404 when it is gone (expired, deleted, not yours).
+  responseText: async (scanId, seq, signal) => {
+    let res;
+    try {
+      res = await fetch(`/api/scans/${id(scanId)}/responses/${Number(seq)}`, { credentials: "same-origin", signal });
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      throw Object.assign(new Error("Can't reach Sluicify. Check your connection."), { offline: true });
+    }
+    if (res.status === 401) window.dispatchEvent(new Event("sluicify:session-ended"));
+    if (!res.ok) throw Object.assign(new Error(res.status === 404 ? "This response is no longer saved." : "That didn't work."), { status: res.status });
+    return res.text();
+  },
+  deleteResponses: (scanId) => call("DELETE", `/api/scans/${id(scanId)}/responses`, {}),
   getScan: (scanId) => call("GET", `/api/scans/${id(scanId)}`),
   deleteScan: (scanId) => call("DELETE", `/api/scans/${id(scanId)}`, {}),
   clearScans: () => call("DELETE", "/api/scans", { confirm: "clear" }),

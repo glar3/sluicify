@@ -15,7 +15,7 @@ const rowButton = "flex min-h-12 w-full items-center gap-3 px-1 py-2 text-left t
 
 // saved: the account's recent scans ({ id, url, name, capturedAt }), null while loading. device: scans kept on this
 // browser only (never uploaded); signed out, that is the only history there is.
-export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, signedIn, saved, device, onClearDevice }) {
+export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, signedIn, saved, device, onClearDevice, optIn = null }) {
   const willScan = normalizeUrl(input);
   const recent = (saved ?? []).slice(0, 3);
   return (
@@ -34,7 +34,9 @@ export function StartDesk({ urlRef, input, setInput, onScan, onOpen, onSample, s
             Explore requests, third-party companies, and tracking signals.
           </p>
           <div className="mx-auto mt-8 max-w-xl">
-            <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Scan website" />
+            <UrlForm ref={urlRef} big value={input} onChange={setInput} onSubmit={onScan} label="Scan website">
+              {optIn}
+            </UrlForm>
             {/* One line, always reserved so nothing shifts while typing. */}
             <p className="mt-2 min-h-5 truncate text-left text-xs text-faint">
               {willScan && (

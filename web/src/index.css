@@ -174,3 +174,30 @@ html[data-density="compact"] {
     display: none;
   }
 }
+
+/* The response reader is a code inset: dark in both themes (DESIGN.md "code blocks"), using the dark theme's own tokens so
+   nothing new is invented. Everything inside, including the CodeMirror theme, reads these variables. */
+@layer components {
+  .code-inset {
+    --c-desk: 16 20 25;
+    --c-surface: 24 30 38;
+    --c-raised: 34 43 54;
+    --c-border: 53 65 81;
+    --c-strong: 110 127 148;
+    --c-ink: 243 245 247;
+    --c-muted: 184 194 206;
+    --c-faint: 154 168 184;
+    --c-accent: 255 128 117;
+    --c-accent-hover: 255 160 150;
+    --c-accent-soft: 48 35 41;
+    --c-accent-fg: 16 20 25;
+    --c-focus: 143 199 255;
+    --c-success: 125 211 168;
+    --c-warning: 242 204 120;
+    --c-danger: 255 156 156;
+    --c-wash: 255 255 255;
+    background: rgb(var(--c-desk));
+    color: rgb(var(--c-ink));
+    color-scheme: dark;
+  }
+}

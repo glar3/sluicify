@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { errorAction, useScan } from "./hooks/useScan.js";
 import { useMe } from "./hooks/useMe.js";
+import { useSiteConfig } from "./hooks/useSiteConfig.js";
+import { CaptureOptIn } from "./components/response/CaptureOptIn.jsx";
+import { CaptureNotice } from "./components/response/CaptureNotice.jsx";
+import { isFixtureAddress } from "./response/state.js";
 import { api } from "./api.js";
 import { UrlForm } from "./components/UrlForm.jsx";
 import { ScanTerminal } from "./components/ScanTerminal.jsx";
@@ -130,6 +134,10 @@ function Scanner({ me, reload }) {
   }, [status, data]);
   const user = me?.user ?? null;
   const partition = partitionOf(user);
+  // The fixture-only response facility: the server announces it in /api/config only when it exists (never in a normal
+  // deployment). The opt-in starts unticked on every visit and is never remembered.
+  const responseCapture = useSiteConfig().responseCapture ?? null;
+  const [keepResponses, setKeepResponses] = useState(false);
   const [input, setInput] = useState("");
   const [target, setTarget] = useState("");
   const [history, setHistory] = useState(loadHistory);
@@ -192,12 +200,18 @@ function Scanner({ me, reload }) {
   function scan(raw, options) {
     const url = normalizeUrl(raw);
     if (!url) return;
-    before.current = options?.rescan && data && !data.sample ? summarizeScan(data) : null;
-    lastScan.current = { url, options };
+    // Only a ticked opt-in, a signed-in visitor and an announced fixture address ask to keep responses; the server decides again.
+    const keep = keepResponses && Boolean(user) && responseCapture && isFixtureAddress(responseCapture.hosts, url);
+    const opts = keep ? { ...options, captureBodies: true } : options;
+    before.current = opts?.rescan && data && !data.sample ? summarizeScan(data) : null;
+    lastScan.current = { url, options: opts };
     select(url);
     setSource("scan");
-    run(url, options);
+    run(url, opts);
   }
+  const offerOptIn = Boolean(responseCapture && user && isFixtureAddress(responseCapture.hosts, normalizeUrl(input)));
+  const optIn = offerOptIn ? <CaptureOptIn checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} /> : null;
+  const optInCompact = offerOptIn ? <CaptureOptIn compact checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} /> : null;
 
   // A scan saved in the account: read it from the server. Never scans.
   async function openSaved(scanId, { keepView = false } = {}) {
@@ -362,6 +376,8 @@ function Scanner({ me, reload }) {
       const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName);
       // Dialogs and menus own their keys (Esc, arrows, letters).
       if (e.target.closest?.('[role="dialog"],[role="menu"],[role="listbox"]')) return;
+      // The response reader owns its keys too (/ opens its search, Esc closes that, arrows move the caret).
+      if (e.target.closest?.(".cm-editor")) return;
       if (e.key === "Escape") {
         if (typing) e.target.blur();
         else setActiveId(null);
@@ -418,6 +434,7 @@ function Scanner({ me, reload }) {
             input={input}
             setInput={setInput}
             onScan={scan}
+            optIn={optIn}
             onSample={showSample}
             signedIn={Boolean(user)}
             onOpen={(key) => (user ? openSaved(key) : openLocal(key))}
@@ -505,6 +522,8 @@ function Scanner({ me, reload }) {
               }
             />
 
+            {optInCompact && <div className="mx-auto mb-1 w-full max-w-[1200px] px-4 sm:px-6">{optInCompact}</div>}
+            {data.responses && tab !== "requests" && <CaptureNotice summary={data.responses} />}
             {tab === "verdict" && <Verdict data={data} entries={entries} host={host} onRequests={showRequests} onTab={setTab} />}
 
             {tab === "cookies" && (
@@ -530,6 +549,7 @@ function Scanner({ me, reload }) {
 
             {(tab === "requests" || tab === "media") && (
               <>
+                {tab === "requests" && data.responses && <CaptureNotice summary={data.responses} />}
                 {tab === "requests" && (
                   <Toolbar counts={counts} filters={filters} setFilter={setFilter} searchRef={searchRef} />
                 )}
@@ -556,7 +576,7 @@ function Scanner({ me, reload }) {
 
                   {active && desktop && (
                     <DetailPanel>
-                      <RequestDetail entry={active} onClose={() => setActiveId(null)} />
+                      <RequestDetail entry={active} onClose={() => setActiveId(null)} scanId={data.sample ? null : data.id} responseCapture={responseCapture} />
                     </DetailPanel>
                   )}
                   {/* Below lg the details open as a bottom sheet (a real dialog): focus moves in, is trapped, and returns to the row. */}
@@ -602,7 +622,7 @@ function Scanner({ me, reload }) {
                             <span className="h-1 w-9 rounded-sm bg-strong" />
                           </div>
                           <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-1">
-                            <RequestDetail entry={active} onClose={() => setActiveId(null)} titleId="request-detail-title" />
+                            <RequestDetail entry={active} onClose={() => setActiveId(null)} titleId="request-detail-title" scanId={data.sample ? null : data.id} responseCapture={responseCapture} />
                           </div>
                         </Dialog.Content>
                       </Dialog.Portal>
