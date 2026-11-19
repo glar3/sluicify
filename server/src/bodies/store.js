@@ -51,7 +51,9 @@ function decrypt(key, row) {
   return Buffer.concat([decipher.update(ct.subarray(0, ct.length - 16)), decipher.final()]).toString("utf8");
 }
 
-export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBytes = 256 * 1024 * 1024 }) {
+// blocked(scanId, userId) -> true when something outside the store (the decision ledger) says this scan's bodies must not
+// be shown. It is checked on every read and list and in every sweep.
+export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBytes = 256 * 1024 * 1024, blocked = () => false }) {
   const lim = { ...BODY_LIMITS, ...limits };
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(dir, "bodies.db"));
@@ -79,6 +81,14 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     CREATE INDEX IF NOT EXISTS bodies_user ON bodies (user_id, expires_at);
     CREATE INDEX IF NOT EXISTS bodies_expiry ON bodies (expires_at);
     CREATE TABLE IF NOT EXISTS tombstones (kind TEXT NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (kind, id));
+    -- What happened to a scan that asked to keep responses: metadata only (state, counts, reasons, addresses), never any
+    -- text. It lives and dies with the scan (and is in the same unbacked-up file), so the viewer can say "expired" or
+    -- "skipped because ..." instead of showing nothing.
+    CREATE TABLE IF NOT EXISTS captures (
+      scan_id TEXT PRIMARY KEY, user_id TEXT NOT NULL, state TEXT NOT NULL, reason TEXT, requested_at INTEGER NOT NULL,
+      bodies_expires_at INTEGER, saved INTEGER NOT NULL, bytes INTEGER NOT NULL, skipped_json TEXT NOT NULL, requests_json TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS captures_user ON captures (user_id);
   `);
 
   const q = {
@@ -94,6 +104,11 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     one: db.prepare("SELECT * FROM bodies WHERE scan_id = ? AND user_id = ? AND seq = ? AND expires_at > ?"),
     dropRow: db.prepare("DELETE FROM bodies WHERE id = ?"),
     tomb: db.prepare("INSERT OR REPLACE INTO tombstones (kind, id, at) VALUES (?, ?, ?)"),
+    putCapture: db.prepare(
+      `INSERT OR REPLACE INTO captures (scan_id, user_id, state, reason, requested_at, bodies_expires_at, saved, bytes, skipped_json, requests_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    getCapture: db.prepare("SELECT * FROM captures WHERE scan_id = ? AND user_id = ?"),
   };
 
   const tombstone = (kind, id) => q.tomb.run(kind, id, now());
@@ -109,7 +124,7 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
       const bump = (reason, n = 1) => (skipped[reason] = (skipped[reason] ?? 0) + n);
       const saved = [];
       tx(db, () => {
-        if (q.deleted.get(scanId, userId, scanId)) return bump("deleted", bodies.length);
+        if (q.deleted.get(scanId, userId, scanId) || blocked(scanId, userId)) return bump("deleted", bodies.length);
         let account = Number(q.accountLive.get(userId, t).n);
         let global = Number(q.globalLive.get(t).n);
         const had = q.scanRows.get(scanId);
@@ -139,6 +154,7 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
 
     // Metadata of this account's unexpired bodies for a scan (never the text).
     list(userId, scanId) {
+      if (blocked(scanId, userId)) return [];
       // Only rows whose key still exists: a body under a lost key can never be read, so it is not offered.
       return q.list.all(scanId, userId, now()).filter((r) => ring.keyFor(r.key_day)).map((r) => ({ seq: r.seq, url: r.url, type: r.type, mime: r.mime, bytes: r.bytes, textSha256: r.text_sha256, createdAt: r.created_at, expiresAt: r.expires_at }));
     },
@@ -146,6 +162,7 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     // The text of one body, or null: missing, expired, someone else's, key gone, or the row does not authenticate.
     // A row that cannot be decrypted is deleted (it can never be read again).
     read(userId, scanId, seq) {
+      if (blocked(scanId, userId)) return null;
       const row = q.one.get(scanId, userId, seq, now());
       if (!row) return null;
       const key = ring.keyFor(row.key_day);
@@ -162,10 +179,40 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
       }
     },
 
+    // Writes (or replaces) what happened to a scan that asked to keep responses. A scan or account that was deleted
+    // meanwhile gets no record.
+    recordCapture({ userId, scanId, state, reason = null, saved = 0, bytes = 0, expiresAt = null, skipped = {}, requests = [] }) {
+      return tx(db, () => {
+        if (q.deleted.get(scanId, userId, scanId) && state !== "deleted") return false;
+        q.putCapture.run(scanId, userId, state, reason, now(), expiresAt, saved, bytes, JSON.stringify(skipped), JSON.stringify(requests));
+        return true;
+      });
+    },
+    // The record of one scan's capture, or null. `expired` is derived from the clock on every call.
+    getCapture(userId, scanId) {
+      const r = q.getCapture.get(scanId, userId);
+      if (!r) return null;
+      // The ledger says this scan's responses were deleted (possibly by a copy of this store that was put back from before
+      // the deletion): say so, and show nothing else from the row.
+      if (blocked(scanId, userId)) return { state: "deleted", reason: null, requestedAt: r.requested_at, expiresAt: null, expired: false, saved: 0, bytes: 0, skipped: {}, requests: [] };
+      return {
+        state: r.state,
+        reason: r.reason,
+        requestedAt: r.requested_at,
+        expiresAt: r.bodies_expires_at,
+        expired: r.bodies_expires_at != null && r.bodies_expires_at <= now(),
+        saved: r.saved,
+        bytes: r.bytes,
+        skipped: JSON.parse(r.skipped_json),
+        requests: JSON.parse(r.requests_json),
+      };
+    },
+
     // The owner deletes a scan's saved responses (the scan stays).
     deleteBodies(userId, scanId) {
       return tx(db, () => {
         tombstone("bodies", scanId);
+        db.prepare("UPDATE captures SET state = 'deleted', saved = 0, bytes = 0 WHERE scan_id = ? AND user_id = ?").run(scanId, userId);
         return db.prepare("DELETE FROM bodies WHERE scan_id = ? AND user_id = ?").run(scanId, userId).changes;
       });
     },
@@ -173,6 +220,7 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     deleteScan(scanId) {
       return tx(db, () => {
         tombstone("scan", scanId);
+        db.prepare("DELETE FROM captures WHERE scan_id = ?").run(scanId);
         return db.prepare("DELETE FROM bodies WHERE scan_id = ?").run(scanId).changes;
       });
     },
@@ -180,13 +228,17 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     deleteUser(userId, { permanent = false } = {}) {
       return tx(db, () => {
         if (permanent) tombstone("user", userId);
+        db.prepare("DELETE FROM captures WHERE user_id = ?").run(userId);
         return db.prepare("DELETE FROM bodies WHERE user_id = ?").run(userId).changes;
       });
     },
 
     // Fail-closed reset: every body and tombstone gone, log truncated.
     purgeAll() {
-      const n = tx(db, () => db.prepare("DELETE FROM bodies").run().changes);
+      const n = tx(db, () => {
+        db.prepare("DELETE FROM captures").run();
+        return db.prepare("DELETE FROM bodies").run().changes;
+      });
       db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
       return n;
     },
@@ -194,7 +246,7 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
     // Housekeeping (startup, then on a timer). scanExists(scanId, userId) -> boolean tells which bodies have lost their scan.
     sweep({ scanExists = () => true } = {}) {
       const t = now();
-      const out = { expired: 0, clockBack: 0, keyLost: 0, orphans: 0, tombstones: 0 };
+      const out = { expired: 0, clockBack: 0, keyLost: 0, orphans: 0, tombstones: 0, ledger: 0 };
       tx(db, () => {
         out.expired = db.prepare("DELETE FROM bodies WHERE expires_at <= ?").run(t).changes;
         // Written in the future of now: the clock moved back, so its lifetime cannot be trusted.
@@ -204,7 +256,12 @@ export function openBodyStore({ dir, ring, now = Date.now, limits = {}, globalBy
         for (const d of unreadable) out.keyLost += db.prepare("DELETE FROM bodies WHERE key_day = ?").run(d).changes;
         out.tombstones = db.prepare("DELETE FROM tombstones WHERE at <= ?").run(t - TOMBSTONE_KEEP_MS).changes;
         for (const r of db.prepare("SELECT DISTINCT scan_id, user_id FROM bodies").all()) {
-          if (!scanExists(r.scan_id, r.user_id)) out.orphans += db.prepare("DELETE FROM bodies WHERE scan_id = ?").run(r.scan_id).changes;
+          // The ledger remembers what was deleted: a body put back from an older copy of this store is removed here.
+          if (blocked(r.scan_id, r.user_id)) out.ledger += db.prepare("DELETE FROM bodies WHERE scan_id = ?").run(r.scan_id).changes;
+          else if (!scanExists(r.scan_id, r.user_id)) out.orphans += db.prepare("DELETE FROM bodies WHERE scan_id = ?").run(r.scan_id).changes;
+        }
+        for (const r of db.prepare("SELECT scan_id, user_id FROM captures").all()) {
+          if (blocked(r.scan_id, r.user_id) || !scanExists(r.scan_id, r.user_id)) db.prepare("DELETE FROM captures WHERE scan_id = ?").run(r.scan_id);
         }
       });
       db.exec("PRAGMA wal_checkpoint(TRUNCATE)");

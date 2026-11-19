@@ -172,7 +172,7 @@ export function scanRoutes({ db, config, now, scanner, bodies }) {
         const row = saveScan(db, req.user.id, { key, result }, now(), config);
         if (row.refused) return { ...result, scannedAt: new Date(now()).toISOString(), saved: false, notSaved: row.refused, ...said(none("none", "scan-not-saved")) };
         const summary = keyless
-          ? none("unavailable", "key-unavailable")
+          ? bodies.noteUnavailable(req.user.id, row.id, "key-unavailable")
           : capture
             ? bodies.saveFromScan({ userId: req.user.id, scanId: row.id, bodies: got, bodiesStatus })
             : null;

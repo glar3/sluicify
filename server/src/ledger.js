@@ -11,8 +11,11 @@ import { join } from "node:path";
 // line before it, so an edit or a removed middle line is detected; a removed tail is detected by the database's
 // applied position (see recovery.js).
 
-export const TYPES = new Set(["genesis", "user_purged", "deletion_requested", "deletion_cancelled", "scan_deleted", "share_revoked", "reconciliation_waived"]);
-const KIND = { user_purged: "user", deletion_requested: "user", deletion_cancelled: "user", scan_deleted: "scan", share_revoked: "share" };
+// bodies_deleted: the owner deleted a scan's saved response text (the scan stays). It is about the body store, which is
+// outside the database and its backups; the database has no state that could confirm it, so it is recorded directly
+// (record() below), before the deletion is carried out. See bodies/decisions.js for how the body store obeys it.
+export const TYPES = new Set(["genesis", "user_purged", "deletion_requested", "deletion_cancelled", "scan_deleted", "share_revoked", "bodies_deleted", "reconciliation_waived"]);
+const KIND = { user_purged: "user", deletion_requested: "user", deletion_cancelled: "user", scan_deleted: "scan", share_revoked: "share", bodies_deleted: "scan" };
 const ZERO = "0".repeat(64);
 
 export const hashId = (kind, id) => createHash("sha256").update(`${kind}:${id}`).digest("hex");
@@ -162,6 +165,19 @@ export const ledgerOf = (db) => ledgers.get(db) ?? null;
 export function intend(db, type, id, extra = {}) {
   if (!ledgers.has(db)) return;
   db.prepare("INSERT INTO ledger_outbox (nonce, type, id, extra) VALUES (?, ?, ?, ?)").run(randomBytes(12).toString("base64url"), type, id, JSON.stringify(extra));
+}
+
+// Writes one decision straight into the ledger (no outbox) and moves the database's applied position if it is
+// contiguous. For decisions the database cannot confirm itself because what they are about lives elsewhere
+// (bodies_deleted). The caller records BEFORE it acts: a crash in between leaves a recorded decision not yet carried
+// out, which the next start-up carries out, and never an act the ledger does not know about. No ledger attached: null.
+export function record(db, type, id, extra = {}) {
+  const ledger = ledgers.get(db);
+  if (!ledger) return null;
+  const rec = ledger.append(type, hashId(KIND[type], id), extra);
+  const applied = Number(getMeta(db, "ledger_applied_seq") ?? -1);
+  if (applied === rec.seq - 1) setMeta(db, "ledger_applied_seq", rec.seq);
+  return rec;
 }
 
 // Has the decision named by this outbox row happened, as far as the database can tell?

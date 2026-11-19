@@ -56,7 +56,13 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   app.use(["/api", "/auth"], loadSession(db, now), sameOriginWrites(config.publicUrl));
 
   // Public settings the web app shows (contact on About/Privacy).
-  app.get("/api/config", (_req, res) => res.json({ contactEmail: config.contactEmail }));
+  // responseCapture appears only while the fixture-only response-text facility exists (never in a normal deployment).
+  app.get("/api/config", (_req, res) =>
+    res.json({
+      contactEmail: config.contactEmail,
+      ...(bodies ? { responseCapture: { mode: "synthetic", hosts: [...config.bodies.fixtureHosts], limits: { bodyKiB: 256, scanMiB: 2, bodies: 50, ttlHours: 24 } } } : {}),
+    }),
+  );
   app.use("/auth", authRoutes({ db, providers, publicUrl: config.publicUrl, now }));
   app.use("/api", accountRoutes({ db, providers, publicUrl: config.publicUrl, now, bodies }));
 

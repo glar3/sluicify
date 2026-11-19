@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { openDb } from "../src/db/db.js";
 import { config as baseConfig } from "../src/config.js";
 import { createBodyService } from "../src/bodies/service.js";
+import { attachLedger, bootstrapLedger, hashId, openLedger } from "../src/ledger.js";
 import { bodiesProblems, parseBodiesConfig } from "../src/bodies/config.js";
 import { parseFixtureHosts } from "../src/scanner/captureBoundary.js";
 import { startFakeProvider } from "./helpers/fakeProvider.js";
@@ -45,15 +46,21 @@ const js = (text, over = {}) => ({ url: "https://fx.test/app.js", type: "script"
 const HOSTILE = `/* </script><script>window.pwned = 1</script> */ var html = "<img src=x onerror=window.pwned=1>"; // ${SECRET}\n`;
 const defaultBodies = () => [js(HOSTILE), js("body{background:url(javascript:alert(1))}\n", { url: "https://fx.test/s.css", type: "stylesheet", mime: "text/css" })];
 
-async function setup({ bodies = defaultBodies, limits = {}, hosts = "fx.test", globalMaxBytes, withBodies = true, config = {} } = {}) {
+async function setup({ bodies = defaultBodies, status, limits = {}, hosts = "fx.test", globalMaxBytes, withBodies = true, config = {}, withLedger = false } = {}) {
   const db = openDb(":memory:");
   const clock = { now: Date.UTC(2026, 10, 15, 12) };
+  let ledger = null;
+  if (withLedger) {
+    ledger = openLedger(mkdtempSync(join(tmpdir(), "sluicify-bl-")), { now: () => clock.now });
+    attachLedger(db, ledger);
+    bootstrapLedger(db, ledger);
+  }
   const storeDir = mkdtempSync(join(tmpdir(), "sluicify-bs-"));
   const keyDir = mkdtempSync(join(tmpdir(), "sluicify-bk-"));
   const bodiesCfg = { requested: "synthetic", mode: "synthetic", fixtureHosts: parseFixtureHosts(hosts).hosts, rejectedHosts: [], storeDir, keyDir, globalMaxBytes: globalMaxBytes ?? 256 * 1024 * 1024 };
   const cfg = { ...baseConfig, trustedProxies: [], dailyUserScanLimit: 1000, ...config, bodies: bodiesCfg };
   const service = withBodies ? createBodyService({ config: cfg, db, now: () => clock.now }) : undefined;
-  const scanner = fakeScanner({ bodies });
+  const scanner = fakeScanner({ bodies, status });
   const app = await startApp({ fake, db, scanner, clock, bodies: service, config: { dailyUserScanLimit: 1000, ...config, bodies: bodiesCfg } });
   const user = async (sub) => {
     const b = client(app.base);
@@ -61,7 +68,7 @@ async function setup({ bodies = defaultBodies, limits = {}, hosts = "fx.test", g
     return b;
   };
   const scan = (b, body = {}) => b.request("/api/scan", { method: "POST", body: { url: FX, captureBodies: true, ...body } });
-  return { app, db, clock, service, scanner, user, scan, storeDir, keyDir, bodiesCfg, cfg };
+  return { app, db, clock, service, scanner, user, scan, storeDir, keyDir, bodiesCfg, cfg, ledger };
 }
 const json = async (res) => res.json();
 const listOf = async (b, id) => (await json(await b.request(`/api/scans/${id}/responses`))).items;
@@ -450,3 +457,62 @@ test("a store that fails (disk full, file gone, database closed) costs the scan 
   assert.deepEqual([body.responses.state, body.responses.reason, body.responses.saved], ["unavailable", "store-error", 0]);
   assert.ok(body.total > 0 && body.report);
 });
+
+test("the public config announces the facility (fixture hosts and limits) only while it exists", async () => {
+  const on = await setup();
+  const cfg = await json(await fetch(new URL("/api/config", on.app.base)));
+  assert.deepEqual(cfg.responseCapture, { mode: "synthetic", hosts: ["fx.test"], limits: { bodyKiB: 256, scanMiB: 2, bodies: 50, ttlHours: 24 } });
+  const off = await setup({ withBodies: false });
+  const none = await json(await fetch(new URL("/api/config", off.app.base)));
+  assert.equal("responseCapture" in none, false, "a normal deployment says nothing about it");
+});
+
+test("the viewer's report names every state: captured, skipped, disabled, unavailable, expired, deleted, none", async () => {
+  const skippedStatus = () => ({ state: "captured", reason: null, skipped: { "set-cookie": 1, "too-large": 1 }, requests: [{ url: "https://fx.test/cookie.js", reason: "set-cookie" }, { url: "https://fx.test/big.js", reason: "too-large" }] });
+  const { clock, service, user, scan, keyDir } = await setup({ bodies: () => [], status: skippedStatus });
+  const a = await user("g-a");
+  const report = async (id) => json(await a.request(`/api/scans/${id}/responses`));
+
+  const plain = await json(await scan(a, { captureBodies: undefined }));
+  assert.deepEqual(pick(await report(plain.id)), { requested: false, state: "none", items: 0 }, "a scan that never asked");
+
+  const skipped = await json(await scan(a, { rescan: true }));
+  const sk = await report(skipped.id);
+  assert.deepEqual(pick(sk), { requested: true, state: "skipped", items: 0 }, "asked, nothing was kept");
+  assert.deepEqual(sk.skipped, { "set-cookie": 1, "too-large": 1 });
+  assert.deepEqual(sk.requests, [{ url: "https://fx.test/cookie.js", reason: "set-cookie" }, { url: "https://fx.test/big.js", reason: "too-large" }], "the viewer knows why each request was skipped");
+
+  const refused = await setup({ bodies: () => [], status: () => ({ state: "disabled", reason: "chromium-version-not-validated", skipped: {}, requests: [] }) });
+  const r1 = await refused.user("g-r");
+  const dis = await json(await refused.scan(r1));
+  assert.equal(dis.responses.state, "disabled");
+  const drep = await json(await r1.request(`/api/scans/${dis.id}/responses`));
+  assert.deepEqual([drep.state, drep.reason], ["disabled", "chromium-version-not-validated"], "the scanner refused (here: an unvalidated Chromium)");
+
+  const kept = await setup();
+  const k = await kept.user("g-k");
+  const got = await json(await kept.scan(k));
+  const krep = async () => json(await k.request(`/api/scans/${got.id}/responses`));
+  assert.deepEqual(pick(await krep()), { requested: true, state: "captured", items: 2 });
+  kept.service.ring.close();
+  writeFileSync(join(kept.keyDir, "ring.json"), "{ damaged");
+  kept.service.ring.reload();
+  assert.deepEqual([(await krep()).state, (await krep()).reason], ["unavailable", "key-unavailable"], "saved, but the keys are gone");
+
+  const exp = await setup();
+  const e = await exp.user("g-e");
+  const eg = await json(await exp.scan(e));
+  exp.clock.now += DAY;
+  const erep = await json(await e.request(`/api/scans/${eg.id}/responses`));
+  assert.deepEqual([erep.state, erep.items.length, erep.saved], ["expired", 0, 2], "expired: the record remains, the text is gone");
+
+  const del = await setup({ withLedger: true });
+  const d = await del.user("g-d");
+  const dg = await json(await del.scan(d));
+  assert.equal((await d.request(`/api/scans/${dg.id}/responses`, { method: "DELETE", body: {} })).status, 204);
+  assert.equal((await json(await d.request(`/api/scans/${dg.id}/responses`))).state, "deleted");
+  const ledgerText = JSON.stringify(del.ledger.read().records);
+  assert.ok(ledgerText.includes(hashId("scan", dg.id)) && !ledgerText.includes(dg.id), "the deletion is in the ledger by hash only");
+  void clock; void service;
+});
+const pick = (r) => ({ requested: r.requested, state: r.state, items: r.items.length });

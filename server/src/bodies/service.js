@@ -1,5 +1,7 @@
 import { hostOfUrl, isFixtureHost } from "../scanner/captureBoundary.js";
 import { redactUrl } from "../analysis/redact.js";
+import { ledgerOf, record } from "../ledger.js";
+import { createDecisionView } from "./decisions.js";
 import { openKeyRing } from "./keyRing.js";
 import { openBodyStore } from "./store.js";
 
@@ -19,7 +21,10 @@ export function createBodyService({ config, db, now = Date.now, ring, store }) {
   const hosts = config.bodies.fixtureHosts;
   const own = !ring;
   ring ??= openKeyRing({ dir: config.bodies.keyDir, now });
-  store ??= openBodyStore({ dir: config.bodies.storeDir, ring, now, globalBytes: config.bodies.globalMaxBytes });
+  // With a decision ledger attached, the body store obeys it on every read and every sweep (see decisions.js).
+  const ledger = ledgerOf(db);
+  const view = ledger ? createDecisionView(ledger) : null;
+  store ??= openBodyStore({ dir: config.bodies.storeDir, ring, now, globalBytes: config.bodies.globalMaxBytes, blocked: view ? view.blocked : undefined });
 
   const scanExists = (scanId, userId) =>
     Boolean(
@@ -37,12 +42,22 @@ export function createBodyService({ config, db, now = Date.now, ring, store }) {
     ready: () => ring.status().ok,
     unavailableReason: () => ring.status().reason,
 
-    // Called after the scan itself has been saved. `scanned` is the validated capture's bodies and bodiesStatus.
-    // Returns the summary the live response carries: counts and reasons, never any text.
+    // Called after the scan itself has been saved. `bodies` and `bodiesStatus` are the validated capture's. Returns the
+    // summary the live response carries: counts and reasons, never any text. Also records what happened (metadata only)
+    // so the viewer can say "captured", "skipped because ...", "unavailable" or "expired" later.
     saveFromScan({ userId, scanId, bodies, bodiesStatus }) {
+      const requests = (bodiesStatus?.requests ?? []).slice(0, 200).map((r) => ({ url: redactUrl(r.url), reason: r.reason }));
+      const persist = (summary) => {
+        try {
+          store.recordCapture({ userId, scanId, state: summary.state, reason: summary.reason ?? null, saved: summary.saved, bytes: summary.bytes, expiresAt: summary.expiresAt, skipped: summary.skipped, requests });
+        } catch {
+          // the answer still says what happened; the viewer will simply have no record
+        }
+        return summary;
+      };
       const summary = (state, extra = {}) => ({ requested: true, state, saved: 0, bytes: 0, expiresAt: null, skipped: {}, ...extra });
-      if (bodiesStatus?.state !== "captured") return summary("disabled", { reason: bodiesStatus?.reason ?? "scanner-off" });
-      if (!ring.status().ok) return summary("unavailable", { reason: "key-unavailable" });
+      if (bodiesStatus?.state !== "captured") return persist(summary("disabled", { reason: bodiesStatus?.reason ?? "scanner-off" }));
+      if (!ring.status().ok) return persist(summary("unavailable", { reason: "key-unavailable" }));
       const skipped = { ...(bodiesStatus.skipped ?? {}) };
       const bump = (r, n = 1) => (skipped[r] = (skipped[r] ?? 0) + n);
       const allowed = [];
@@ -51,27 +66,62 @@ export function createBodyService({ config, db, now = Date.now, ring, store }) {
         if (!isFixtureHost(hosts, hostOfUrl(b.url))) bump("host-not-allowed");
         else allowed.push({ ...b, url: redactUrl(b.url) });
       }
-      if (!allowed.length) return summary("none", { skipped });
+      if (!allowed.length) return persist(summary("none", { skipped }));
       if (!scanExists(scanId, userId)) {
         bump("scan-gone", allowed.length);
-        return summary("none", { skipped });
+        return summary("none", { skipped }); // the scan is gone: no record is kept either
       }
       let out;
       try {
         out = store.saveBodies({ userId, scanId, bodies: allowed });
       } catch (err) {
-        if (err?.code === "key_unavailable") return summary("unavailable", { reason: "key-unavailable", skipped });
+        if (err?.code === "key_unavailable") return persist(summary("unavailable", { reason: "key-unavailable", skipped }));
         console.error(JSON.stringify({ event: "bodies_save_failed", error: String(err?.message).slice(0, 120) }));
-        return summary("unavailable", { reason: "store-error", skipped });
+        return persist(summary("unavailable", { reason: "store-error", skipped }));
       }
       for (const [k, v] of Object.entries(out.skipped)) bump(k, v);
       const bytes = out.saved.reduce((n, b) => n + b.bytes, 0);
-      return summary(out.saved.length ? "saved" : "none", { saved: out.saved.length, bytes, expiresAt: out.saved[0]?.expiresAt ?? null, skipped });
+      return persist(summary(out.saved.length ? "saved" : "none", { saved: out.saved.length, bytes, expiresAt: out.saved[0]?.expiresAt ?? null, skipped }));
+    },
+
+    // A scan that asked to keep responses but could not even try (the keys are unusable): recorded and summarised.
+    noteUnavailable(userId, scanId, reason) {
+      const summary = { requested: true, state: "unavailable", reason, saved: 0, bytes: 0, expiresAt: null, skipped: {} };
+      try {
+        store.recordCapture({ userId, scanId, state: "unavailable", reason, skipped: {}, requests: [] });
+      } catch {
+        // see saveFromScan
+      }
+      return summary;
+    },
+
+    // What the viewer needs about one scan: the state, the counts and reasons, the addresses and what is saved (never text).
+    report(userId, scanId) {
+      const c = store.getCapture(userId, scanId);
+      if (!c) return { requested: false, state: "none", reason: null, saved: 0, bytes: 0, expiresAt: null, skipped: {}, requests: [], items: [] };
+      const items = store.list(userId, scanId);
+      let state = c.state;
+      let reason = c.reason;
+      if (c.state === "saved") {
+        if (c.expired) state = "expired";
+        else if (!items.length) [state, reason] = ["unavailable", "key-unavailable"];
+        else state = "captured";
+      } else if (c.state === "none") state = "skipped";
+      return { requested: true, state, reason, saved: c.saved, bytes: c.bytes, expiresAt: c.expiresAt, skipped: c.skipped, requests: c.requests, items };
     },
 
     list: (userId, scanId) => store.list(userId, scanId),
     read: (userId, scanId, seq) => store.read(userId, scanId, seq),
-    deleteBodies: (userId, scanId) => store.deleteBodies(userId, scanId),
+    // The decision is written to the ledger FIRST, then carried out: a crash in between leaves a recorded deletion for the
+    // next start-up to finish, never a deletion the ledger does not know about (which a restored old copy could undo).
+    deleteBodies(userId, scanId) {
+      try {
+        record(db, "bodies_deleted", scanId);
+      } catch (err) {
+        console.error(JSON.stringify({ event: "ledger_write_failed", error: String(err?.message).slice(0, 120) })); // the deletion still happens
+      }
+      return store.deleteBodies(userId, scanId);
+    },
     deleteScan: (scanId) => store.deleteScan(scanId),
     deleteUser: (userId, opts) => store.deleteUser(userId, opts),
 

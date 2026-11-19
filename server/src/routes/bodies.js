@@ -33,8 +33,18 @@ export function bodyRoutes({ db, bodies, now }) {
 
   router.get("/scans/:id/responses", (req, res) => {
     if (!owned(req)) return notFound(res);
+    // What happened to this scan's capture (state, counts, reasons, addresses) and what is saved. Never any text.
+    const r = bodies.report(req.user.id, req.params.id);
     res.json({
-      items: bodies.list(req.user.id, req.params.id).map((b) => ({ seq: b.seq, url: b.url, type: b.type, mime: b.mime, bytes: b.bytes, textSha256: b.textSha256, expiresAt: b.expiresAt })),
+      requested: r.requested,
+      state: r.state, // none | captured | skipped | disabled | unavailable | expired | deleted
+      reason: r.reason,
+      saved: r.saved,
+      bytes: r.bytes,
+      expiresAt: r.expiresAt,
+      skipped: r.skipped,
+      requests: r.requests, // { url, reason } for scripts and stylesheets that were seen but not kept
+      items: r.items.map((b) => ({ seq: b.seq, url: b.url, type: b.type, mime: b.mime, bytes: b.bytes, textSha256: b.textSha256, expiresAt: b.expiresAt })),
       note: "Text as decoded by the scanner's browser, not the bytes on the wire. textSha256 is a hash of that decoded UTF-8 text.",
     });
   });

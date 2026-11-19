@@ -159,7 +159,7 @@ test("the sweep removes expired, orphaned, unreadable and clock-skewed bodies", 
   const { clock, ring, store } = setup();
   store.saveBodies({ userId: "u1", scanId: sid("a"), bodies: [body()] });
   store.saveBodies({ userId: "u1", scanId: sid("b"), bodies: [body()] });
-  assert.deepEqual(store.sweep({ scanExists: (id) => id === sid("a") }), { expired: 0, clockBack: 0, keyLost: 0, orphans: 1, tombstones: 0 }, "a body whose scan is gone is removed");
+  assert.deepEqual(store.sweep({ scanExists: (id) => id === sid("a") }), { expired: 0, clockBack: 0, keyLost: 0, orphans: 1, tombstones: 0, ledger: 0 }, "a body whose scan is gone is removed");
   assert.equal(store.stats().rows, 1);
 
   clock.now = T0 + 2 * DAY - 1; // within the ring's window of the body's day? no: today's key was written on day 0
