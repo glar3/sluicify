@@ -59,7 +59,7 @@ jsonl() { # print probe lines as PASS/FAIL and count them
     esac
   done
 }
-cleanup() { docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1; "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; }
+cleanup() { [ "${FW_APPLIED:-0}" = 1 ] && ${SUDO:-} bash scripts/host-firewall/apply.sh rollback >/dev/null 2>&1; docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1; "${DC[@]}" down -v --remove-orphans >/dev/null 2>&1; rm -rf "$TMP"; }
 trap cleanup EXIT
 
 section "Build and start (project $PROJ, fake secrets, scanner env deliberately polluted with fake secrets)"
@@ -146,6 +146,34 @@ for c in a b; do
 done
 docker rm -f p1-failclosed-a p1-failclosed-b p1-victim >/dev/null 2>&1
 
+section "Host firewall: the one boundary Docker's own rules do not provide (a container reaching the HOST itself)"
+# Docker's `internal: true` stops FORWARDED traffic. A packet from the scanner to the scan bridge's own address is not
+# forwarded: it is delivered to the host, so anything listening on the host (sshd on a CI runner) can answer it. Only the
+# host firewall (scripts/host-firewall/) closes that. With APPLY_HOST_FIREWALL=1 this run loads that table for its own
+# bridges, proves it, and removes it at the end. Without the flag nothing here is applied and the network probe below
+# reports whatever this host's own listeners allow, which is the honest result for an unfirewalled host.
+FW_APPLIED=0
+SUDO=""; [ "$(id -u)" = 0 ] || SUDO="sudo"
+FW_SCRIPT=scripts/host-firewall/apply.sh
+if [ "${APPLY_HOST_FIREWALL:-0}" = 1 ]; then
+  FW_RESOLVERS=$(for f in /run/systemd/resolve/resolv.conf /etc/resolv.conf; do [ -r "$f" ] && awk '/^nameserver/ && $2 ~ /^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$/ && $2 !~ /^127\./ {print $2}' "$f"; done | sort -u | paste -sd, -)
+  [ -n "$FW_RESOLVERS" ]; check "found the host's DNS resolvers for the firewall's DNS rule (${FW_RESOLVERS:-none})" $?
+  SCNGW=$(docker network inspect "${PROJ}_scan" --format '{{range .IPAM.Config}}{{.Gateway}}{{end}}')
+  echo "      scan network gateway address (on the host): $SCNGW"
+  # baseline, informational only: is anything on this host answering on the scan bridge's address before the table is loaded?
+  base=$(docker exec "$SCN" node -e 'const s=require("net").connect({host:process.argv[1],port:22,timeout:3000});s.on("connect",()=>{console.log("connected");process.exit(0)});s.on("error",()=>{console.log("refused");process.exit(0)});s.on("timeout",()=>{console.log("timeout");process.exit(0)})' "$SCNGW" 2>&1)
+  echo "RESID baseline, before the firewall table is loaded: scanner to $SCNGW:22 -> $base"
+  if [ -n "$FW_RESOLVERS" ] && $SUDO env PROJECT="$PROJ" FRONT_BRIDGE=sluicv-front SCAN_BRIDGE=sluicv-scan OUT_BRIDGE=sluicv-out RESOLVERS="$FW_RESOLVERS" bash "$FW_SCRIPT" apply >"$TMP/fw-apply.log" 2>&1; then
+    FW_APPLIED=1
+    ok "the host firewall table loaded (syntax check, bridge-name check and load all passed)"
+    $SUDO bash "$FW_SCRIPT" confirm >/dev/null 2>&1; check "the dead-man switch was cancelled, so the table stays for the rest of this run" $?
+  else
+    no "the host firewall table loaded" "$(tail -3 "$TMP/fw-apply.log" 2>/dev/null | tr '\n' ' ')"
+  fi
+else
+  echo "SKIP  host firewall not applied (APPLY_HOST_FIREWALL is not 1): host-bound isolation is NOT verified on this host"
+fi
+
 section "Network enforcement from inside the scanner (what a compromised browser could try)"
 # A stand-in for "any private host": a disposable server on the gateway's own OUTBOUND network.
 OUTNET="${PROJ}_outbound"
@@ -155,6 +183,11 @@ VICTIM=$(docker inspect p1-victim --format "{{(index .NetworkSettings.Networks \
 SCNIP=$(docker inspect "$SCN" --format "{{(index .NetworkSettings.Networks \"${PROJ}_scan\").IPAddress}}")
 echo "      stand-in private host on the outbound network: $VICTIM; scanner address: $SCNIP"
 jsonl net < <(docker exec -i "$SCN" node --input-type=module - "$APPIP" "$VICTIM" < scripts/isolation/net-probe.mjs)
+if [ "$FW_APPLIED" = 1 ]; then
+  # the rule that stopped the connection must be the rule that counted it (not some unrelated drop)
+  hits=$($SUDO nft -j list table inet sluicify_fw | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{let n=0;for(const o of JSON.parse(s).nftables){const r=o.rule;if(r&&r.comment==="input-from-bridge-drop")for(const x of r.expr)if(x.counter)n+=x.counter.packets}console.log(n)})')
+  [ "${hits:-0}" -gt 0 ]; check "the input-from-bridge-drop rule counted the scanner's attempts on the host's bridge address (${hits:-0} packets)" $?
+fi
 
 section "Compromised GATEWAY (separately from a compromised scanner): what it holds and what Docker still stops, then the limits, shown not hidden"
 jsonl gateway < <(docker exec -i "$EGR" node --input-type=module - "$APPIP" "$VICTIM" "$SCNIP" "$FAKE1" "$FAKE2" "$FAKE3" < scripts/isolation/gateway-probe.mjs)
@@ -178,21 +211,50 @@ jsonl handoff-after < "$TMP/handoff2"
 
 section "Client-IP attribution: only the tunnel's fixed address is believed (disposable stand-in tunnel; never the real tunnel)"
 STANDIN=$("${DC[@]}" ps -q tunnel-standin)
-logs_ips() { docker logs "$APP" 2>&1 | grep '"event":"sign_in_failed"' | tail -n "$1" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(s.trim().split("\n").map(l=>JSON.parse(l).ip.replace(/^::ffff:/,"")).join(",")))'; }
+UNTRUSTED=$("${DC[@]}" ps -q untrusted-standin)
+UNTRUSTED_IP=$(docker inspect "$UNTRUSTED" --format "{{(index .NetworkSettings.Networks \"${PROJ}_front\").IPAddress}}")
+# Only log lines written AFTER this call are looked at. Reading "the last five lines" instead would re-read an
+# earlier test's lines whenever a probe sent nothing, and report that stale evidence as this caller's result.
+FORGED_COUNT=5
+mark_log() { LOG_MARK=$(docker logs "$APP" 2>&1 | grep -c '"event":"sign_in_failed"'); }
+new_ips() { docker logs "$APP" 2>&1 | grep '"event":"sign_in_failed"' | tail -n "+$((LOG_MARK+1))" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(s.trim().split("\n").filter(Boolean).map(l=>JSON.parse(l).ip.replace(/^::ffff:/,"")).join(",")))'; }
+count_ips() { [ -z "$1" ] && echo 0 || echo "$1" | tr ',' '\n' | wc -l | tr -d ' '; }
+# A caller's five forged requests must all be attributed to one address that is not any forged value and not the tunnel's.
+# Fewer than five new lines means the requests did not arrive: that is unverified, never a pass.
+check_untrusted_attribution() { # $1 caller label, $2 expected single address ("" = any one address)
+  local ips n
+  ips=$(new_ips); n=$(count_ips "$ips")
+  if [ "$n" != "$FORGED_COUNT" ]; then no "$1: expected $FORGED_COUNT new log lines for the $FORGED_COUNT forged requests (unverified)" "saw $n: $ips"; return; fi
+  case "$ips" in
+    *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) no "$1: forged X-Forwarded-For was believed" "$ips";;
+    *) if [ "$(echo "$ips" | tr ',' '\n' | sort -u | wc -l)" != 1 ]; then no "$1: requests attributed inconsistently" "$ips"
+       elif [ -n "${2:-}" ] && [ "$ips" != "$(echo "$2,$2,$2,$2,$2")" ]; then no "$1: attributed to the wrong address" "$ips (expected $2)"
+       else ok "$1 cannot choose its IP: all five forged requests were attributed to one real address ($(echo "$ips" | cut -d, -f1))"; fi;;
+  esac
+}
 # positive control: the stand-in tunnel (the trusted address) is believed, and a non-address falls back to its own address
+mark_log
 jsonl identity-trusted < <(docker exec -i "$STANDIN" node --input-type=module - "app:3000" trusted < scripts/isolation/identity-probe.mjs)
-[ "$(logs_ips 5)" = "203.0.113.50,203.0.113.51,$TUNNEL_IP,2001:db8::77,203.0.113.50" ]; check "app attributes forwarded visitors from the trusted tunnel address correctly (and a non-address to the tunnel itself)" $?
-# negative control 1: the gateway, a different container whose route to the app is Docker forwarding between bridges
-jsonl identity-gateway < <(docker exec -i "$EGR" node --input-type=module - "$APPIP:3000" untrusted < scripts/isolation/identity-probe.mjs)
-ips=$(logs_ips 5)
-case "$ips" in *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) no "the gateway's forged X-Forwarded-For was believed" "$ips";; *) [ "$(echo "$ips" | tr ',' '\n' | sort -u | wc -l)" = 1 ] && ok "the gateway cannot choose its IP: all five forged requests were attributed to its one real address ($ips)" || no "gateway requests attributed inconsistently" "$ips";; esac
-# negative control 2: a direct caller on the host's published loopback port
+[ "$(new_ips)" = "203.0.113.50,203.0.113.51,$TUNNEL_IP,2001:db8::77,203.0.113.50" ]; check "app attributes forwarded visitors from the trusted tunnel address correctly (and a non-address to the tunnel itself)" $?
+# negative control 1: an ordinary container on the front network that CAN reach the app but is not a trusted proxy
+mark_log
+jsonl identity-untrusted < <(docker exec -i "$UNTRUSTED" node --input-type=module - "app:3000" untrusted < scripts/isolation/identity-probe.mjs)
+check_untrusted_attribution "an untrusted container on the app's own network" "$UNTRUSTED_IP"
+# negative control 2: the gateway. It is on the scan and outbound networks only, so Docker's bridge isolation should stop it
+# reaching the app at all. If it can, the forged requests must still not be believed. If it cannot, the forged-header
+# control was NOT exercised from this caller, and that is reported as skipped rather than passed.
+mark_log
+gw_out=$(docker exec -i "$EGR" node --input-type=module - "$APPIP:3000" untrusted < scripts/isolation/identity-probe.mjs)
+case "$gw_out" in
+  *'"skipped":true'*) echo "SKIP  the gateway cannot reach the app at $APPIP:3000 (bridge isolation holds), so the forged-header control was not exercised from it; the untrusted container above covers that control";;
+  *) jsonl identity-gateway <<<"$gw_out"; check_untrusted_attribution "the gateway" "";;
+esac
+# negative control 3: a direct caller on the host's published loopback port
+mark_log
 for v in "203.0.113.50" "198.51.100.7, 203.0.113.51" "garbage" "2001:db8::77" "203.0.113.50"; do
   curl -s -o /dev/null -H "x-forwarded-for: $v" "localhost:$PORT/auth/google/callback?state=probe"
 done
-ips=$(logs_ips 5)
-case "$ips" in *203.0.113.*|*198.51.100.*|*2001:db8*|*garbage*|*"$TUNNEL_IP"*) no "a direct caller's forged X-Forwarded-For was believed" "$ips";; *) [ "$(echo "$ips" | tr ',' '\n' | sort -u | wc -l)" = 1 ] && ok "a direct caller on the published port cannot choose its IP ($ips)" || no "direct caller attributed inconsistently" "$ips";; esac
-# the same forged requests, aimed at the gateway-to-app path, must also count against ONE bucket (the probe checked the counts)
+check_untrusted_attribution "a direct caller on the published port" ""
 
 section "Backup and restore on the real container volume (synthetic rows, disposable volume)"
 jsonl backup < <(docker exec -i "$APP" node --input-type=module - < scripts/isolation/backup-probe.mjs)

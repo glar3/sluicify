@@ -102,5 +102,11 @@ jobs:
       # enough, it reports itself unhealthy and the check below fails, which is the intended outcome.
       - name: Allow user namespaces on the runner
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
+      # The scanner-to-host boundary is enforced by scripts/host-firewall/, not by Docker. The check loads that table
+      # for the disposable stack's own bridges only (CI VM, removed at the end) and fails if it cannot.
+      - name: Install nftables
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq nftables
       - name: Build and verify the three-container stack
+        env:
+          APPLY_HOST_FIREWALL: "1"
         run: bash scripts/verify-isolation.sh

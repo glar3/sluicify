@@ -15,3 +15,11 @@ services:
     networks:
       front:
         ipv4_address: ${TUNNEL_IP}
+
+  # An ordinary container on the front network with NO fixed address: it is handed one from the upper half of the
+  # range, so it is never a trusted proxy. The negative control for forged X-Forwarded-For needs a caller that can
+  # actually reach the app (the egress gateway cannot, which is itself an isolation property).
+  untrusted-standin:
+    image: node:24-slim
+    command: ["sleep", "infinity"]
+    networks: [front]
