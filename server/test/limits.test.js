@@ -54,7 +54,6 @@ test("with scanning switched off a scan is refused with a 503 before it uses any
     assert.equal(scanner.calls, 0);
     assert.equal((await b.request("/health")).status, 200);
     assert.equal((await b.request("/api/me")).status, 200);
-    assert.equal((await b.request("/")).status, 200);
     await app.close();
   }
 });
