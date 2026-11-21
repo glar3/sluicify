@@ -279,5 +279,16 @@ const cases = [
   ["charset utf-16 declared", { ...ok, resHeaders: { "content-type": "text/css;charset=utf-16" } }, "non-utf8-charset-declared"],
   ["missing request extra info fails closed", { ...ok, reqHeaders: null }, "headers-incomplete"],
   ["missing response extra info fails closed", { ...ok, resHeaders: null }, "headers-incomplete"],
+  ["an address longer than the limit is never kept, before any other check", { ...ok, urlTooLong: true, hostOk: true }, "url-too-long"],
 ];
+
+test("LONG URL: a script whose address is longer than the limit is not retrieved and says why; the next one is kept", async () => {
+  const long = `http://x/long.js?q=${"a".repeat(2100)}`;
+  const { r, f } = await run((s) => { life(s, "l", { url: long }); life(s, "s"); });
+  assert.equal(r.bodies.length, 1, "only the ordinary script is kept");
+  assert.ok(r.bodies[0].url.endsWith("/s.js"));
+  assert.equal(f.bodyCalls().length, 1, "the long one was never even read");
+  const skippedLong = r.skipped.find((x) => x.url.startsWith("http://x/long.js"));
+  assert.equal(skippedLong?.reason, "url-too-long");
+});
 for (const [name, rec, want] of cases) test(name, () => assert.equal(ineligibleReason(rec), want));

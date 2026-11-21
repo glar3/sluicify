@@ -13,6 +13,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { chromium, firefox, webkit } from "playwright";
+
+// BROWSER_CHANNEL=chrome runs the Chromium engine on an installed Chrome (like the other e2e files), for machines without
+// Playwright's own Chromium. Unset (CI), Playwright's bundled Chromium is used.
+const channel = process.env.BROWSER_CHANNEL || undefined;
 import { openDb } from "../src/db/db.js";
 import { config } from "../src/config.js";
 import { createApp } from "../src/app.js";
@@ -115,7 +119,7 @@ async function seed(page) {
 
 // One Chromium sign-in makes the session (and the sample data); every engine reuses its cookies.
 const session = await (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ channel });
   const c = await b.newContext({ ignoreHTTPSErrors: true });
   const page = await c.newPage();
   fake.who.sub = "layout-user";
@@ -130,7 +134,7 @@ const session = await (async () => {
 
 // An account with groups but no scans or links: the plain "nothing yet" state, no empty group blocks beside it.
 const bare = await (async () => {
-  const b = await chromium.launch();
+  const b = await chromium.launch({ channel });
   const c = await b.newContext({ ignoreHTTPSErrors: true });
   const page = await c.newPage();
   fake.who.sub = "layout-bare";
@@ -152,7 +156,7 @@ try {
     let browser;
     if (engineName === "webkit" && !tls) continue;
     try {
-      browser = await engine.launch();
+      browser = await engine.launch(engineName === "chromium" ? { channel } : {});
     } catch {
       console.log(`- ${engineName}: not installed here, skipped`);
       continue;

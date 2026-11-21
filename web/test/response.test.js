@@ -169,3 +169,14 @@ test("real mode words its reasons without test fixtures, and synthetic wording i
   assert.deepEqual([sk.kind, sk.reason], ["skipped", "host-not-allowed"]);
   assert.match(sk.text, /public web addresses/);
 });
+
+test("an over-long address says it was not kept, matched by the shortened address the scanner reported", () => {
+  const long = `https://cdn.example.com/lib.js?q=${"a".repeat(2100)}`;
+  const r = report({ requests: [{ url: long.slice(0, 2048), reason: "url-too-long" }] });
+  const v = responseFor(entry(long), r);
+  assert.deepEqual([v.kind, v.reason], ["skipped", "url-too-long"]);
+  assert.match(v.text, /longer than 2048 characters/);
+  assert.equal(responseFor(entry(long), r, "real").kind, "skipped", "the same in real mode");
+  assert.equal(responseFor(entry(`https://cdn.example.com/other.js?q=${"a".repeat(2100)}`), r).kind, "not-observed", "only the address that starts with it");
+  assert.equal(responseFor(entry(long), report({ requests: [{ url: long.slice(0, 2048), reason: "set-cookie" }] })).kind, "not-observed", "a prefix match only for this reason");
+});

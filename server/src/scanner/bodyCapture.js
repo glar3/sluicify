@@ -29,6 +29,9 @@ export const CAPTURE_TIMING = {
 const JS_MIME = new Set(["application/javascript", "text/javascript", "application/x-javascript", "application/ecmascript", "text/ecmascript"]);
 const lower = (h = {}) => Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), String(v)]));
 const shortUrl = (u) => String(u).slice(0, CAPTURE_LIMITS.urlChars); // a data: URL can be megabytes: tracked state stays bounded
+// An address longer than that is never kept: its record could only carry a shortened address, which the viewer cannot
+// match to the scan's request, and the host check must see the whole address.
+const tooLong = (u) => String(u ?? "").length > CAPTURE_LIMITS.urlChars;
 const withTimeout = (p, ms, label) =>
   new Promise((resolve, reject) => {
     const t = setTimeout(() => reject(Object.assign(new Error(`${label} timed out`), { timeout: true })), ms);
@@ -42,6 +45,7 @@ const withTimeout = (p, ms, label) =>
 export function ineligibleReason(r) {
   if (r.method !== "GET") return "not-get";
   if (r.type !== "Script" && r.type !== "Stylesheet") return "not-script-or-stylesheet";
+  if (r.urlTooLong) return "url-too-long";
   if (r.hostOk === false) return "host-not-allowed";
   if (r.status !== 200) return "status-not-200";
   const mime = (r.mime || "").toLowerCase();
@@ -205,10 +209,12 @@ export async function startBodyCapture(context, page, { caps = {}, mode = "on-fi
     early.delete(id);
     ended.delete(id);
     const url = shortUrl(e.request.url);
+    const urlTooLong = tooLong(e.request.url);
     recs.set(id, {
       id,
       url,
-      hostOk: Boolean(hostAllowed(url)),
+      urlTooLong,
+      hostOk: !urlTooLong && Boolean(hostAllowed(e.request.url)),
       method: e.request.method,
       type: e.type,
       decoded: 0,
@@ -236,8 +242,9 @@ export async function startBodyCapture(context, page, { caps = {}, mode = "on-fi
     r.mime = e.response.mimeType;
     r.type = e.type ?? r.type;
     r.resMain = lower(e.response.headers);
+    if (e.response.url && tooLong(e.response.url)) r.urlTooLong = true;
     r.url = shortUrl(e.response.url || r.url);
-    r.hostOk = Boolean(hostAllowed(r.url));
+    r.hostOk = !r.urlTooLong && Boolean(hostAllowed(e.response.url || r.url));
     if (e.response.fromDiskCache || e.response.fromPrefetchCache || e.response.fromServiceWorker) r.fromCache = true;
   });
   // headers are MERGED across hops: a redirect hop's extra info can arrive late, and a Set-Cookie on either skips (fail closed)

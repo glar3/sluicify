@@ -81,6 +81,20 @@ test("Rescan always scans and makes a new version; the old one stays", async () 
   await app.close();
 });
 
+test("the recent-scans list carries the scan's private name and group (the start page shows the name)", async () => {
+  const { app, user, scan } = await setup();
+  const a = await user("g-a");
+  const s = await scan(a);
+  const group = await (await a.request("/api/scan-groups", { method: "POST", body: { name: "Work" } })).json();
+  assert.equal((await a.request(`/api/scans/${s.id}`, { method: "PATCH", body: { name: "My pricing page", groupId: group.id } })).status, 204);
+  const [row] = await (await a.request("/api/scans")).json();
+  assert.deepEqual([row.id, row.name, row.groupId], [s.id, "My pricing page", group.id]);
+  assert.equal((await a.request(`/api/scans/${s.id}`, { method: "PATCH", body: { name: null, groupId: null } })).status, 204);
+  const [cleared] = await (await a.request("/api/scans")).json();
+  assert.deepEqual([cleared.name, cleared.groupId], [null, null], "cleared fields come back as null, not missing");
+  await app.close();
+});
+
 test("accounts never see or reuse each other's scans", async () => {
   const { app, scanner, user, scan } = await setup();
   const a = await user("g-a");

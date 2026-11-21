@@ -145,7 +145,7 @@ export function getScan(db, userId, id, now) {
 export function listScans(db, userId, now) {
   return db
     .prepare(
-      `SELECT s.id, s.url, s.grade, s.total, s.trackers, s.captured_at, s.expires_at, u.fresh_seconds,
+      `SELECT s.id, s.url, s.grade, s.total, s.trackers, s.captured_at, s.expires_at, s.name, s.group_id, u.fresh_seconds,
               (SELECT count(*) FROM shares h WHERE h.scan_id = s.id AND h.revoked_at IS NULL AND h.expires_at > ?) AS shares
        FROM scans s JOIN users u ON u.id = s.user_id
        WHERE s.user_id = ? AND s.expires_at > ? ORDER BY s.captured_at DESC`,

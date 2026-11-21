@@ -56,6 +56,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
       - run: npx oxlint
+      # masking, the response-viewer states and wording, and the other web unit tests
+      - run: npm test
       - run: npm run build
       # Production dependencies only, like the server job. The web build tooling (vite, tailwind)
       # does not ship; GHSA-fc5q-39xc-vjpf (picomatch, every published version) has no fix yet.
@@ -110,3 +112,16 @@ jobs:
         env:
           APPLY_HOST_FIREWALL: "1"
         run: bash scripts/verify-isolation.sh
+      # Response capture in the real, sandboxed Chromium of the scanner image just built (sluicifyverify-scanner), in
+      # disposable --network none containers: fixture mode, real mode (built, off everywhere) with and without the
+      # scanner's own switch, hostile text, and both viewer UIs. Nothing here reaches any network. It needs a web build.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Build the web app for the viewer checks
+        working-directory: web
+        run: npm ci && npm run build
+      - name: Response capture in the sandboxed Chromium
+        run: bash scripts/isolation/run-capture-e2e.sh

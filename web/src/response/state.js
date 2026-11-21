@@ -5,6 +5,8 @@
 // that into one plain-English state for the request being inspected. It never implies anything was fetched again.
 
 export const KEPT_TYPES = new Set(["script", "stylesheet"]);
+// The scanner never keeps a file whose address is longer than this (CAPTURE_LIMITS.urlChars on the server).
+export const URL_LIMIT = 2048;
 
 // Reason words from the scanner and the app -> a sentence for people.
 const REASONS = {
@@ -27,6 +29,7 @@ const REASONS = {
   "re-encoded-not-byte-exact": "The browser changed its encoding, so it could not be kept as received.",
   "contains-nul": "It contained binary data, so it was not kept.",
   "binary-or-base64": "It was binary, which this build does not keep.",
+  "url-too-long": "Its address is longer than 2048 characters, so it was not kept.",
   empty: "The response was empty.",
   "length-header-mismatch": "Its size did not match what the server said, so it was not kept.",
   "accounting-incomplete": "The scanner could not account for all of its bytes, so it was not kept.",
@@ -82,6 +85,7 @@ const SHORT = {
   "not-valid-utf8-or-lossy-decode": "not valid UTF-8",
   "unfinished-endless-or-aborted": "never finished",
   "served-from-cache": "from cache",
+  "url-too-long": "address too long",
 };
 export const reasonShort = (reason, mode = "synthetic") =>
   mode === "real" && reason === "host-not-allowed" ? "not a public address" : (SHORT[reason] ?? String(reason).replace(/-/g, " "));
@@ -108,7 +112,8 @@ export function responseFor(entry, report, mode = "synthetic") {
   if (!KEPT_TYPES.has(entry.type)) return { kind: "not-eligible", text: real ? "Only scripts and stylesheets can be kept." : "Only scripts and stylesheets can be kept in this test build." };
   const item = (report.items ?? []).find((i) => i.url === entry.url);
   if (item) return { kind: "captured", item, text: "Saved when this scan ran." };
-  const why = (report.requests ?? []).find((r) => r.url === entry.url);
+  // A reported address is shortened to the limit, so an over-long one is matched by its start.
+  const why = (report.requests ?? []).find((r) => r.url === entry.url || (r.reason === "url-too-long" && entry.url.startsWith(r.url)));
   if (why) return { kind: "skipped", reason: why.reason, text: reasonText(why.reason, mode) };
   return { kind: "not-observed", text: "The scanner did not report this request as a script or stylesheet it could keep, so there is nothing saved for it." };
 }

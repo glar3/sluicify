@@ -16,7 +16,8 @@ import { isBlockedLiteralHost, parseTarget } from "../middleware/validateUrl.js"
 //   docs/devel/plans/response-capture-poc.md). The app needs BODY_CAPTURE_MODE=real and the scanner needs its own
 //   BODY_CAPTURE_SCANNER_MODE=real. A body or a final page is kept only if its address is an ordinary public web address:
 //   http or https, port 80 or 443, no credentials in the URL, not an IP literal in a private or special range, not
-//   localhost or a single-label name. The browser reached it through the egress gateway, which already refused anything
+//   localhost, a single-label name, or a special-use or private-network name (.local, .internal, .home.arpa, .invalid,
+//   .onion). The browser reached it through the egress gateway, which already refused anything
 //   private; this is a second check that needs no DNS. Every credential, cookie and cache exclusion in bodyCapture.js
 //   applies unchanged.
 //
@@ -64,6 +65,10 @@ export const hostOfUrl = (raw) => {
 // The scanner's own mode: "real" only for exactly that word, anything else (unset, a typo) is the fixture default.
 export const parseScannerCaptureMode = (text) => (String(text ?? "").trim().toLowerCase() === "real" ? "real" : "fixture");
 
+// Names that only mean something on a private network or are reserved never to be public (RFC 6761, RFC 6762, RFC 8375,
+// RFC 7686, and ICANN's .internal). The gateway's DNS check is the main guard; this is the second one.
+const SPECIAL_USE = [".localhost", ".local", ".internal", ".home.arpa", ".invalid", ".onion"];
+
 // Real mode: may text from this address be kept? An ordinary public web address only (see the header).
 export function isRealCaptureUrl(raw) {
   let url;
@@ -74,7 +79,7 @@ export function isRealCaptureUrl(raw) {
   }
   const host = url.hostname.toLowerCase().replace(/\.$/, "");
   if (!host || isBlockedLiteralHost(host)) return false;
-  if (host === "localhost" || host.endsWith(".localhost")) return false;
+  if (host === "localhost" || SPECIAL_USE.some((s) => host.endsWith(s))) return false;
   if (!host.startsWith("[") && !host.includes(".")) return false; // a single-label name only resolves on a private network
   return true;
 }
