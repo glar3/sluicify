@@ -2,7 +2,7 @@ import { expiresIn, formatBytes, reasonShort, reasonText } from "../../response/
 
 // One quiet line under a scan that asked to keep responses: what was kept and, in words, what was not. The summary is
 // counts and reasons only (the server never puts response text in the scan's own answer).
-export function CaptureNotice({ summary }) {
+export function CaptureNotice({ summary, mode }) {
   if (!summary?.requested) return null;
   const skipped = Object.entries(summary.skipped ?? {}).filter(([, n]) => n > 0);
   let line;
@@ -11,12 +11,12 @@ export function CaptureNotice({ summary }) {
   } else if (summary.state === "none") {
     line = "Nothing was kept from this scan.";
   } else {
-    line = `Nothing was kept. ${reasonText(summary.reason)}`;
+    line = `Nothing was kept. ${reasonText(summary.reason, mode)}`;
   }
   return (
     <div role="status" data-testid="capture-notice" className="mx-auto mb-3 max-w-[1200px] rounded-md border border-border bg-surface px-4 py-3 text-xs text-muted">
       <p className="text-ink">{line}</p>
-      {skipped.length > 0 && <p className="mt-1">Not kept: {skipped.map(([k, n]) => `${reasonShort(k)} ${n}`).join(", ")}.</p>}
+      {skipped.length > 0 && <p className="mt-1">Not kept: {skipped.map(([k, n]) => `${reasonShort(k, mode)} ${n}`).join(", ")}.</p>}
     </div>
   );
 }

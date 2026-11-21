@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { MAX_MASK_CHARS, describeMasking, maskText } from "../src/response/mask.js";
-import { expiresIn, formatBytes, isFixtureAddress, languageOf, reasonText, responseFor } from "../src/response/state.js";
+import { expiresIn, formatBytes, isFixtureAddress, languageOf, offersCapture, reasonShort, reasonText, responseFor } from "../src/response/state.js";
 
 // All values below are FAKE. Masking is best effort: these tests also pin down what it does NOT catch.
 
@@ -141,4 +141,31 @@ test("a value that was already masked by a more specific rule is not relabelled 
   assert.ok(text.includes('const token = "[masked: JWT]"'), text);
   assert.ok(text.includes('const password = "[masked: secret value]"'), text);
   assert.deepEqual(kinds, { JWT: 1, "secret value": 1 });
+});
+
+// ---- real mode (built, off everywhere): the offer and the wording ----
+test("real mode offers the opt-in for ordinary public addresses only; synthetic mode still only for its fixtures", () => {
+  const real = { mode: "real", hosts: [] };
+  for (const u of ["https://example.org/", "http://example.org/page", "https://example.org:443/x", "https://[2606:2800:220:1:248:1893:25c8:1946]/"]) assert.ok(offersCapture(real, u), u);
+  for (const u of ["", "nonsense", "ftp://example.org/", "https://example.org:8080/", "http://localhost/", "http://app.localhost/", "http://intranet/", "https://u:p@example.org/"]) {
+    assert.ok(!offersCapture(real, u), u);
+  }
+  const synthetic = { mode: "synthetic", hosts: ["fx.test"] };
+  assert.ok(offersCapture(synthetic, "https://fx.test/page") && !offersCapture(synthetic, "https://example.org/"), "synthetic mode never offers it for a real site");
+  assert.ok(!offersCapture(null, "https://example.org/"), "nothing is offered while the server announces nothing");
+});
+
+test("real mode words its reasons without test fixtures, and synthetic wording is unchanged", () => {
+  assert.match(reasonText("host-not-allowed"), /test fixtures/);
+  assert.match(reasonText("host-not-allowed", "real"), /ordinary public web addresses/);
+  assert.doesNotMatch(reasonText("final-host-not-allowed", "real"), /fixture/);
+  assert.equal(reasonShort("host-not-allowed", "real"), "not a public address");
+  assert.equal(reasonText("set-cookie", "real"), reasonText("set-cookie"), "every other reason reads the same in both modes");
+  const notRequested = responseFor(entry("https://example.org/a.js"), report({ requested: false, state: "none" }), "real");
+  assert.equal(notRequested.kind, "not-requested");
+  assert.doesNotMatch(notRequested.text, /fixture/);
+  assert.doesNotMatch(responseFor(entry("https://example.org/p.png", "image"), report(), "real").text, /test build/);
+  const sk = responseFor(entry("https://example.org/x.js"), report({ requests: [{ url: "https://example.org/x.js", reason: "host-not-allowed" }] }), "real");
+  assert.deepEqual([sk.kind, sk.reason], ["skipped", "host-not-allowed"]);
+  assert.match(sk.text, /public web addresses/);
 });

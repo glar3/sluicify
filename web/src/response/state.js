@@ -56,7 +56,15 @@ const REASONS = {
   "scan-not-saved": "The scan itself could not be saved, so nothing was kept.",
   "scanner-off": "The scanner did not capture responses for this scan.",
 };
-export const reasonText = (reason) => REASONS[reason] ?? "It was not kept.";
+// Real mode (ordinary public sites) words a few reasons differently: there are no test fixtures to talk about.
+const REAL_REASONS = {
+  "host-not-allowed": "Only ordinary public web addresses (http or https, standard ports) are kept, and this is not one.",
+  "final-host-not-allowed": "The page ended up somewhere that is not an ordinary public web address, so nothing was kept.",
+  "storage-full": "The response store is full, so nothing more could be kept.",
+};
+
+// mode: the deployment's capture mode from /api/config ("synthetic" or "real"); synthetic when not given.
+export const reasonText = (reason, mode = "synthetic") => (mode === "real" && REAL_REASONS[reason]) || REASONS[reason] || "It was not kept.";
 
 // Short noun phrases for counts ("set a cookie 1, too large 2")
 const SHORT = {
@@ -75,26 +83,33 @@ const SHORT = {
   "unfinished-endless-or-aborted": "never finished",
   "served-from-cache": "from cache",
 };
-export const reasonShort = (reason) => SHORT[reason] ?? String(reason).replace(/-/g, " ");
+export const reasonShort = (reason, mode = "synthetic") =>
+  mode === "real" && reason === "host-not-allowed" ? "not a public address" : (SHORT[reason] ?? String(reason).replace(/-/g, " "));
 
 // The server's report, or null while it loads.
 // -> { kind, reason?, item?, text }
 //   kind: loading | not-requested | not-eligible | captured | skipped | not-observed | disabled | unavailable | expired | deleted
-export function responseFor(entry, report) {
+export function responseFor(entry, report, mode = "synthetic") {
+  const real = mode === "real";
   if (!report) return { kind: "loading", text: "Looking up what was saved for this scan…" };
   if (!report.requested || report.state === "none") {
-    return { kind: "not-requested", text: "Responses were not kept for this scan. Scan a test fixture page with the option on to keep them." };
+    return {
+      kind: "not-requested",
+      text: real
+        ? "Responses were not kept for this scan. Tick the option to keep scripts and styles before you scan to keep them."
+        : "Responses were not kept for this scan. Scan a test fixture page with the option on to keep them.",
+    };
   }
   const { state, reason } = report;
-  if (state === "disabled") return { kind: "disabled", reason, text: `Nothing was kept for this scan. ${reasonText(reason)}` };
-  if (state === "unavailable") return { kind: "unavailable", reason, text: reasonText(reason) };
+  if (state === "disabled") return { kind: "disabled", reason, text: `Nothing was kept for this scan. ${reasonText(reason, mode)}` };
+  if (state === "unavailable") return { kind: "unavailable", reason, text: reasonText(reason, mode) };
   if (state === "expired") return { kind: "expired", text: "These responses were kept for 24 hours and have expired. They are deleted; the scan itself is unchanged and nothing was fetched again." };
   if (state === "deleted") return { kind: "deleted", text: "The saved responses for this scan were deleted. The scan itself is unchanged." };
-  if (!KEPT_TYPES.has(entry.type)) return { kind: "not-eligible", text: "Only scripts and stylesheets can be kept in this test build." };
+  if (!KEPT_TYPES.has(entry.type)) return { kind: "not-eligible", text: real ? "Only scripts and stylesheets can be kept." : "Only scripts and stylesheets can be kept in this test build." };
   const item = (report.items ?? []).find((i) => i.url === entry.url);
   if (item) return { kind: "captured", item, text: "Saved when this scan ran." };
   const why = (report.requests ?? []).find((r) => r.url === entry.url);
-  if (why) return { kind: "skipped", reason: why.reason, text: reasonText(why.reason) };
+  if (why) return { kind: "skipped", reason: why.reason, text: reasonText(why.reason, mode) };
   return { kind: "not-observed", text: "The scanner did not report this request as a script or stylesheet it could keep, so there is nothing saved for it." };
 }
 
@@ -114,6 +129,24 @@ export function expiresIn(expiresAt, now = Date.now()) {
   if (m < 90) return `in ${m} minute${m === 1 ? "" : "s"}`;
   const h = Math.round(ms / 3600000);
   return `in ${h} hour${h === 1 ? "" : "s"}`;
+}
+
+// Whether to OFFER the opt-in for this typed address (the server decides again, and refuses everything it does not allow).
+//   synthetic: one of the announced .test fixture hosts.
+//   real: an ordinary web address: http or https, the standard ports, a dotted name or a bracketed IPv6 literal, not
+//   localhost. Private IP literals are left to the server, which refuses them with a plain message.
+export function offersCapture(responseCapture, normalizedUrl) {
+  if (!responseCapture || !normalizedUrl) return false;
+  if (responseCapture.mode !== "real") return isFixtureAddress(responseCapture.hosts ?? [], normalizedUrl);
+  try {
+    const url = new URL(normalizedUrl);
+    const host = url.hostname.toLowerCase();
+    if (!["http:", "https:"].includes(url.protocol) || !["", "80", "443"].includes(url.port) || url.username || url.password) return false;
+    if (host === "localhost" || host.endsWith(".localhost")) return false;
+    return host.startsWith("[") || host.includes(".");
+  } catch {
+    return false;
+  }
 }
 
 // Whether the typed address is one the test facility may keep responses for (the server decides again, and refuses

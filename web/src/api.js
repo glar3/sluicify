@@ -28,8 +28,8 @@ const id = (v) => encodeURIComponent(v);
 
 export const api = {
   me: () => call("GET", "/api/me"),
-  // captureBodies: the visitor ticked the opt-in for a test fixture page. The server decides again and refuses anything
-  // that is not a fixture, so this flag alone never keeps anything.
+  // captureBodies: the visitor ticked the opt-in (for a test fixture page, or any public page in real mode). The server
+  // decides again and refuses anything its mode does not allow, so this flag alone never keeps anything.
   scan: (url, { rescan = false, captureBodies = false, signal } = {}) =>
     call("POST", "/api/scan", { url, ...(rescan ? { rescan } : {}), ...(captureBodies ? { captureBodies: true } : {}) }, signal),
   scans: () => call("GET", "/api/scans"),

@@ -29,8 +29,8 @@ const brush = (match) => ({ onMouseEnter: () => brushRows(match), onMouseLeave: 
 
 // shared: this is someone's shared copy. previews/onPreviews: whether media
 // may load from its host yet (shared pages ask first).
-// scanId and responseCapture (from the server's public config) add a Response tab: only when this deployment has the
-// fixture-only response facility, for a saved scan of the signed-in owner, never in a shared copy.
+// scanId and responseCapture (from the server's public config) add a Response tab: only when this deployment has response
+// capture switched on (fixture or real mode), for a saved scan of the signed-in owner, never in a shared copy.
 export function RequestDetail({ entry, onClose, shared = false, previews = true, onPreviews, titleId, scanId = null, responseCapture = null }) {
   const { copied, copy } = useCopy();
   const [full, setFull] = useState(false);
@@ -113,7 +113,7 @@ export function RequestDetail({ entry, onClose, shared = false, previews = true,
 
       {hasResponses && shownTab === "response" && (
         <div role="tabpanel" id="req-panel-response" aria-labelledby="req-tab-response">
-          <ResponseTab scanId={scanId} entry={entry} />
+          <ResponseTab scanId={scanId} entry={entry} mode={responseCapture?.mode} />
         </div>
       )}
 

@@ -373,8 +373,9 @@ test("configuration: synthetic mode needs .test hosts, its own directories and a
   assert.equal(parseBodiesConfig({}).mode, "off");
   assert.equal(parseBodiesConfig({ BODY_CAPTURE_MODE: "SYNTHETIC" }).mode, "synthetic", "case does not matter");
   const bad = (env, extra) => bodiesProblems(cfg({ ...ok, ...env }, extra));
-  assert.match(bad({ BODY_CAPTURE_MODE: "on" })[0], /must be "off" or "synthetic"/, "a typo does not mean off or on: it refuses to start");
-  assert.match(bad({ BODY_CAPTURE_MODE: "true" })[0], /must be "off" or "synthetic"/);
+  assert.match(bad({ BODY_CAPTURE_MODE: "on" })[0], /must be "off", "synthetic" or "real"/, "a typo does not mean off or on: it refuses to start");
+  assert.match(bad({ BODY_CAPTURE_MODE: "true" })[0], /must be "off", "synthetic" or "real"/);
+  assert.equal(parseBodiesConfig({ BODY_CAPTURE_MODE: "on" }).mode, "off", "and a typo is never treated as a mode");
   for (const hosts of ["example.com", "127.0.0.1", "localhost", "fx.test,example.com", "*.test", ""]) assert.ok(bad({ BODY_CAPTURE_FIXTURE_HOSTS: hosts }).length > 0, `hosts "${hosts}"`);
   assert.ok(bad({ BODY_STORE_DIR: "" }).some((p) => /BODY_STORE_DIR/.test(p)));
   assert.ok(bad({ BODY_KEY_DIR: "" }).some((p) => /BODY_KEY_DIR/.test(p)));
@@ -397,7 +398,9 @@ test("the compose file does not turn the facility on, and the scanner has no fix
   }
   if (compose !== null) assert.ok(!/BODY_CAPTURE|BODY_STORE|BODY_KEY/.test(compose), "no production service is configured for capture");
   assert.equal(baseConfig.bodies.mode, "off", "off in this environment");
-  assert.equal((await import("../src/scanner/settings.js")).settings.captureFixtureHosts.size, 0);
+  const scannerSettings = (await import("../src/scanner/settings.js")).settings;
+  assert.equal(scannerSettings.captureFixtureHosts.size, 0);
+  assert.equal(scannerSettings.captureMode, "fixture", "the scanner is not switched to real mode unless its own variable says so");
 });
 
 test("concurrent scans: parallel keeps for one account never exceed its quota, and an account deleted mid-scan keeps nothing", async () => {

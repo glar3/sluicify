@@ -83,6 +83,14 @@ export function parseTarget(raw) {
   return url;
 }
 
+// The part of the address check that needs no DNS: a host that is an IP literal must be public. A name passes here;
+// whoever connects to it resolves it and checks every address (resolvePublicHost, and the egress gateway for the browser).
+export function isBlockedLiteralHost(hostname) {
+  const host = String(hostname ?? "").replace(/^\[|\]$/g, "");
+  const family = isIP(host);
+  return family ? isBlockedAddress(host, family) : false;
+}
+
 // Check if the url provided is valid for our usecase.
 export async function assertPublicUrl(raw) {
   const url = parseTarget(raw);

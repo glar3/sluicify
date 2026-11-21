@@ -56,11 +56,14 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
   app.use(["/api", "/auth"], loadSession(db, now), sameOriginWrites(config.publicUrl));
 
   // Public settings the web app shows (contact on About/Privacy).
-  // responseCapture appears only while the fixture-only response-text facility exists (never in a normal deployment).
+  // responseCapture appears only while response-text capture exists (never in a normal deployment). Synthetic mode names its
+  // fixture hosts; real mode names none (any ordinary public address may ask, and the server decides again).
   app.get("/api/config", (_req, res) =>
     res.json({
       contactEmail: config.contactEmail,
-      ...(bodies ? { responseCapture: { mode: "synthetic", hosts: [...config.bodies.fixtureHosts], limits: { bodyKiB: 256, scanMiB: 2, bodies: 50, ttlHours: 24 } } } : {}),
+      ...(bodies
+        ? { responseCapture: { mode: bodies.mode, hosts: bodies.mode === "real" ? [] : [...config.bodies.fixtureHosts], limits: { bodyKiB: 256, scanMiB: 2, bodies: 50, ttlHours: 24 } } }
+        : {}),
     }),
   );
   app.use("/auth", authRoutes({ db, providers, publicUrl: config.publicUrl, now }));
@@ -68,7 +71,7 @@ export function createApp({ db, config = defaultConfig, providers = createProvid
 
   app.use("/api", scanRoutes({ db, config, now, scanner, bodies }));
   app.use("/api", historyRoutes({ db, now, bodies }));
-  if (bodies) app.use("/api", bodyRoutes({ db, bodies, now })); // the fixture-only response-text facility: not mounted unless it is on
+  if (bodies) app.use("/api", bodyRoutes({ db, bodies, now })); // response-text capture: not mounted unless it is on
   app.use("/api", shareRoutes({ db, publicUrl: config.publicUrl, now }));
 
   // The web app's page shell. Read once; the social-sharing block is filled in from PUBLIC_URL.

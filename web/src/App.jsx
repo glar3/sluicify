@@ -4,7 +4,7 @@ import { useMe } from "./hooks/useMe.js";
 import { useSiteConfig } from "./hooks/useSiteConfig.js";
 import { CaptureOptIn } from "./components/response/CaptureOptIn.jsx";
 import { CaptureNotice } from "./components/response/CaptureNotice.jsx";
-import { isFixtureAddress } from "./response/state.js";
+import { offersCapture } from "./response/state.js";
 import { api } from "./api.js";
 import { UrlForm } from "./components/UrlForm.jsx";
 import { ScanTerminal } from "./components/ScanTerminal.jsx";
@@ -134,8 +134,8 @@ function Scanner({ me, reload }) {
   }, [status, data]);
   const user = me?.user ?? null;
   const partition = partitionOf(user);
-  // The fixture-only response facility: the server announces it in /api/config only when it exists (never in a normal
-  // deployment). The opt-in starts unticked on every visit and is never remembered.
+  // Response capture: the server announces it in /api/config only when it exists (never in a normal deployment), with its
+  // mode (synthetic fixtures, or real sites). The opt-in starts unticked on every visit and is never remembered.
   const responseCapture = useSiteConfig().responseCapture ?? null;
   const [keepResponses, setKeepResponses] = useState(false);
   const [input, setInput] = useState("");
@@ -200,8 +200,8 @@ function Scanner({ me, reload }) {
   function scan(raw, options) {
     const url = normalizeUrl(raw);
     if (!url) return;
-    // Only a ticked opt-in, a signed-in visitor and an announced fixture address ask to keep responses; the server decides again.
-    const keep = keepResponses && Boolean(user) && responseCapture && isFixtureAddress(responseCapture.hosts, url);
+    // Only a ticked opt-in, a signed-in visitor and an address the announced mode allows ask to keep responses; the server decides again.
+    const keep = keepResponses && Boolean(user) && offersCapture(responseCapture, url);
     const opts = keep ? { ...options, captureBodies: true } : options;
     before.current = opts?.rescan && data && !data.sample ? summarizeScan(data) : null;
     lastScan.current = { url, options: opts };
@@ -209,9 +209,11 @@ function Scanner({ me, reload }) {
     setSource("scan");
     run(url, opts);
   }
-  const offerOptIn = Boolean(responseCapture && user && isFixtureAddress(responseCapture.hosts, normalizeUrl(input)));
-  const optIn = offerOptIn ? <CaptureOptIn checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} /> : null;
-  const optInCompact = offerOptIn ? <CaptureOptIn compact checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} /> : null;
+  const offerOptIn = Boolean(user && offersCapture(responseCapture, normalizeUrl(input)));
+  const optIn = offerOptIn ? <CaptureOptIn checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} mode={responseCapture.mode} /> : null;
+  const optInCompact = offerOptIn ? (
+    <CaptureOptIn compact checked={keepResponses} onChange={setKeepResponses} limits={responseCapture.limits} mode={responseCapture.mode} />
+  ) : null;
 
   // A scan saved in the account: read it from the server. Never scans.
   async function openSaved(scanId, { keepView = false } = {}) {
@@ -523,7 +525,7 @@ function Scanner({ me, reload }) {
             />
 
             {optInCompact && <div className="mx-auto mb-1 w-full max-w-[1200px] px-4 sm:px-6">{optInCompact}</div>}
-            {data.responses && tab !== "requests" && <CaptureNotice summary={data.responses} />}
+            {data.responses && tab !== "requests" && <CaptureNotice summary={data.responses} mode={responseCapture?.mode} />}
             {tab === "verdict" && <Verdict data={data} entries={entries} host={host} onRequests={showRequests} onTab={setTab} />}
 
             {tab === "cookies" && (
@@ -549,7 +551,7 @@ function Scanner({ me, reload }) {
 
             {(tab === "requests" || tab === "media") && (
               <>
-                {tab === "requests" && data.responses && <CaptureNotice summary={data.responses} />}
+                {tab === "requests" && data.responses && <CaptureNotice summary={data.responses} mode={responseCapture?.mode} />}
                 {tab === "requests" && (
                   <Toolbar counts={counts} filters={filters} setFilter={setFilter} searchRef={searchRef} />
                 )}

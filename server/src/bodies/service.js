@@ -1,4 +1,4 @@
-import { hostOfUrl, isFixtureHost } from "../scanner/captureBoundary.js";
+import { isRealCaptureUrl, keepAllowed } from "../scanner/captureBoundary.js";
 import { redactUrl } from "../analysis/redact.js";
 import { ledgerOf, record } from "../ledger.js";
 import { createDecisionView } from "./decisions.js";
@@ -8,8 +8,10 @@ import { openBodyStore } from "./store.js";
 // The app's side of response-text capture (V1a). Everything the routes and the scan path need, in one place, so that
 // "may this be kept?" is answered here and nowhere else:
 //
-//   - the deployment must be in synthetic mode (otherwise this object does not exist at all);
-//   - the scan's target AND each body's own URL must be fixture hosts (the app's own list; the scanner has its own);
+//   - the deployment must be in synthetic or real mode (otherwise this object does not exist at all);
+//   - synthetic: the scan's target AND each body's own URL must be fixture hosts (the app's own list; the scanner has its own);
+//   - real: each body's own URL must be an ordinary public web address (captureBoundary.js), checked again here because
+//     the scanner is not trusted to have kept to it; the target also passes validateUrl, with DNS, after this;
 //   - the scan must still exist, be the owner's, and the account must not be pending deletion;
 //   - the key ring must be usable: if not, nothing is saved, and the scan itself (its requests, cookies and verdict) is
 //     saved exactly as it would be without capture;
@@ -18,7 +20,8 @@ import { openBodyStore } from "./store.js";
 const DAY = 24 * 60 * 60 * 1000;
 
 export function createBodyService({ config, db, now = Date.now, ring, store }) {
-  const hosts = config.bodies.fixtureHosts;
+  const mode = config.bodies.mode === "real" ? "real" : "synthetic";
+  const policy = { mode, hosts: config.bodies.fixtureHosts };
   const own = !ring;
   ring ??= openKeyRing({ dir: config.bodies.keyDir, now });
   // With a decision ledger attached, the body store obeys it on every read and every sweep (see decisions.js).
@@ -34,10 +37,11 @@ export function createBodyService({ config, db, now = Date.now, ring, store }) {
     );
 
   const service = {
-    mode: "synthetic",
+    mode,
     ring,
     store,
-    allowsTarget: (hostname) => isFixtureHost(hosts, hostname),
+    // May a scan of this address ask to keep responses? (Either way validateUrl still runs on it afterwards.)
+    allowsTarget: (rawUrl) => (mode === "real" ? isRealCaptureUrl(rawUrl) : keepAllowed(policy, rawUrl)),
     // Can bodies be saved right now? (The key ring is the only moving part.)
     ready: () => ring.status().ok,
     unavailableReason: () => ring.status().reason,
@@ -62,9 +66,12 @@ export function createBodyService({ config, db, now = Date.now, ring, store }) {
       const bump = (r, n = 1) => (skipped[r] = (skipped[r] ?? 0) + n);
       const allowed = [];
       for (const b of bodies ?? []) {
-        // The scanner is not trusted to have kept to its own list: the app checks every body's own address again.
-        if (!isFixtureHost(hosts, hostOfUrl(b.url))) bump("host-not-allowed");
-        else allowed.push({ ...b, url: redactUrl(b.url) });
+        // The scanner is not trusted to have kept to its own rule: the app checks every body's own address again.
+        if (!keepAllowed(policy, b.url)) {
+          bump("host-not-allowed");
+          // and say so per request, so the viewer can give the reason instead of "not reported" (address and reason only)
+          if (requests.length < 200) requests.push({ url: redactUrl(b.url), reason: "host-not-allowed" });
+        } else allowed.push({ ...b, url: redactUrl(b.url) });
       }
       if (!allowed.length) return persist(summary("none", { skipped }));
       if (!scanExists(scanId, userId)) {

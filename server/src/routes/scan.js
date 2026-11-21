@@ -129,20 +129,18 @@ export function scanRoutes({ db, config, now, scanner, bodies }) {
       scanner && config.scanner?.enabled !== false
         ? next()
         : res.status(503).json({ error: "Scanning is switched off for now. Your saved reports and shared links still work." }),
-    // Keeping response text (a fixture-only test facility). An explicit request that cannot be honoured is refused
-    // here, before it can use up anyone's allowance: never quietly turned into a plain scan of a real site.
+    // Keeping response text (the fixture test facility, or real mode where it is switched on). An explicit request that
+    // cannot be honoured is refused here, before it can use up anyone's allowance: never quietly turned into a plain scan.
     (req, res, next) => {
       req.wantBodies = false;
       if (req.body?.captureBodies !== true) return next();
       if (!bodies) return res.status(400).json({ error: "Keeping responses is not available.", code: "capture_unavailable" });
       if (!req.user) return res.status(400).json({ error: "Sign in to keep responses.", code: "capture_needs_account" });
-      let host = null;
-      try {
-        host = new URL(req.body.url).hostname;
-      } catch {
-        // validateUrl will say what is wrong with the address
+      const target = typeof req.body.url === "string" ? req.body.url : "";
+      if (!bodies.allowsTarget(target)) {
+        const error = bodies.mode === "real" ? "Responses can only be kept for an ordinary public web address (http or https, standard ports)." : "Keeping responses is only available for the test fixture addresses.";
+        return res.status(400).json({ error, code: "capture_host_not_allowed" });
       }
-      if (!bodies.allowsTarget(host)) return res.status(400).json({ error: "Keeping responses is only available for the test fixture addresses.", code: "capture_host_not_allowed" });
       req.wantBodies = true;
       next();
     },

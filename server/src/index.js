@@ -28,10 +28,10 @@ attachLedger(db, ledger);
 bootstrapLedger(db, ledger);
 settle(db); // decisions made just before the last stop
 const recovery = createRecovery(db, ledger);
-// The fixture-only response-text facility (off unless BODY_CAPTURE_MODE=synthetic, which startupProblems has already
+// Response-text capture (off unless BODY_CAPTURE_MODE is synthetic or real, which startupProblems has already
 // validated). Its store and keys are outside the database, the ledger and every backup. While the database is out of step
 // with the ledger it holds nothing: bodies are ephemeral, so the fail-closed answer is to purge them.
-const bodies = config.bodies.mode === "synthetic" ? createBodyService({ config, db }) : undefined;
+const bodies = config.bodies.mode === "synthetic" || config.bodies.mode === "real" ? createBodyService({ config, db }) : undefined;
 const bodiesCheck = () => {
   recovery.refresh();
   if (bodies && recovery.status().locked) bodies.failClosed();

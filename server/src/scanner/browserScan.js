@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 import { settings } from "./settings.js";
-import { captureGate, hostOfUrl, isFixtureHost } from "./captureBoundary.js";
+import { captureGate, keepAllowed } from "./captureBoundary.js";
 import { skipCounts, startBodyCapture } from "./bodyCapture.js";
 
 // Where Chromium keeps its profile and caches: a scratch directory, never anywhere with data in it.
@@ -65,16 +65,18 @@ async function runScan(targetUrl, signal, wantBodies) {
     main = page;
     const entries = new Map();
 
-    // Response-text capture (fixture-only test facility). Decided here from this scanner's OWN settings; started before
+    // Response-text capture (fixture test facility, or real mode where this scanner is switched to it). Decided here from
+    // this scanner's OWN settings (mode, fixture list, Chromium version), never from the ticket; started before
     // navigation so every request is counted from its start. Nothing about it can fail the scan.
     let bodyCap = null;
     let bodiesStatus = { state: "off", reason: "not-requested", skipped: {} };
     if (wantBodies) {
-      const gate = captureGate({ requested: true, hosts: settings.captureFixtureHosts, browserVersion: browser.version(), targetHost: targetUrl.hostname });
+      const policy = { mode: settings.captureMode, hosts: settings.captureFixtureHosts };
+      const gate = captureGate({ requested: true, ...policy, browserVersion: browser.version(), targetHost: targetUrl.hostname, targetUrl: targetUrl.href });
       bodiesStatus = { state: "disabled", reason: gate.ok ? "capture-start-failed" : gate.reason, skipped: {} };
       if (gate.ok) {
         try {
-          bodyCap = await startBodyCapture(context, page, { hostAllowed: (u) => isFixtureHost(settings.captureFixtureHosts, hostOfUrl(u)) });
+          bodyCap = await startBodyCapture(context, page, { hostAllowed: (u) => keepAllowed(policy, u) });
         } catch {
           bodyCap = null;
         }
@@ -133,11 +135,11 @@ async function runScan(targetUrl, signal, wantBodies) {
       const skipped = skipCounts(result);
       // Which scripts and stylesheets were seen but not kept, and why (addresses and reason words only): the viewer's "why".
       const requests = result.skipped.filter((s) => s.type === "Script" || s.type === "Stylesheet").slice(0, 200).map((s) => ({ url: s.url, reason: String(s.reason).split(":")[0].slice(0, 48) }));
-      if (isFixtureHost(settings.captureFixtureHosts, hostOfUrl(page.url()))) {
+      if (keepAllowed({ mode: settings.captureMode, hosts: settings.captureFixtureHosts }, page.url())) {
         bodies = result.bodies;
         bodiesStatus = { state: "captured", reason: null, skipped, requests };
       } else {
-        // The page ended up somewhere that is not a fixture host: nothing from this scan is kept.
+        // The page ended up somewhere capture may not keep (not a fixture host, or not a public web address): nothing is kept.
         bodiesStatus = { state: "disabled", reason: "final-host-not-allowed", skipped, requests: [] };
       }
     }

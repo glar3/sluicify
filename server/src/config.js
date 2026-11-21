@@ -73,8 +73,8 @@ export const config = {
     socket: process.env.SCANNER_SOCKET || "/run/scanner/scan.sock",
     pubKeyFile: process.env.SCANNER_PUBKEY_FILE || "/run/scanner/ticket.pub",
   },
-  // Response-text capture: a fixture-only TEST facility, off unless BODY_CAPTURE_MODE=synthetic with .test fixture hosts
-  // and its own store and key directories (see bodies/config.js). Nothing in docker-compose.yml turns it on.
+  // Response-text capture: off unless BODY_CAPTURE_MODE is synthetic (.test fixture hosts) or real (built, enabled
+  // nowhere), each with its own store and key directories (see bodies/config.js). Nothing in docker-compose.yml turns it on.
   bodies: parseBodiesConfig(process.env),
   // The direct peers (the tunnel containers, by fixed address) allowed to supply the visitor's IP through
   // X-Forwarded-For. Nobody else is believed, however many hops away, so a caller that reaches the app

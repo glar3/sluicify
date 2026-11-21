@@ -6,7 +6,8 @@ import { expiresIn, formatBytes, reasonShort, responseFor } from "../../response
 import { ResponseViewer } from "./ResponseViewer.jsx";
 import { nameOf } from "../../lib.js";
 
-// The Response tab of the request inspector: read-only, owner-only, for scans made with the opt-in on a test fixture.
+// The Response tab of the request inspector: read-only, owner-only, for scans made with the opt-in (on a test fixture, or
+// on a real site where real mode is switched on). mode: the deployment's capture mode; it only changes the wording.
 // It only ever reads what the server saved when the scan ran. It never fetches the page again, never rescans, and never
 // puts captured text into the page as markup (the reader shows it as text).
 
@@ -72,9 +73,9 @@ function useText(scanId, seq) {
 
 const NOTE = "Saved as decoded text by the scanner's browser when this scan ran; not the bytes on the wire, and never fetched again.";
 
-export function ResponseTab({ scanId, entry }) {
+export function ResponseTab({ scanId, entry, mode }) {
   const { report, failed, reload } = useReport(scanId);
-  const view = failed ? { kind: "error", text: failed } : responseFor(entry, report);
+  const view = failed ? { kind: "error", text: failed } : responseFor(entry, report, mode);
   const item = view.kind === "captured" ? view.item : null;
   const body = useText(scanId, item ? item.seq : null);
   const [confirming, setConfirming] = useState(false);
@@ -126,7 +127,7 @@ export function ResponseTab({ scanId, entry }) {
       {report?.state === "captured" && (
         <p className="text-xs text-muted">
           {report.saved} file{report.saved === 1 ? "" : "s"} saved ({formatBytes(report.bytes)}), deleted {expiresIn(report.expiresAt)}.
-          {Object.keys(report.skipped ?? {}).length > 0 && ` Not saved: ${Object.entries(report.skipped).map(([k, n]) => `${reasonShort(k)} ${n}`).join(", ")}.`}
+          {Object.keys(report.skipped ?? {}).length > 0 && ` Not saved: ${Object.entries(report.skipped).map(([k, n]) => `${reasonShort(k, mode)} ${n}`).join(", ")}.`}
         </p>
       )}
 
